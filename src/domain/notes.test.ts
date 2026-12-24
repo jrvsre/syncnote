@@ -1,0 +1,324 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  applyFolderDeletion,
+  deriveNoteTitle,
+  getDescendantFolderIds,
+  getFolderPath,
+  getNotesInFolder,
+  moveNoteInList,
+  NOTE_LIMITS,
+  validateCreateFolder,
+  validateFolderName,
+  validateMoveNote,
+  validateNewNote,
+} from "./notes";
+import type { Folder, Note } from "./notes";
+
+const NOW = "2026-01-01T00:00:00.000Z";
+
+function makeFolder(
+  id: string,
+  parentId: string | null,
+  depth: number,
+): Folder {
+  return { id, name: `Carpeta ${id}`, parentId, depth, createdAt: NOW };
+}
+
+function makeNote(
+  id: string,
+  folderId: string | null,
+  position: number,
+  content = id,
+): Note {
+  return {
+    id,
+    folderId,
+    position,
+    content,
+    createdAt: NOW,
+    updatedAt: NOW,
+  };
+}
+
+/** Builds a chain of folders root -> c1 -> c2 -> c3 -> c4 -> c5. */
+function fiveLevelTree(): Folder[] {
+  const folders: Folder[] = [];
+  let parentId: string | null = null;
+  for (let depth = 1; depth <= 5; depth += 1) {
+    const id = `f${depth}`;
+    folders.push(makeFolder(id, parentId, depth));
+    parentId = id;
+  }
+  return folders;
+}
+
+describe("folder validators", () => {
+  it("accepts a valid root folder name", () => {
+    expect(
+      validateCreateFolder({
+        folders: [],
+        name: "Ideas",
+        parentId: null,
+        isGuest: false,
+      }),
+    ).toEqual({ ok: true });
+  });
+
+  it("rejects empty and too long names", () => {
+    expect(validateFolderName("   ")).toMatchObject({
+      ok: false,
+      code: "EMPTY_FOLDER_NAME",
+    });
+    expect(
+      validateFolderName("x".repeat(NOTE_LIMITS.MAX_FOLDER_NAME_LENGTH + 1)),
+    ).toMatchObject({ ok: false, code: "FOLDER_NAME_TOO_LONG" });
+    expect(
+      validateFolderName("x".repeat(NOTE_LIMITS.MAX_FOLDER_NAME_LENGTH)),
+    ).toEqual({ ok: true });
+  });
+
+  it("limits the guest account to exactly 1 folder", () => {
+    const folders = [makeFolder("f1", null, 1)];
+    expect(
+      validateCreateFolder({
+        folders,
+        name: "Otra",
+        parentId: null,
+        isGuest: true,
+      }),
+    ).toMatchObject({ ok: false, code: "GUEST_FOLDER_LIMIT" });
+  });
+
+  it("allows an authenticated user to create more folders", () => {
+    const folders = [makeFolder("f1", null, 1)];
+    expect(
+      validateCreateFolder({
+        folders,
+        name: "Otra",
+        parentId: null,
+        isGuest: false,
+      }),
+    ).toEqual({ ok: true });
+  });
+
+  it("enforces the hard limit of 5 nesting levels", () => {
+    const folders = fiveLevelTree();
+
+    // Child of depth 4 -> depth 5 is allowed.
+    expect(
+      validateCreateFolder({
+        folders,
+        name: "Nivel 5",
+        parentId: "f4",
+        isGuest: false,
+      }),
+    ).toEqual({ ok: true });
+
+    // Child of depth 5 -> depth 6 is rejected.
+    expect(
+      validateCreateFolder({
+        folders,
+        name: "Nivel 6",
+        parentId: "f5",
+        isGuest: false,
+      }),
+    ).toMatchObject({ ok: false, code: "FOLDER_DEPTH_LIMIT" });
+  });
+
+  it("rejects a missing parent folder", () => {
+    expect(
+      validateCreateFolder({
+        folders: [],
+        name: "Hija",
+        parentId: "missing",
+        isGuest: false,
+      }),
+    ).toMatchObject({ ok: false, code: "FOLDER_NOT_FOUND" });
+  });
+});
+
+describe("note validators", () => {
+  it("limits guests to 2 notes total", () => {
+    const notes = [makeNote("n1", null, 0), makeNote("n2", null, 1)];
+    expect(
+      validateNewNote({
+        folders: [],
+        notes,
+        folderId: null,
+        isGuest: true,
+      }),
+    ).toMatchObject({ ok: false, code: "GUEST_NOTE_LIMIT" });
+  });
+
+  it("enforces max 5 notes per folder, even for unfiled notes", () => {
+    const folders = [makeFolder("f1", null, 1), makeFolder("f2", null, 1)];
+    const folderNotes = Array.from({ length: 5 }, (_, index) =>
+      makeNote(`n${index}`, "f1", index),
+    );
+
+    expect(
+      validateNewNote({
+        folders,
+        notes: folderNotes,
+        folderId: "f1",
+        isGuest: false,
+      }),
+    ).toMatchObject({ ok: false, code: "FOLDER_CAPACITY_LIMIT" });
+
+    // Another folder still has room.
+    expect(
+      validateNewNote({
+        folders,
+        notes: folderNotes,
+        folderId: "f2",
+        isGuest: false,
+      }),
+    ).toEqual({ ok: true });
+
+    // Unfiled notes ("Sin carpeta") are not capped by the per-folder limit.
+    const rootNotes = Array.from({ length: 6 }, (_, index) =>
+      makeNote(`r${index}`, null, index),
+    );
+    expect(
+      validateNewNote({
+        folders,
+        notes: rootNotes,
+        folderId: null,
+        isGuest: false,
+      }),
+    ).toEqual({ ok: true });
+  });
+
+  it("rejects moving a note into a full folder", () => {
+    const folders = [makeFolder("full", null, 1), makeFolder("empty", null, 1)];
+    const notes = [
+      ...Array.from({ length: 5 }, (_, index) =>
+        makeNote(`n${index}`, "full", index),
+      ),
+      makeNote("moving", null, 0),
+    ];
+
+    expect(
+      validateMoveNote({
+        folders,
+        notes,
+        noteId: "moving",
+        targetFolderId: "full",
+      }),
+    ).toMatchObject({ ok: false, code: "FOLDER_CAPACITY_LIMIT" });
+
+    expect(
+      validateMoveNote({
+        folders,
+        notes,
+        noteId: "moving",
+        targetFolderId: "empty",
+      }),
+    ).toEqual({ ok: true });
+  });
+});
+
+describe("moveNoteInList", () => {
+  it("reorders notes inside the same folder and normalizes positions", () => {
+    const notes = [
+      makeNote("a", "f1", 0),
+      makeNote("b", "f1", 1),
+      makeNote("c", "f1", 2),
+    ];
+
+    const result = moveNoteInList(notes, "a", "f1", 2, NOW);
+    const ordered = getNotesInFolder(result, "f1");
+
+    expect(ordered.map((note) => note.id)).toEqual(["b", "c", "a"]);
+    expect(ordered.map((note) => note.position)).toEqual([0, 1, 2]);
+  });
+
+  it("moves a note into another folder before a target note", () => {
+    const notes = [
+      makeNote("root", null, 0),
+      makeNote("a", "f1", 0),
+      makeNote("b", "f1", 1),
+    ];
+
+    const result = moveNoteInList(notes, "root", "f1", 1, NOW);
+    const ordered = getNotesInFolder(result, "f1");
+
+    expect(ordered.map((note) => note.id)).toEqual(["a", "root", "b"]);
+    expect(ordered.map((note) => note.position)).toEqual([0, 1, 2]);
+    expect(getNotesInFolder(result, null)).toHaveLength(0);
+  });
+
+  it("appends at the end when no target index is provided", () => {
+    const notes = [makeNote("a", "f1", 0), makeNote("root", null, 4)];
+    const result = moveNoteInList(notes, "root", "f1", undefined, NOW);
+    expect(getNotesInFolder(result, "f1").map((n) => n.id)).toEqual([
+      "a",
+      "root",
+    ]);
+  });
+});
+
+describe("applyFolderDeletion", () => {
+  it("cascades subfolders and preserves notes at the root", () => {
+    const folders: Folder[] = [
+      makeFolder("a", null, 1),
+      makeFolder("b", "a", 2),
+      makeFolder("c", "b", 3),
+      makeFolder("keep", null, 1),
+    ];
+    const notes: Note[] = [
+      makeNote("root", null, 0, "ya en raíz"),
+      makeNote("n1", "a", 0, "en a"),
+      makeNote("n2", "c", 0, "en c"),
+      makeNote("n3", "keep", 0, "en keep"),
+    ];
+
+    const result = applyFolderDeletion(folders, notes, "a", NOW);
+
+    expect(result.deletedFolderIds.sort()).toEqual(["a", "b", "c"]);
+    expect(result.folders.map((f) => f.id)).toEqual(["keep"]);
+
+    const root = getNotesInFolder(result.notes, null);
+    expect(root.map((n) => n.id)).toEqual(["root", "n1", "n2"]);
+    expect(root.map((n) => n.position)).toEqual([0, 1, 2]);
+    expect(root.every((n) => n.folderId === null)).toBe(true);
+
+    // Notes in untouched folders stay untouched.
+    expect(getNotesInFolder(result.notes, "keep").map((n) => n.id)).toEqual([
+      "n3",
+    ]);
+  });
+});
+
+describe("title and tree helpers", () => {
+  it("derives the title from the first non-empty line", () => {
+    expect(deriveNoteTitle("\n\n  Comprar pan  \nOtra línea")).toBe(
+      "Comprar pan",
+    );
+    expect(deriveNoteTitle("   \n\n")).toBe("Nota sin título");
+  });
+
+  it("caps titles at 120 characters with an ellipsis", () => {
+    const title = deriveNoteTitle("x".repeat(200));
+    expect(title).toHaveLength(NOTE_LIMITS.MAX_NOTE_TITLE_LENGTH);
+    expect(title.endsWith("…")).toBe(true);
+  });
+
+  it("builds folder paths and descendant lists", () => {
+    const folders = fiveLevelTree();
+    expect(getFolderPath("f5", folders).map((f) => f.id)).toEqual([
+      "f1",
+      "f2",
+      "f3",
+      "f4",
+      "f5",
+    ]);
+    expect(getDescendantFolderIds(folders, "f2")).toEqual([
+      "f3",
+      "f4",
+      "f5",
+    ]);
+    expect(getFolderPath(null, folders)).toEqual([]);
+  });
+});

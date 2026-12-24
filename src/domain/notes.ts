@@ -1,0 +1,447 @@
+/**
+ * Domain model and pure business rules for the minimalist notes app.
+ *
+ * This layer is UI-agnostic and side-effect free so it can be reused later by
+ * the Expo/React Native client inside the monorepo (Phase 4) as well as by
+ * every repository implementation (local guest, Supabase).
+ */
+
+export const NOTE_LIMITS = {
+  MAX_FOLDER_DEPTH: 5,
+  MAX_NOTES_PER_FOLDER: 5,
+  GUEST_MAX_FOLDERS: 1,
+  GUEST_MAX_NOTES: 2,
+  MAX_FOLDER_NAME_LENGTH: 80,
+  MAX_NOTE_TITLE_LENGTH: 120,
+} as const;
+
+export type Theme = "light" | "dark";
+
+export type UpgradeReason = "general" | "folders" | "notes";
+
+export interface Folder {
+  id: string;
+  name: string;
+  parentId: string | null;
+  /** 1-based depth. Root folders have depth 1; the hard limit is 5. */
+  depth: number;
+  createdAt: string;
+}
+
+export interface Note {
+  id: string;
+  folderId: string | null;
+  /** Body stored exclusively as plain text. */
+  content: string;
+  /** Manual ordering inside its folder. */
+  position: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** In-memory blank note buffer. Never written to storage while empty. */
+export interface EphemeralDraft {
+  folderId: string | null;
+  content: string;
+}
+
+export type RuleErrorCode =
+  | "GUEST_FOLDER_LIMIT"
+  | "GUEST_NOTE_LIMIT"
+  | "FOLDER_DEPTH_LIMIT"
+  | "FOLDER_CAPACITY_LIMIT"
+  | "EMPTY_FOLDER_NAME"
+  | "FOLDER_NAME_TOO_LONG"
+  | "FOLDER_NOT_FOUND"
+  | "NOTE_NOT_FOUND"
+  | "INVALID_SAVE";
+
+export type RuleResult =
+  | { ok: true }
+  | { ok: false; code: RuleErrorCode; message: string };
+
+export const ruleOk = (): RuleResult => ({ ok: true });
+
+export const ruleFail = (
+  code: RuleErrorCode,
+  message: string,
+): RuleResult => ({ ok: false, code, message });
+
+/** Error thrown by repositories when a domain rule is violated. */
+export class DomainRuleError extends Error {
+  readonly code: RuleErrorCode;
+
+  constructor(code: RuleErrorCode, message: string) {
+    super(message);
+    this.name = "DomainRuleError";
+    this.code = code;
+  }
+}
+
+export function isDomainRuleError(error: unknown): error is DomainRuleError {
+  return error instanceof DomainRuleError;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                                   Queries                                  */
+/* -------------------------------------------------------------------------- */
+
+export function getNotesInFolder(
+  notes: readonly Note[],
+  folderId: string | null,
+): Note[] {
+  return notes
+    .filter((note) => note.folderId === folderId)
+    .sort(
+      (a, b) =>
+        a.position - b.position ||
+        a.createdAt.localeCompare(b.createdAt) ||
+        a.id.localeCompare(b.id),
+    );
+}
+
+export function getChildFolders(
+  folders: readonly Folder[],
+  parentId: string | null,
+): Folder[] {
+  return folders.filter((folder) => folder.parentId === parentId);
+}
+
+export function nextNotePosition(
+  notes: readonly Note[],
+  folderId: string | null,
+): number {
+  const positions = getNotesInFolder(notes, folderId).map((n) => n.position);
+  return positions.length === 0 ? 0 : Math.max(...positions) + 1;
+}
+
+/** Title shown in the sidebar: first non-empty line, capped at 120 chars. */
+export function deriveNoteTitle(content: string): string {
+  const firstLine = content
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => line.length > 0);
+
+  if (!firstLine) return "Nota sin título";
+
+  const max = NOTE_LIMITS.MAX_NOTE_TITLE_LENGTH;
+  return firstLine.length > max
+    ? `${firstLine.slice(0, max - 1)}…`
+    : firstLine;
+}
+
+export function countWords(content: string): number {
+  const trimmed = content.trim();
+  if (!trimmed) return 0;
+  return trimmed.split(/\s+/).length;
+}
+
+/** Ancestors from root to the given folder (inclusive). Cycle-safe. */
+export function getFolderPath(
+  folderId: string | null,
+  folders: readonly Folder[],
+): Folder[] {
+  if (!folderId) return [];
+  const byId = new Map(folders.map((f) => [f.id, f]));
+  const path: Folder[] = [];
+  const seen = new Set<string>();
+  let current = byId.get(folderId);
+
+  while (current && !seen.has(current.id)) {
+    seen.add(current.id);
+    path.unshift(current);
+    current = current.parentId ? byId.get(current.parentId) : undefined;
+  }
+  return path;
+}
+
+/** Ids of every folder below `folderId` (children, grandchildren, ...). */
+export function getDescendantFolderIds(
+  folders: readonly Folder[],
+  folderId: string,
+): string[] {
+  const descendants: string[] = [];
+  const queue = [folderId];
+  const visited = new Set<string>([folderId]);
+
+  while (queue.length > 0) {
+    const parentId = queue.shift() as string;
+    for (const folder of folders) {
+      if (folder.parentId === parentId && !visited.has(folder.id)) {
+        visited.add(folder.id);
+        descendants.push(folder.id);
+        queue.push(folder.id);
+      }
+    }
+  }
+  return descendants;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                                  Validators                                */
+/* -------------------------------------------------------------------------- */
+
+export function validateFolderName(name: string): RuleResult {
+  const trimmed = name.trim();
+  if (trimmed.length === 0) {
+    return ruleFail(
+      "EMPTY_FOLDER_NAME",
+      "El nombre de la carpeta no puede estar vacío.",
+    );
+  }
+  if (trimmed.length > NOTE_LIMITS.MAX_FOLDER_NAME_LENGTH) {
+    return ruleFail(
+      "FOLDER_NAME_TOO_LONG",
+      `El nombre no puede superar los ${NOTE_LIMITS.MAX_FOLDER_NAME_LENGTH} caracteres.`,
+    );
+  }
+  return ruleOk();
+}
+
+export interface CreateFolderInput {
+  folders: readonly Folder[];
+  name: string;
+  parentId: string | null;
+  isGuest: boolean;
+}
+
+export function validateCreateFolder({
+  folders,
+  name,
+  parentId,
+  isGuest,
+}: CreateFolderInput): RuleResult {
+  const nameCheck = validateFolderName(name);
+  if (!nameCheck.ok) return nameCheck;
+
+  if (isGuest && folders.length >= NOTE_LIMITS.GUEST_MAX_FOLDERS) {
+    return ruleFail(
+      "GUEST_FOLDER_LIMIT",
+      "El modo invitado permite guardar hasta 1 carpeta.",
+    );
+  }
+
+  let depth = 1;
+  if (parentId) {
+    const parent = folders.find((folder) => folder.id === parentId);
+    if (!parent) {
+      return ruleFail("FOLDER_NOT_FOUND", "La carpeta destino no existe.");
+    }
+    depth = parent.depth + 1;
+  }
+
+  if (depth > NOTE_LIMITS.MAX_FOLDER_DEPTH) {
+    return ruleFail(
+      "FOLDER_DEPTH_LIMIT",
+      `Solo se permiten hasta ${NOTE_LIMITS.MAX_FOLDER_DEPTH} niveles de carpetas.`,
+    );
+  }
+
+  return ruleOk();
+}
+
+export interface NewNoteInput {
+  folders: readonly Folder[];
+  notes: readonly Note[];
+  folderId: string | null;
+  isGuest: boolean;
+}
+
+export function validateNewNote({
+  folders,
+  notes,
+  folderId,
+  isGuest,
+}: NewNoteInput): RuleResult {
+  if (folderId !== null) {
+    const folder = folders.find((item) => item.id === folderId);
+    if (!folder) {
+      return ruleFail("FOLDER_NOT_FOUND", "La carpeta destino no existe.");
+    }
+  }
+
+  if (isGuest && notes.length >= NOTE_LIMITS.GUEST_MAX_NOTES) {
+    return ruleFail(
+      "GUEST_NOTE_LIMIT",
+      `El modo invitado permite crear hasta ${NOTE_LIMITS.GUEST_MAX_NOTES} notas.`,
+    );
+  }
+
+  if (
+    folderId !== null &&
+    getNotesInFolder(notes, folderId).length >= NOTE_LIMITS.MAX_NOTES_PER_FOLDER
+  ) {
+    return ruleFail(
+      "FOLDER_CAPACITY_LIMIT",
+      `Una carpeta admite como máximo ${NOTE_LIMITS.MAX_NOTES_PER_FOLDER} notas.`,
+    );
+  }
+
+  return ruleOk();
+}
+
+export interface MoveNoteInput {
+  folders: readonly Folder[];
+  notes: readonly Note[];
+  noteId: string;
+  targetFolderId: string | null;
+}
+
+export function validateMoveNote({
+  folders,
+  notes,
+  noteId,
+  targetFolderId,
+}: MoveNoteInput): RuleResult {
+  const note = notes.find((item) => item.id === noteId);
+  if (!note) {
+    return ruleFail("NOTE_NOT_FOUND", "La nota ya no existe.");
+  }
+
+  if (targetFolderId !== null) {
+    const target = folders.find((folder) => folder.id === targetFolderId);
+    if (!target) {
+      return ruleFail("FOLDER_NOT_FOUND", "La carpeta destino no existe.");
+    }
+  }
+
+  if (targetFolderId !== note.folderId) {
+    const occupancy = notes.filter(
+      (item) => item.folderId === targetFolderId && item.id !== noteId,
+    ).length;
+    if (occupancy >= NOTE_LIMITS.MAX_NOTES_PER_FOLDER) {
+      return ruleFail(
+        "FOLDER_CAPACITY_LIMIT",
+        `La carpeta destino ya tiene ${NOTE_LIMITS.MAX_NOTES_PER_FOLDER} notas.`,
+      );
+    }
+  }
+
+  return ruleOk();
+}
+
+/* -------------------------------------------------------------------------- */
+/*                              State transitions                             */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Pure transition for moving/reordering a note on drop.
+ *
+ * `targetIndex` is the insertion index inside the target folder's list once
+ * the dragged note has been removed from it. When omitted, the note is
+ * appended at the end.
+ */
+export function moveNoteInList(
+  notes: readonly Note[],
+  noteId: string,
+  targetFolderId: string | null,
+  targetIndex?: number,
+  now: string = new Date().toISOString(),
+): Note[] {
+  const note = notes.find((item) => item.id === noteId);
+  if (!note) return [...notes];
+
+  const sameFolder = note.folderId === targetFolderId;
+  const targetList = getNotesInFolder(notes, targetFolderId).filter(
+    (item) => item.id !== noteId,
+  );
+  const rawIndex =
+    targetIndex === undefined ? targetList.length : targetIndex;
+  const insertAt = Math.max(0, Math.min(rawIndex, targetList.length));
+
+  const movedNote: Note = {
+    ...note,
+    folderId: targetFolderId,
+    updatedAt: now,
+  };
+  targetList.splice(insertAt, 0, movedNote);
+
+  const positions = new Map<string, number>();
+  targetList.forEach((item, index) => positions.set(item.id, index));
+
+  if (!sameFolder) {
+    getNotesInFolder(notes, note.folderId)
+      .filter((item) => item.id !== noteId)
+      .forEach((item, index) => positions.set(item.id, index));
+  }
+
+  return notes.map((item) => {
+    const position = positions.get(item.id);
+    if (position === undefined) return item;
+
+    if (item.id === noteId) {
+      return { ...item, folderId: targetFolderId, position, updatedAt: now };
+    }
+
+    if (item.position === position) return item;
+    return { ...item, position };
+  });
+}
+
+export interface DeleteFolderResult {
+  folders: Folder[];
+  notes: Note[];
+  deletedFolderIds: string[];
+}
+
+/**
+ * Deleting a folder removes its whole subtree (folders cascade) while its
+ * notes are preserved at the root as "Sin carpeta" (folder_id ON DELETE SET NULL).
+ */
+export function applyFolderDeletion(
+  folders: readonly Folder[],
+  notes: readonly Note[],
+  folderId: string,
+  now: string = new Date().toISOString(),
+): DeleteFolderResult {
+  const deletedFolderIds = new Set([
+    folderId,
+    ...getDescendantFolderIds(folders, folderId),
+  ]);
+
+  const nextFolders = folders.filter(
+    (folder) => !deletedFolderIds.has(folder.id),
+  );
+
+  const rootNotes = getNotesInFolder(notes, null);
+  const orphanedNotes = notes
+    .filter(
+      (note) => note.folderId !== null && deletedFolderIds.has(note.folderId),
+    )
+    .sort(
+      (a, b) =>
+        a.position - b.position ||
+        a.createdAt.localeCompare(b.createdAt) ||
+        a.id.localeCompare(b.id),
+    );
+
+  const nextRootOrder = [...rootNotes, ...orphanedNotes];
+  const positions = new Map<string, number>();
+  nextRootOrder.forEach((note, index) => positions.set(note.id, index));
+
+  const nextNotes = notes.map((note) => {
+    const position = positions.get(note.id);
+    if (position === undefined) return note;
+    return {
+      ...note,
+      folderId: null,
+      position,
+      updatedAt: now,
+    };
+  });
+
+  return {
+    folders: nextFolders,
+    notes: nextNotes,
+    deletedFolderIds: [...deletedFolderIds],
+  };
+}
+
+export function createClientId(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return crypto.randomUUID();
+  }
+  return `id-${Date.now().toString(36)}-${Math.random()
+    .toString(36)
+    .slice(2, 10)}`;
+}

@@ -1,0 +1,224 @@
+import { describe, expect, it } from "vitest";
+
+import { DomainRuleError } from "@/domain/notes";
+import type { Note } from "@/domain/notes";
+
+import { LocalGuestRepository } from "./LocalGuestRepository";
+import type { StorageLike } from "./LocalGuestRepository";
+
+class MemoryStorage implements StorageLike {
+  private readonly data = new Map<string, string>();
+
+  getItem(key: string): string | null {
+    return this.data.get(key) ?? null;
+  }
+
+  setItem(key: string, value: string): void {
+    this.data.set(key, value);
+  }
+
+  removeItem(key: string): void {
+    this.data.delete(key);
+  }
+}
+
+function makeRepository(storage = new MemoryStorage()) {
+  let counter = 0;
+  const timestamps = [
+    "2026-01-01T10:00:00.000Z",
+    "2026-01-01T10:00:01.000Z",
+    "2026-01-01T10:00:02.000Z",
+    "2026-01-01T10:00:03.000Z",
+    "2026-01-01T10:00:04.000Z",
+  ];
+  let tick = 0;
+
+  const repository = new LocalGuestRepository(storage, {
+    newId: () => `id-${(counter += 1)}`,
+    now: () => timestamps[Math.min(tick++, timestamps.length - 1)],
+  });
+
+  return { repository, storage };
+}
+
+describe("LocalGuestRepository", () => {
+  it("starts empty and persists folders and notes across instances", async () => {
+    const storage = new MemoryStorage();
+    const first = makeRepository(storage).repository;
+
+    expect(await first.getFolders()).toEqual([]);
+    expect(await first.getNotes()).toEqual([]);
+
+    const folder = await first.createFolder("Ideas");
+    expect(folder).toMatchObject({
+      id: "id-1",
+      name: "Ideas",
+      parentId: null,
+      depth: 1,
+    });
+
+    const note = await first.saveNote({ content: "Primera nota" });
+    expect(note).toMatchObject({
+      id: "id-2",
+      folderId: null,
+      content: "Primera nota",
+      position: 0,
+    });
+
+    // A brand new instance reading the same storage sees the same data.
+    const second = new LocalGuestRepository(storage, {
+      newId: () => "unused",
+    });
+    expect(await second.getFolders()).toEqual([folder]);
+    expect(await second.getNotes()).toEqual([note]);
+  });
+
+  it("enforces the guest quota of 1 folder at repository level", async () => {
+    const { repository } = makeRepository();
+    await repository.createFolder("Única");
+
+    const error = await repository.createFolder("Segunda").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(DomainRuleError);
+    expect((error as DomainRuleError).code).toBe("GUEST_FOLDER_LIMIT");
+    expect(await repository.getFolders()).toHaveLength(1);
+  });
+
+  it("enforces the guest quota of 2 notes at repository level", async () => {
+    const { repository } = makeRepository();
+    await repository.saveNote({ content: "Una" });
+    await repository.saveNote({ content: "Dos" });
+
+    const error = await repository
+      .saveNote({ content: "Tres" })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(DomainRuleError);
+    expect((error as DomainRuleError).code).toBe("GUEST_NOTE_LIMIT");
+    expect(await repository.getNotes()).toHaveLength(2);
+
+    // Updating an existing note is always allowed, even at the quota.
+    const notes = await repository.getNotes();
+    const updated = await repository.saveNote({
+      id: notes[0].id,
+      content: "Una editada",
+    });
+    expect(updated.content).toBe("Una editada");
+    expect(await repository.getNotes()).toHaveLength(2);
+  });
+
+  it("validates folder names and missing parents", async () => {
+    const { repository } = makeRepository();
+
+    await expect(repository.createFolder("   ")).rejects.toMatchObject({
+      code: "EMPTY_FOLDER_NAME",
+    });
+    await expect(
+      repository.createFolder("x".repeat(81)),
+    ).rejects.toMatchObject({ code: "FOLDER_NAME_TOO_LONG" });
+    await expect(
+      repository.createFolder("Hija", "no-existe"),
+    ).rejects.toMatchObject({ code: "FOLDER_NOT_FOUND" });
+  });
+
+  it("renames a folder and persists the new name", async () => {
+    const storage = new MemoryStorage();
+    const { repository } = makeRepository(storage);
+
+    const folder = await repository.createFolder("Vieja");
+    const renamed = await repository.renameFolder(folder.id, "  Nueva  ");
+    expect(renamed.name).toBe("Nueva");
+
+    const reloaded = new LocalGuestRepository(storage);
+    expect((await reloaded.getFolders())[0].name).toBe("Nueva");
+
+    await expect(repository.renameFolder(folder.id, "")).rejects.toMatchObject({
+      code: "EMPTY_FOLDER_NAME",
+    });
+    await expect(
+      repository.renameFolder("missing", "Nombre"),
+    ).rejects.toMatchObject({ code: "FOLDER_NOT_FOUND" });
+  });
+
+  it("deletes a folder and keeps its notes at the root, like ON DELETE SET NULL", async () => {
+    const storage = new MemoryStorage();
+    const { repository } = makeRepository(storage);
+
+    const folder = await repository.createFolder("Temporal");
+    const rootNote = await repository.saveNote({ content: "Raíz" });
+    const folderNote = await repository.saveNote({
+      folderId: folder.id,
+      content: "Dentro",
+    });
+
+    await repository.deleteFolder(folder.id);
+
+    expect(await repository.getFolders()).toEqual([]);
+    const notes = await repository.getNotes();
+    const moved = notes.find((note) => note.id === folderNote.id) as Note;
+    const untouched = notes.find((note) => note.id === rootNote.id) as Note;
+
+    expect(moved.folderId).toBeNull();
+    expect(untouched.folderId).toBeNull();
+    expect(moved.position).toBeGreaterThan(untouched.position);
+
+    // Idempotent when the folder no longer exists.
+    await expect(repository.deleteFolder(folder.id)).resolves.toBeUndefined();
+  });
+
+  it("deletes notes and ignores unknown ids", async () => {
+    const { repository } = makeRepository();
+    const note = await repository.saveNote({ content: "Borrar" });
+
+    await repository.deleteNote(note.id);
+    await repository.deleteNote("missing");
+    expect(await repository.getNotes()).toEqual([]);
+  });
+
+  it("moves a note between folders and keeps positions consistent", async () => {
+    const { repository } = makeRepository();
+    const folder = await repository.createFolder("Destino");
+    const noteA = await repository.saveNote({ content: "A" });
+    const noteB = await repository.saveNote({ content: "B" });
+
+    const moved = await repository.saveNote({
+      id: noteA.id,
+      folderId: folder.id,
+      position: 0,
+    });
+    expect(moved.folderId).toBe(folder.id);
+    expect(moved.position).toBe(0);
+
+    const folderNotes = await repository.getNotes(folder.id);
+    expect(folderNotes.map((n) => n.id)).toEqual([noteA.id]);
+    expect((await repository.getNotes(null)).map((n) => n.id)).toEqual([noteB.id]);
+  });
+
+  it("exposes dump/bulkInsert/clear for the future account migration", async () => {
+    const { repository, storage } = makeRepository();
+    const folder = await repository.createFolder("Local");
+    const note = await repository.saveNote({ content: "Migrar" });
+
+    const dump = await repository.dump();
+    expect(dump).toEqual({
+      folders: [folder],
+      notes: [note],
+    });
+
+    await repository.clear();
+    expect(await repository.getFolders()).toEqual([]);
+    expect(await repository.getNotes()).toEqual([]);
+    expect(storage.getItem("mynotes:guest:v1")).toBeNull();
+
+    await repository.bulkInsert(dump);
+    expect(await repository.getFolders()).toEqual([folder]);
+    expect(await repository.getNotes()).toEqual([note]);
+  });
+
+  it("recovers gracefully from corrupted storage", async () => {
+    const storage = new MemoryStorage();
+    storage.setItem("mynotes:guest:v1", "{not valid json");
+    const { repository } = makeRepository(storage);
+
+    expect(await repository.getFolders()).toEqual([]);
+    expect(await repository.getNotes()).toEqual([]);
+  });
+});

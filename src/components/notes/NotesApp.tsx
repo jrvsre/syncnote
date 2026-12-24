@@ -1,0 +1,95 @@
+"use client";
+
+import { Feather } from "lucide-react";
+import { useEffect } from "react";
+
+import { useNotesStore } from "@/store/notes-store";
+
+import { AppToaster } from "./AppToaster";
+import { DragProvider } from "./DragProvider";
+import { Editor } from "./Editor";
+import { GuestUpgradeModal } from "./GuestUpgradeModal";
+import { NewNoteFab } from "./NewNoteFab";
+import { Sidebar } from "./Sidebar";
+
+function AppLoading() {
+  return (
+    <div className="flex h-dvh items-center justify-center bg-canvas text-ink">
+      <div className="flex flex-col items-center gap-3">
+        <div className="animate-soft-pulse flex size-11 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+          <Feather className="size-5" strokeWidth={1.9} aria-hidden="true" />
+        </div>
+        <p className="text-xs text-muted">Cargando tus notas…</p>
+      </div>
+    </div>
+  );
+}
+
+export function NotesApp() {
+  const hydrated = useNotesStore((state) => state.hydrated);
+  const hydrate = useNotesStore((state) => state.hydrate);
+  const sidebarOpen = useNotesStore((state) => state.sidebarOpen);
+  const toggleSidebar = useNotesStore((state) => state.toggleSidebar);
+  const startNewNote = useNotesStore((state) => state.startNewNote);
+
+  useEffect(() => {
+    void hydrate();
+  }, [hydrate]);
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (
+        !(event.ctrlKey || event.metaKey) ||
+        event.altKey ||
+        event.shiftKey ||
+        event.key.toLowerCase() !== "n"
+      ) {
+        return;
+      }
+
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.tagName === "INPUT" || target.isContentEditable)
+      ) {
+        return;
+      }
+
+      // Do not create notes behind an open dialog.
+      if (document.querySelector('[role="dialog"]')) return;
+
+      event.preventDefault();
+      startNewNote();
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [startNewNote]);
+
+  if (!hydrated) return <AppLoading />;
+
+  return (
+    <DragProvider>
+      <div className="flex h-dvh w-full overflow-hidden bg-canvas text-ink">
+        <Sidebar />
+
+        {sidebarOpen && (
+          <button
+            type="button"
+            aria-label="Cerrar panel lateral"
+            onClick={toggleSidebar}
+            className="animate-fade-in fixed inset-0 z-40 cursor-default bg-overlay backdrop-blur-[1px] md:hidden"
+          />
+        )}
+
+        <main className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-canvas">
+          <Editor />
+          <NewNoteFab />
+        </main>
+
+        <GuestUpgradeModal />
+      </div>
+      <AppToaster />
+    </DragProvider>
+  );
+}

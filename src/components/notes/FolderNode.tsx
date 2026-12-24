@@ -1,0 +1,234 @@
+"use client";
+
+import { useDroppable } from "@dnd-kit/core";
+import {
+  ChevronDown,
+  ChevronRight,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  Pencil,
+  Trash2,
+} from "lucide-react";
+import { useMemo, useState } from "react";
+
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import {
+  getChildFolders,
+  getNotesInFolder,
+  NOTE_LIMITS,
+} from "@/domain/notes";
+import type { Folder as FolderModel, Note } from "@/domain/notes";
+import { cn } from "@/lib/cn";
+import { useNotesStore } from "@/store/notes-store";
+
+import { FolderRenameInput } from "./FolderRenameInput";
+import { NoteRow } from "./NoteRow";
+
+interface FolderNodeProps {
+  folder: FolderModel;
+  folders: readonly FolderModel[];
+  notes: readonly Note[];
+}
+
+const actionButtonClasses =
+  "focus-ring flex size-6 items-center justify-center rounded-md text-muted transition-colors hover:bg-active hover:text-ink";
+
+export function FolderNode({ folder, folders, notes }: FolderNodeProps) {
+  const expanded = useNotesStore((state) =>
+    Boolean(state.expandedFolderIds[folder.id]),
+  );
+  const toggleFolderExpanded = useNotesStore(
+    (state) => state.toggleFolderExpanded,
+  );
+  const selectFolder = useNotesStore((state) => state.selectFolder);
+  const selectedFolderId = useNotesStore((state) => state.selectedFolderId);
+  const selectedNoteId = useNotesStore((state) => state.selectedNoteId);
+  const hasDraft = useNotesStore((state) => state.draft !== null);
+  const isRenaming = useNotesStore(
+    (state) => state.renamingFolderId === folder.id,
+  );
+  const setRenamingFolderId = useNotesStore(
+    (state) => state.setRenamingFolderId,
+  );
+  const createFolder = useNotesStore((state) => state.createFolder);
+  const deleteFolder = useNotesStore((state) => state.deleteFolder);
+
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const { setNodeRef, isOver } = useDroppable({
+    id: `folder-drop:${folder.id}`,
+    data: { kind: "folder", folderId: folder.id },
+  });
+
+  const childFolders = useMemo(
+    () => getChildFolders(folders, folder.id),
+    [folders, folder.id],
+  );
+  const childNotes = useMemo(
+    () => getNotesInFolder(notes, folder.id),
+    [notes, folder.id],
+  );
+
+  const isSelectedView =
+    selectedFolderId === folder.id && !selectedNoteId && !hasDraft;
+  const isActiveBranch =
+    selectedFolderId === folder.id && (Boolean(selectedNoteId) || hasDraft);
+  const isMaxDepth = folder.depth >= NOTE_LIMITS.MAX_FOLDER_DEPTH;
+  const indent = 8 + (folder.depth - 1) * 14;
+  const iconTone =
+    isActiveBranch || isSelectedView ? "text-accent" : "text-muted";
+
+  return (
+    <div className="relative">
+      <div
+        ref={setNodeRef}
+        style={{ paddingLeft: indent }}
+        className={cn(
+          "group flex items-center gap-0.5 rounded-lg pr-1 transition-colors",
+          isOver
+            ? "bg-accent-soft ring-1 ring-inset ring-accent/40"
+            : isSelectedView
+              ? "bg-active"
+              : "hover:bg-hover",
+        )}
+      >
+        <button
+          type="button"
+          aria-label={expanded ? "Contraer carpeta" : "Expandir carpeta"}
+          aria-expanded={expanded}
+          onClick={() => toggleFolderExpanded(folder.id)}
+          className="focus-ring flex size-6 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:text-ink"
+        >
+          {expanded ? (
+            <ChevronDown className="size-3.5" strokeWidth={2} aria-hidden="true" />
+          ) : (
+            <ChevronRight className="size-3.5" strokeWidth={2} aria-hidden="true" />
+          )}
+        </button>
+
+        {isRenaming ? (
+          <FolderRenameInput
+            key={folder.id}
+            folderId={folder.id}
+            initialName={folder.name}
+          />
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => selectFolder(folder.id)}
+              title={folder.name}
+              className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md py-1.5 text-left text-[13px] leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {expanded ? (
+                <FolderOpen
+                  className={cn("size-3.5 shrink-0", iconTone)}
+                  strokeWidth={1.9}
+                  aria-hidden="true"
+                />
+              ) : (
+                <Folder
+                  className={cn("size-3.5 shrink-0", iconTone)}
+                  strokeWidth={1.9}
+                  aria-hidden="true"
+                />
+              )}
+              <span
+                className={cn(
+                  "truncate",
+                  isSelectedView ? "font-medium text-ink" : "text-ink-soft",
+                )}
+              >
+                {folder.name}
+              </span>
+              {childNotes.length > 0 && (
+                <span
+                  title={`${childNotes.length} de ${NOTE_LIMITS.MAX_NOTES_PER_FOLDER} notas`}
+                  className="ml-0.5 shrink-0 rounded-full bg-hover px-1.5 py-px text-[10px] font-medium tabular-nums text-muted"
+                >
+                  {childNotes.length}
+                </span>
+              )}
+            </button>
+
+            <div className="flex shrink-0 items-center opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+              <button
+                type="button"
+                onClick={() => void createFolder(folder.id)}
+                aria-label="Nueva subcarpeta"
+                aria-disabled={isMaxDepth}
+                title={
+                  isMaxDepth
+                    ? "Máximo 5 niveles de profundidad"
+                    : "Nueva subcarpeta"
+                }
+                className={cn(actionButtonClasses, isMaxDepth && "opacity-40")}
+              >
+                <FolderPlus className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setRenamingFolderId(folder.id)}
+                aria-label={`Renombrar carpeta ${folder.name}`}
+                title="Renombrar"
+                className={actionButtonClasses}
+              >
+                <Pencil className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                aria-label={`Eliminar carpeta ${folder.name}`}
+                title="Eliminar"
+                className={cn(
+                  actionButtonClasses,
+                  "hover:bg-danger-soft hover:text-danger",
+                )}
+              >
+                <Trash2 className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+
+      {expanded && (
+        <div>
+          {childNotes.map((note) => (
+            <NoteRow key={note.id} note={note} indent={indent + 20} />
+          ))}
+          {childFolders.map((child) => (
+            <FolderNode
+              key={child.id}
+              folder={child}
+              folders={folders}
+              notes={notes}
+            />
+          ))}
+          {childNotes.length === 0 && childFolders.length === 0 && (
+            <p
+              style={{ paddingLeft: indent + 26 }}
+              className="py-1 text-[11px] italic text-muted/70"
+            >
+              Carpeta vacía
+            </p>
+          )}
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={confirmDelete}
+        title={`¿Eliminar la carpeta «${folder.name}»?`}
+        description="Las notas que contiene se conservarán en «Sin carpeta». Las subcarpetas también se eliminarán. Esta acción no se puede deshacer."
+        confirmLabel="Eliminar carpeta"
+        tone="danger"
+        onClose={() => setConfirmDelete(false)}
+        onConfirm={() => {
+          setConfirmDelete(false);
+          void deleteFolder(folder.id);
+        }}
+      />
+    </div>
+  );
+}
