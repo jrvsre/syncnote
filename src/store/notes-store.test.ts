@@ -23,6 +23,7 @@ import { getNotesInFolder } from "@/domain/notes";
 import type { Note } from "@/domain/notes";
 import {
   configureNotesBackend,
+  EDITOR_TEXT_SIZE_STORAGE_KEY,
   SIDEBAR_STORAGE_KEY,
   THEME_STORAGE_KEY,
   useNotesStore,
@@ -188,6 +189,7 @@ function resetStoreState() {
     expandedFolderIds: {},
     sidebarOpen: true,
     theme: "light",
+    editorTextSize: "md",
     upgradeModal: null,
     renamingFolderId: null,
     user: null,
@@ -231,7 +233,7 @@ describe("ephemeral draft lifecycle (FAB +)", () => {
     store.startNewNote();
 
     const state = useNotesStore.getState();
-    expect(state.draft).toEqual({ folderId: null, content: "" });
+    expect(state.draft).toEqual({ folderId: null, content: "", marks: [] });
     expect(state.notes).toHaveLength(0);
     expect(state.selectedNoteId).toBeNull();
     // Nothing was written to localStorage: no orphan record exists.
@@ -512,6 +514,95 @@ describe("hydration, theme and sidebar", () => {
     useNotesStore.getState().toggleSidebar();
     expect(useNotesStore.getState().sidebarOpen).toBe(true);
     expect(storage.getItem(SIDEBAR_STORAGE_KEY)).toBe("true");
+  });
+});
+
+describe("inline formatting and editor text size", () => {
+  it("materializes a draft with its marks and saves them separately from content", async () => {
+    useNotesStore.getState().startNewNote();
+    useNotesStore.getState().updateDraftContent("Hola mundo", [
+      { type: "bold", start: 0, end: 4 },
+      { type: "highlight", start: 5, end: 10 },
+    ]);
+
+    const state = useNotesStore.getState();
+    expect(state.draft).toBeNull();
+    expect(state.notes).toHaveLength(1);
+    expect(state.notes[0]).toMatchObject({
+      content: "Hola mundo",
+      marks: [
+        { type: "bold", start: 0, end: 4 },
+        { type: "highlight", start: 5, end: 10 },
+      ],
+    });
+
+    await Promise.resolve();
+    expect(readSnapshot()?.notes[0].marks).toEqual([
+      { type: "bold", start: 0, end: 4 },
+      { type: "highlight", start: 5, end: 10 },
+    ]);
+  });
+
+  it("toggles and clears marks on an existing note without changing its plain text", async () => {
+    const note = typeNewNote("Hola mundo");
+    const store = useNotesStore.getState();
+
+    store.updateNoteContent(note.id, "Hola mundo", [
+      { type: "italic", start: 0, end: 4 },
+    ]);
+    expect(useNotesStore.getState().notes[0]).toMatchObject({
+      content: "Hola mundo",
+      marks: [{ type: "italic", start: 0, end: 4 }],
+    });
+
+    // No marks argument: reconcile existing formatting across the text edit.
+    useNotesStore
+      .getState()
+      .updateNoteContent(note.id, "Hola gran mundo");
+    expect(useNotesStore.getState().notes[0]).toMatchObject({
+      content: "Hola gran mundo",
+      marks: [{ type: "italic", start: 0, end: 4 }],
+    });
+
+    // Explicit empty list clears all formatting.
+    useNotesStore.getState().updateNoteContent(note.id, "Hola gran mundo", []);
+    expect(useNotesStore.getState().notes[0].marks).toEqual([]);
+
+    await Promise.resolve();
+    expect(readSnapshot()?.notes[0]).toMatchObject({
+      content: "Hola gran mundo",
+      marks: [],
+    });
+  });
+
+  it("clamps incoming marks to the note length", () => {
+    const note = typeNewNote("Hola mundo");
+    useNotesStore.getState().updateNoteContent(note.id, "Hola mundo", [
+      { type: "bold", start: 2, end: 99 },
+      { type: "bold", start: 0, end: 3 },
+    ]);
+    expect(useNotesStore.getState().notes[0].marks).toEqual([
+      { type: "bold", start: 0, end: 10 },
+    ]);
+  });
+
+  it("persists and restores the editor text size preference", async () => {
+    expect(useNotesStore.getState().editorTextSize).toBe("md");
+
+    useNotesStore.getState().setEditorTextSize("lg");
+    expect(useNotesStore.getState().editorTextSize).toBe("lg");
+    expect(storage.getItem(EDITOR_TEXT_SIZE_STORAGE_KEY)).toBe("lg");
+
+    // Simulate reload: preference comes back from localStorage.
+    resetStoreState();
+    await useNotesStore.getState().hydrate();
+    expect(useNotesStore.getState().editorTextSize).toBe("lg");
+
+    // Unknown values fall back to the default size.
+    storage.setItem(EDITOR_TEXT_SIZE_STORAGE_KEY, "gigante");
+    resetStoreState();
+    await useNotesStore.getState().hydrate();
+    expect(useNotesStore.getState().editorTextSize).toBe("md");
   });
 });
 

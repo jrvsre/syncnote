@@ -10,6 +10,11 @@ anterior (no se reescribe el historial).
 - [0002 — Interfaz `NotesRepository` como contrato de persistencia](0002-repository-interface.md)
 - [0003 — Dominio puro compartido con la futura app Expo](0003-dominio-puro-compartido-con-expo.md)
 - [0004 — Firebase (Auth + Cloud Firestore) como backend de Fase 2](0004-firebase-firestore-auth.md)
+- [0005 — Formato inline como rangos sobre texto plano](0005-formato-inline-por-rangos.md)
+
+> Nota: el ADR 0005 precisa la regla «sin HTML enriquecido» de los ADR
+> anteriores: el cuerpo sigue siendo texto plano y el formato se guarda como
+> rangos `marks`, nunca como HTML.
 
 ## Plantilla
 

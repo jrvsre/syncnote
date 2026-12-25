@@ -8,6 +8,12 @@ import { createFirebaseBackend } from "@/data/backend";
 import type { NotesBackend } from "@/data/backend";
 import type { GuestSnapshot, NotesRepository } from "@/data/notes-repository";
 import {
+  EDITOR_TEXT_SIZES,
+  normalizeMarks,
+  reconcileMarksAfterTextChange,
+} from "@/domain/formatting";
+import type { EditorTextSize } from "@/domain/formatting";
+import {
   applyFolderDeletion,
   createClientId,
   getFolderPath,
@@ -26,12 +32,14 @@ import type {
   Folder,
   Note,
   RuleErrorCode,
+  TextMark,
   Theme,
   UpgradeReason,
 } from "@/domain/notes";
 
 export const THEME_STORAGE_KEY = "mynotes:theme";
 export const SIDEBAR_STORAGE_KEY = "mynotes:sidebar";
+export const EDITOR_TEXT_SIZE_STORAGE_KEY = "mynotes:editor-text-size";
 
 export type AuthStatus = "initializing" | "guest" | "authenticated";
 export type AuthModalMode = "signin" | "signup";
@@ -46,6 +54,8 @@ export interface NotesState {
   expandedFolderIds: Record<string, boolean>;
   sidebarOpen: boolean;
   theme: Theme;
+  /** Preferred reading/typing size of the note editor (3 steps). */
+  editorTextSize: EditorTextSize;
   upgradeModal: { reason: UpgradeReason } | null;
   /** Folder currently showing its inline rename input in the sidebar. */
   renamingFolderId: string | null;
@@ -61,6 +71,7 @@ export interface NotesState {
   toggleSidebar: () => void;
   setTheme: (theme: Theme) => void;
   toggleTheme: () => void;
+  setEditorTextSize: (size: EditorTextSize) => void;
   setRenamingFolderId: (folderId: string | null) => void;
 
   toggleFolderExpanded: (folderId: string, expanded?: boolean) => void;
@@ -69,8 +80,8 @@ export interface NotesState {
 
   /** FAB "+": creates an in-memory blank buffer without touching storage. */
   startNewNote: () => void;
-  updateDraftContent: (content: string) => void;
-  updateNoteContent: (noteId: string, content: string) => void;
+  updateDraftContent: (content: string, marks?: TextMark[]) => void;
+  updateNoteContent: (noteId: string, content: string, marks?: TextMark[]) => void;
   deleteNote: (noteId: string) => Promise<void>;
 
   createFolder: (parentId: string | null, name?: string) => Promise<string | null>;
@@ -172,6 +183,31 @@ function persistSidebarPreference(open: boolean): void {
   }
 }
 
+function isEditorTextSize(value: unknown): value is EditorTextSize {
+  return (
+    typeof value === "string" &&
+    (EDITOR_TEXT_SIZES as readonly string[]).includes(value)
+  );
+}
+
+function readEditorTextSizePreference(): EditorTextSize {
+  try {
+    const stored = window.localStorage.getItem(EDITOR_TEXT_SIZE_STORAGE_KEY);
+    if (isEditorTextSize(stored)) return stored;
+  } catch {
+    // Storage unavailable: fall back to the default size.
+  }
+  return "md";
+}
+
+function persistEditorTextSizePreference(size: EditorTextSize): void {
+  try {
+    window.localStorage.setItem(EDITOR_TEXT_SIZE_STORAGE_KEY, size);
+  } catch {
+    // Ignore storage errors for a UI preference.
+  }
+}
+
 function applyThemeToDocument(theme: Theme): void {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
@@ -234,6 +270,7 @@ function loadedState(
         ? "dark"
         : "light";
     next.sidebarOpen = readSidebarPreference();
+    next.editorTextSize = readEditorTextSizePreference();
   }
 
   return next;
@@ -400,6 +437,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     expandedFolderIds: {},
     sidebarOpen: true,
     theme: "light",
+    editorTextSize: "md",
     upgradeModal: null,
     renamingFolderId: null,
     user: null,
@@ -475,6 +513,12 @@ export const useNotesStore = create<NotesState>()((set, get) => {
 
     toggleTheme: () => {
       get().setTheme(get().theme === "dark" ? "light" : "dark");
+    },
+
+    setEditorTextSize: (size) => {
+      const next: EditorTextSize = isEditorTextSize(size) ? size : "md";
+      persistEditorTextSizePreference(next);
+      set({ editorTextSize: next });
     },
 
     setRenamingFolderId: (folderId) => {
@@ -585,7 +629,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       }
 
       set({
-        draft: { folderId: targetFolderId, content: "" },
+        draft: { folderId: targetFolderId, content: "", marks: [] },
         selectedNoteId: null,
         selectedFolderId: targetFolderId,
         renamingFolderId: null,
@@ -601,14 +645,24 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       });
     },
 
-    updateDraftContent: (content) => {
+    updateDraftContent: (content, marks) => {
       const state = get();
       const draft = state.draft;
       if (!draft) return;
 
+      const nextMarks: TextMark[] =
+        marks !== undefined
+          ? normalizeMarks(marks, content.length)
+          : reconcileMarksAfterTextChange(draft.marks, draft.content, content);
+      const nextDraft: EphemeralDraft = {
+        ...draft,
+        content,
+        marks: nextMarks,
+      };
+
       // Keep the buffer in memory while there is no real text yet.
       if (content.trim().length === 0) {
-        set({ draft: { ...draft, content } });
+        set({ draft: nextDraft });
         return;
       }
 
@@ -624,7 +678,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
 
       if (!rule.ok) {
         const ui = ruleFailureToUi(rule.code, rule.message);
-        set({ draft: { ...draft, content } });
+        set({ draft: nextDraft });
         if (ui.upgradeReason) {
           set({ upgradeModal: { reason: ui.upgradeReason } });
         } else if (ui.toastMessage) {
@@ -638,6 +692,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         id: createClientId(),
         folderId: draft.folderId,
         content,
+        marks: nextMarks,
         position: nextNotePosition(state.notes, draft.folderId),
         createdAt: timestamp,
         updatedAt: timestamp,
@@ -661,13 +716,16 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       const repo = requireRepository();
       repo.saveNote(note).catch((error: unknown) => {
         const current = get();
-        const currentDraftContent =
-          current.notes.find((item) => item.id === note.id)?.content ?? content;
+        const currentNote = current.notes.find((item) => item.id === note.id);
         set({
           notes: current.notes.filter((item) => item.id !== note.id),
           selectedNoteId: null,
           selectedFolderId: note.folderId,
-          draft: { folderId: note.folderId, content: currentDraftContent },
+          draft: {
+            folderId: note.folderId,
+            content: currentNote?.content ?? content,
+            marks: currentNote?.marks ?? nextMarks,
+          },
         });
         if (isDomainRuleError(error)) {
           if (error.code === "GUEST_NOTE_LIMIT") {
@@ -689,13 +747,26 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       });
     },
 
-    updateNoteContent: (noteId, content) => {
+    updateNoteContent: (noteId, content, marks) => {
       const state = get();
       const existing = state.notes.find((note) => note.id === noteId);
       if (!existing) return;
 
+      const nextMarks: TextMark[] =
+        marks !== undefined
+          ? normalizeMarks(marks, content.length)
+          : reconcileMarksAfterTextChange(
+              existing.marks,
+              existing.content,
+              content,
+            );
       const timestamp = new Date().toISOString();
-      const updated: Note = { ...existing, content, updatedAt: timestamp };
+      const updated: Note = {
+        ...existing,
+        content,
+        marks: nextMarks,
+        updatedAt: timestamp,
+      };
 
       set({
         notes: state.notes.map((note) =>
@@ -704,15 +775,24 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       });
 
       const repo = requireRepository();
-      repo.saveNote({ id: noteId, content }).catch((error: unknown) => {
+      repo.saveNote({ id: noteId, content, marks: nextMarks }).catch((error: unknown) => {
         const current = get();
         const currentNote = current.notes.find((note) => note.id === noteId);
         // Only roll back if the user has not typed something newer meanwhile.
-        if (currentNote && currentNote.content === content) {
+        if (
+          currentNote &&
+          currentNote.content === content &&
+          currentNote.marks === nextMarks
+        ) {
           set({
             notes: current.notes.map((note) =>
               note.id === noteId
-                ? { ...note, content: existing.content, updatedAt: existing.updatedAt }
+                ? {
+                    ...note,
+                    content: existing.content,
+                    marks: existing.marks,
+                    updatedAt: existing.updatedAt,
+                  }
                 : note,
             ),
           });

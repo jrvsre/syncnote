@@ -23,6 +23,14 @@
   --on-accent-soft: #9a3412;
   --danger: #b91c1c;
   --danger-soft: #fee2e2;
+  /* Inline formatting tokens. Highlights are always a mark background paired
+     with dark ink, so text keeps a strong contrast in both themes. */
+  --mark-highlight-bg: #fde68a;
+  --mark-highlight-ink: #3f2d0b;
+  --code-bg: rgba(28, 25, 23, 0.06);
+  --code-line: rgba(28, 25, 23, 0.1);
+  --code-ink: #8a3a12;
+  --editor-selection: rgba(180, 67, 28, 0.24);
   --overlay: rgba(28, 25, 23, 0.32);
   --ring: rgba(194, 65, 12, 0.35);
   --shadow-color: rgba(28, 25, 23, 0.18);
@@ -49,6 +57,14 @@
   --on-accent-soft: #f6b497;
   --danger: #f87171;
   --danger-soft: rgba(248, 113, 113, 0.14);
+  /* Dark mode swaps the lemon highlight for a pastel mint so it contrasts
+     with the warm charcoal canvas while keeping dark ink legible. */
+  --mark-highlight-bg: #a9e5cf;
+  --mark-highlight-ink: #10291f;
+  --code-bg: rgba(255, 255, 255, 0.08);
+  --code-line: rgba(255, 255, 255, 0.12);
+  --code-ink: #f6b497;
+  --editor-selection: rgba(240, 161, 126, 0.36);
   --overlay: rgba(0, 0, 0, 0.55);
   --ring: rgba(240, 161, 126, 0.42);
   --shadow-color: rgba(0, 0, 0, 0.5);
@@ -136,13 +152,56 @@ button:disabled {
 
 .note-editor {
   caret-color: var(--accent-solid);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   scrollbar-width: thin;
   scrollbar-color: var(--scroll-thumb) transparent;
 }
 
-.note-editor::placeholder {
-  color: var(--muted);
-  opacity: 0.62;
+.note-editor::selection,
+.note-editor *::selection {
+  background-color: var(--editor-selection);
+  color: inherit;
+}
+
+/* Inline formatting rendered as themed spans over the plain-text body. */
+.note-editor .note-bold {
+  font-weight: 700;
+}
+
+.note-editor .note-italic {
+  font-style: italic;
+}
+
+.note-editor .note-underline {
+  text-decoration-line: underline;
+  text-decoration-thickness: 0.075em;
+  text-underline-offset: 0.17em;
+  text-decoration-color: color-mix(in srgb, currentColor 62%, transparent);
+}
+
+.note-editor .note-highlight {
+  background-color: var(--mark-highlight-bg);
+  color: var(--mark-highlight-ink);
+  border-radius: 0.22em;
+  padding-block: 0.06em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.note-editor .note-code {
+  font-family:
+    ui-monospace, "SFMono-Regular", "Cascadia Code", "Roboto Mono", Menlo,
+    Consolas, monospace;
+  font-size: 0.9em;
+  background-color: var(--code-bg);
+  color: var(--code-ink);
+  border: 1px solid var(--code-line);
+  border-radius: 0.32em;
+  padding-inline: 0.28em;
+  padding-block: 0.06em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
 }
 
 .note-editor::-webkit-scrollbar {

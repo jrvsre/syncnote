@@ -36,6 +36,7 @@ function makeNote(
     folderId,
     position,
     content,
+    marks: [],
     createdAt: NOW,
     updatedAt: NOW,
   };

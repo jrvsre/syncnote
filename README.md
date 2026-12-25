@@ -60,9 +60,15 @@ Firebase; el modo invitado local sigue funcionando.
 - **Editor de texto plano** con borrador efímero en memoria: crear una nota no
   escribe nada hasta que tecleas el primer carácter. Si sales sin escribir, el
   borrador se descarta sin dejar huérfanos.
+- **Formato inline** para todos los usuarios: negrita, cursiva, subrayado,
+  resaltado, código en línea y «Limpiar formato» sobre la selección, más
+  tamaño de texto en 3 pasos (`A−` / `A+`). El cuerpo sigue siendo texto plano
+  y el formato se guarda como rangos `marks` (nunca HTML); el resaltado cambia
+  con el tema (amarillo pastel en claro, menta pastel en oscuro).
 - **Pegado y copiado en texto plano**: se intercepta el pegado y solo se lee
   `text/plain` en la posición del cursor. Al copiar o cortar solo se expone
-  `text/plain`, también en modo oscuro.
+  `text/plain`, también en modo oscuro; el botón «Copiar» de la nota copia
+  siempre texto plano.
 - **Panel lateral colapsable** con árbol de carpetas y notas, tarjeta de
   cuenta/invitado, cambio de tema y drawer en móvil. Con sesión muestra el
   usuario y permite cerrar sesión.
@@ -84,6 +90,8 @@ Firebase; el modo invitado local sigue funcionando.
 src/
   domain/notes.ts                  Reglas puras: tipos, límites, validaciones,
                                    transiciones, títulos y conteo de palabras.
+  domain/formatting.ts             Formato inline puro: rangos marks, reconciliación
+                                   de ediciones y segmentos para la UI.
   data/notes-repository.ts         Contrato NotesRepository (+ GuestRepository,
                                    CloudNotesRepository) y tipos de snapshot.
   data/LocalGuestRepository.ts     Persistencia local del invitado (localStorage).
@@ -99,7 +107,8 @@ src/
   store/notes-store.ts             Estado Zustand: sesión, hidratación, borrador
                                    efímero, CRUD, DnD optimista, migración, tema.
   components/notes/                UI: NotesApp, Sidebar, FolderNode, NoteRow,
-                                   Editor, DragProvider, NewNoteFab, modales.
+                                   Editor, FormattingToolbar, DragProvider,
+                                   NewNoteFab, modales.
   components/auth/                 AuthDialog (login/registro).
   components/ui/                   Modal y ConfirmDialog reutilizables.
   app/                             Layout, página, estilos y favicon.

@@ -44,6 +44,7 @@ function note(
     id,
     folderId,
     content: `Contenido ${id}`,
+    marks: [],
     position: 0,
     createdAt: "2026-01-01T10:00:00.000Z",
     updatedAt: "2026-01-01T10:00:00.000Z",
@@ -93,11 +94,71 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
       [createdNote.id]: {
         folderId: createdFolder.id,
         content: "Hola",
+        marks: [],
         position: 0,
         createdAt: createdNote.createdAt,
         updatedAt: createdNote.updatedAt,
       },
     });
+  });
+
+  it("stores inline marks as plain ranges, never HTML", async () => {
+    const repo = createRepo();
+    const created = await repo.saveNote({
+      content: "Hola mundo",
+      marks: [
+        { type: "bold", start: 0, end: 4 },
+        { type: "code", start: 5, end: 10 },
+      ],
+    });
+
+    expect(driver.dump("users/user-1/notes")).toEqual({
+      [created.id]: {
+        folderId: null,
+        content: "Hola mundo",
+        marks: [
+          { type: "bold", start: 0, end: 4 },
+          { type: "code", start: 5, end: 10 },
+        ],
+        position: 0,
+        createdAt: created.createdAt,
+        updatedAt: created.updatedAt,
+      },
+    });
+  });
+
+  it("reads legacy notes without marks and rejects malformed marks", async () => {
+    const repo = createRepo();
+    const legacy = {
+      folderId: null,
+      content: "Nota antigua",
+      position: 0,
+      createdAt: "2026-01-01T10:00:00.000Z",
+      updatedAt: "2026-01-01T10:00:00.000Z",
+    };
+    await driver.set("users/user-1/notes", "legacy", legacy);
+    expect((await repo.getNotes())[0]).toMatchObject({
+      id: "legacy",
+      content: "Nota antigua",
+      marks: [],
+    });
+
+    await driver.set("users/user-1/notes", "bad-type", {
+      ...legacy,
+      marks: [{ type: "strike", start: 0, end: 2 }],
+    });
+    await expect(repo.getNotes()).rejects.toThrow(
+      "Documento de nota inválido: bad-type",
+    );
+
+    await driver.delete("users/user-1/notes", "bad-type");
+    await driver.set("users/user-1/notes", "out-of-range", {
+      ...legacy,
+      marks: [{ type: "bold", start: 0, end: 99 }],
+    });
+    await expect(repo.getNotes()).rejects.toThrow(
+      "Documento de nota inválido: out-of-range",
+    );
   });
 
   it("enforces the 5 notes per folder capacity on create and move", async () => {
@@ -177,7 +238,14 @@ describe("FirebaseRepository guest snapshot import", () => {
     const repo = createRepo();
     const snapshot = {
       folders: [folder("f1", { name: "  Ideas  " })],
-      notes: [note("n1", "f1")],
+      notes: [
+        note("n1", "f1", {
+          marks: [
+            { type: "bold" as const, start: 0, end: 4 },
+            { type: "underline" as const, start: 4, end: 9 },
+          ],
+        }),
+      ],
     };
 
     await repo.importGuestSnapshot(snapshot);
@@ -185,7 +253,29 @@ describe("FirebaseRepository guest snapshot import", () => {
     expect(await repo.getFolders()).toEqual([
       folder("f1", { name: "Ideas" }),
     ]);
-    expect(await repo.getNotes()).toEqual([note("n1", "f1")]);
+    expect(await repo.getNotes()).toEqual(snapshot.notes);
+    expect(driver.dump("users/user-1/notes").n1).toMatchObject({
+      marks: [
+        { type: "bold", start: 0, end: 4 },
+        { type: "underline", start: 4, end: 9 },
+      ],
+    });
+  });
+
+  it("rejects snapshots containing malformed marks", async () => {
+    const repo = createRepo();
+
+    await expect(
+      repo.importGuestSnapshot({
+        folders: [],
+        notes: [
+          note("n1", null, {
+            marks: [{ type: "bold", start: 0, end: 999 }],
+          }),
+        ],
+      }),
+    ).rejects.toMatchObject({ code: "INVALID_SAVE" });
+    expect(await repo.getNotes()).toEqual([]);
   });
 
   it("keeps existing cloud data intact when the import batch fails", async () => {

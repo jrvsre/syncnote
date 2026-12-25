@@ -26,13 +26,14 @@ src/data/firebase-*.ts           SDK de Firebase (app, auth) y errores traducido
 src/data/firestore-*.ts          Driver de Firestore (web + abstracción)
       │ usa
 src/domain/notes.ts              Tipos, límites, validaciones y transiciones puras
+src/domain/formatting.ts         Marcas inline (rangos), reconciliación y segmentos
 ```
 
 **Regla de dependencias: las flechas solo van hacia abajo.**
 
 | Capa | Puede importar | Nunca debe importar |
 | --- | --- | --- |
-| `src/domain/notes.ts` | Nada del proyecto | React, Next, store, data, `window`/`localStorage` |
+| `src/domain/notes.ts`, `src/domain/formatting.ts` | Nada del proyecto | React, Next, store, data, `window`/`localStorage` |
 | `src/data/notes-repository.ts` | Tipos de `domain` | Implementaciones concretas, React, store |
 | `src/data/LocalGuestRepository.ts` | `domain`, contrato, Web Storage | React, store, componentes |
 | `src/data/FirebaseRepository.ts` | `domain`, contrato, `FirestoreDriver` | SDK `firebase/*`, React, store |
@@ -58,7 +59,8 @@ src/domain/notes.ts              Tipos, límites, validaciones y transiciones pu
   `src/components/auth/`. Los componentes leen con selectores del store y
   llaman acciones; no escriben en `localStorage` para notas ni carpetas ni
   importan Firebase.
-- **Reglas de negocio puras** → `src/domain/notes.ts`.
+- **Reglas de negocio puras** → `src/domain/notes.ts`; formato inline →
+  `src/domain/formatting.ts`.
 
 Hoy todos los componentes de `src/components/**` son Client Components
 (`"use client"`). `src/app/layout.tsx` y `src/app/page.tsx` son Server
@@ -73,6 +75,10 @@ invitado como Firebase se inicializan de forma perezosa para no tocar
 - `getFolders`, `getNotes` (devuelven copias, no referencias mutables).
 - `createFolder`, `renameFolder`, `deleteFolder`.
 - `saveNote` (inserta o actualiza según `id`), `deleteNote`.
+- `Note` incluye `content` (texto plano) y `marks` (rangos de formato inline,
+  nunca HTML). Los documentos/notas antiguos sin `marks` se leen como `[]`; al
+  guardar solo texto sin `marks`, los rangos existentes se reconcilian con el
+  cambio. `importGuestSnapshot` transporta y valida los `marks`.
 - Errores de reglas de negocio: se lanza `DomainRuleError` con un
   `RuleErrorCode`.
 
@@ -89,7 +95,11 @@ Implementaciones:
     `users/{uid}/notes/{noteId}`; el id del documento es el id de la entidad y
     no se duplica en los campos.
   - `folders`: `name`, `parentId`, `depth`, `createdAt`.
-  - `notes`: `folderId`, `content`, `position`, `createdAt`, `updatedAt`.
+  - `notes`: `folderId`, `content`, `marks`, `position`, `createdAt`, `updatedAt`.
+    `content` es texto plano; `marks` es una lista acotada (≤ 2000) de rangos
+    `{ type, start, end }` sobre `content`, nunca HTML. Las notas antiguas sin
+    `marks` se leen con `marks: []`; `parseStoredMarks` rechaza rangos
+    corruptos o fuera del texto.
   - Revalida las reglas de dominio con `isGuest: false`: sin cupo de invitado,
     pero sí profundidad máxima 5, 5 notas por carpeta y nombre ≤ 80.
   - `deleteFolder` aplica `applyFolderDeletion` y guarda borrados + notas
@@ -150,6 +160,7 @@ Claves de almacenamiento locales (no romper sin migración):
 | `mynotes:guest:v1` | Snapshot de carpetas y notas del invitado |
 | `mynotes:theme` | Preferencia de tema claro/oscuro |
 | `mynotes:sidebar` | Preferencia de sidebar abierto/colapsado |
+| `mynotes:editor-text-size` | Tamaño de texto del editor (`sm` \| `md` \| `lg`) |
 
 ## Flujos clave
 
@@ -159,8 +170,18 @@ Claves de almacenamiento locales (no romper sin migración):
    valida con `validateNewNote`, se inserta la nota de forma optimista y se
    llama a `repo.saveNote`. Si falla, se revierte la nota, se recupera el
    borrador y se muestra toast o `GuestUpgradeModal` según el código de error.
-2. **Editar contenido:** actualización optimista + `repo.saveNote`; si falla y
-   no hay tecleo más reciente, se revierte el contenido.
+2. **Editar contenido y formato inline:** el editor es un `contentEditable`
+   controlado que renderiza el texto plano y los rangos `marks` como spans
+   temáticos (`negrita`, `cursiva`, `subrayado`, `resaltado`, `código`). La
+   barra de formato aplica/desactiva marcas sobre la selección y
+   «Limpiar formato» las quita todas del rango seleccionado (también con todo
+   el texto seleccionado). La edición, el borrado y el pegado en texto plano
+   reconcilian los rangos (`src/domain/formatting.ts`); el deshacer/rehacer es
+   propio del editor. Actualización optimista + `repo.saveNote`; si falla y no
+   hay tecleo más reciente, se revierte contenido y formato. El resaltado usa
+   tokens por tema (amarillo pastel en claro, menta pastel con tinta oscura en
+   oscuro). El tamaño de texto (`sm | md | lg`) es una preferencia global de la
+   UI persistida en `mynotes:editor-text-size`.
 3. **Drag & drop:** `validateMoveNote` → `moveNoteInList` (transición pura que
    recalcula posiciones) → guardado solo de las notas cambiadas. Si el
    repositorio rechaza, rollback al estado anterior y toast.
@@ -176,7 +197,13 @@ Claves de almacenamiento locales (no romper sin migración):
 
 ## Principios
 
-- El texto es siempre plano: no se guarda ni se expone HTML enriquecido.
+- El cuerpo de la nota es siempre texto plano: no se guarda ni se expone HTML
+  enriquecido. El formato inline se modela como rangos `marks` separados del
+  texto y el portapapeles solo usa `text/plain`.
+- Las reglas de negocio puras viven en `src/domain/` (`notes.ts` y
+  `formatting.ts`); las transiciones reciben `now` cuando necesitan fecha para
+  poder testearlas y reutilizarlas en Expo. Las reglas inline están disponibles
+  para todos los usuarios sin gating.
 - Las transiciones de estado son funciones puras en `domain` (reciben `now`
   cuando necesitan fecha) para poder testearlas y reutilizarlas en Expo.
 - No dupliques reglas de negocio en componentes; la fuente de verdad es

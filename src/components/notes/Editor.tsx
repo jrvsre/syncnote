@@ -9,23 +9,405 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type {
   ClipboardEvent,
-  ChangeEvent,
+  FormEvent,
+  KeyboardEvent as ReactKeyboardEvent,
   ReactNode,
+  RefObject,
 } from "react";
 import { toast } from "sonner";
 
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { modalButtonClasses } from "@/components/ui/Modal";
 import {
+  applyMarksForEdit,
+  buildTextSegments,
+  clearMarksInRange,
+  getActiveMarkTypes,
+  reconcileMarksAfterTextChange,
+  toggleMark,
+} from "@/domain/formatting";
+import type {
+  EditorTextSize,
+  TextMark,
+  TextMarkType,
+} from "@/domain/formatting";
+import {
   countWords,
   getFolderPath,
   NOTE_LIMITS,
 } from "@/domain/notes";
 import type { Folder } from "@/domain/notes";
+import { cn } from "@/lib/cn";
 import { useNotesStore } from "@/store/notes-store";
+
+import { FormattingToolbar } from "./FormattingToolbar";
+
+/* -------------------------------------------------------------------------- */
+/*                            Editor DOM utilities                            */
+/* -------------------------------------------------------------------------- */
+
+interface SelectionRange {
+  start: number;
+  end: number;
+}
+
+interface EditorSnapshot {
+  content: string;
+  marks: TextMark[];
+  selectionStart: number;
+  selectionEnd: number;
+}
+
+const EDITOR_TEXT_SIZE_CLASS: Record<EditorTextSize, string> = {
+  sm: "text-[14.5px] leading-[1.8] sm:text-[15.5px]",
+  md: "text-[16.5px] leading-[1.85] sm:text-[17px]",
+  lg: "text-[19px] leading-[1.85] sm:text-[20.5px]",
+};
+
+const MARK_CLASS: Record<TextMarkType, string> = {
+  bold: "note-bold",
+  italic: "note-italic",
+  underline: "note-underline",
+  highlight: "note-highlight",
+  code: "note-code",
+};
+
+const HISTORY_LIMIT = 200;
+const TYPING_COALESCE_MS = 1200;
+
+interface PendingMaterializedSelection {
+  noteId: string;
+  start: number;
+  end: number;
+}
+
+/**
+ * First real text in a draft materializes it into a note. The editor remounts
+ * for the new note id, so this carries the caret across that remount (also on
+ * mobile, where existing notes are not focused automatically).
+ */
+let pendingMaterializedSelection: PendingMaterializedSelection | null = null;
+
+function clampRange(range: SelectionRange, length: number): SelectionRange {
+  const max = Math.max(0, length);
+  const start = Math.max(0, Math.min(Math.floor(range.start), max));
+  const end = Math.max(start, Math.min(Math.floor(range.end), max));
+  return { start, end };
+}
+
+function applySelectionState(
+  next: SelectionRange | null,
+  ref: RefObject<SelectionRange | null>,
+  setSelection: (value: SelectionRange | null) => void,
+): void {
+  const previous = ref.current;
+  if (
+    previous === next ||
+    (previous &&
+      next &&
+      previous.start === next.start &&
+      previous.end === next.end)
+  ) {
+    return;
+  }
+  ref.current = next;
+  setSelection(next);
+}
+
+function isBrElement(node: Node): node is HTMLBRElement {
+  return node.nodeType === Node.ELEMENT_NODE && (node as Element).tagName === "BR";
+}
+
+/**
+ * Renders text into DOM text nodes and real `<br>` elements (never HTML
+ * strings). Newlines are real `<br>` nodes so the caret can sit at the start
+ * of an empty line after a trailing line break.
+ */
+function appendTextWithBreaks(parent: Node, text: string): void {
+  const lines = text.split("\n");
+  lines.forEach((line, index) => {
+    if (line.length > 0) parent.appendChild(document.createTextNode(line));
+    if (index < lines.length - 1) parent.appendChild(document.createElement("br"));
+  });
+}
+
+function renderEditorDom(
+  root: HTMLElement,
+  content: string,
+  marks: readonly TextMark[],
+): void {
+  const fragment = document.createDocumentFragment();
+  for (const segment of buildTextSegments(content, marks)) {
+    if (segment.marks.length === 0) {
+      appendTextWithBreaks(fragment, segment.text);
+      continue;
+    }
+    const span = document.createElement("span");
+    for (const mark of segment.marks) span.classList.add(MARK_CLASS[mark]);
+    appendTextWithBreaks(span, segment.text);
+    fragment.appendChild(span);
+  }
+  // A trailing `<br>` is only a caret placeholder: without it browsers cannot
+  // place the caret on the empty line created by a trailing newline.
+  if (content.length === 0 || content.endsWith("\n")) {
+    fragment.appendChild(document.createElement("br"));
+  }
+  root.replaceChildren(fragment);
+}
+
+function readNodeText(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return (node as Text).data.replace(/\u00a0/g, " ");
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE) return "";
+  const element = node as HTMLElement;
+  if (element.tagName === "BR") return "\n";
+  let text = "";
+  for (const child of Array.from(element.childNodes)) {
+    text += readNodeText(child);
+  }
+  return text;
+}
+
+/**
+ * Reads plain text from the contentEditable DOM. Our own rendering only uses
+ * text nodes, `<br>` for newlines and inline spans, but this also tolerates
+ * block wrappers a mobile browser might inject for line breaks.
+ */
+function readEditorText(root: HTMLElement): string {
+  let result = "";
+  const children = Array.from(root.childNodes);
+  children.forEach((child, index) => {
+    const isLast = index === children.length - 1;
+    // The trailing root-level `<br>` is a caret placeholder, not note text.
+    if (isBrElement(child)) {
+      if (!isLast) result += "\n";
+      return;
+    }
+    const isBlock =
+      child.nodeType === Node.ELEMENT_NODE &&
+      /^(DIV|P)$/.test((child as HTMLElement).tagName);
+    if (isBlock) {
+      const blockText = readNodeText(child).replace(/^\n$/, "");
+      if (result.length > 0 && !result.endsWith("\n")) result += "\n";
+      result += blockText;
+    } else {
+      result += readNodeText(child);
+    }
+  });
+  return result;
+}
+
+/** The trailing root-level `<br>` is a caret placeholder with zero length. */
+function isPlaceholderBr(root: HTMLElement, node: Node): boolean {
+  return isBrElement(node) && node.parentNode === root && node === root.lastChild;
+}
+
+/**
+ * Length of the plain text a DOM subtree represents: text nodes count their
+ * characters, real `<br>` nodes count as one newline and the trailing
+ * placeholder `<br>` counts as zero.
+ */
+function nodeTextLength(root: HTMLElement, node: Node): number {
+  if (node.nodeType === Node.TEXT_NODE) return (node as Text).data.length;
+  if (node.nodeType !== Node.ELEMENT_NODE) return 0;
+  if (isBrElement(node)) return isPlaceholderBr(root, node) ? 0 : 1;
+  let total = 0;
+  for (const child of Array.from(node.childNodes)) {
+    total += nodeTextLength(root, child);
+  }
+  return total;
+}
+
+function getOffsetWithinRoot(
+  root: HTMLElement,
+  container: Node,
+  offset: number,
+): number {
+  let total = 0;
+  let found = false;
+
+  function visit(node: Node): void {
+    if (found) return;
+    if (node === container) {
+      found = true;
+      if (node.nodeType === Node.TEXT_NODE) {
+        const length = (node as Text).data.length;
+        total += Math.max(0, Math.min(offset, length));
+        return;
+      }
+      if (isBrElement(node)) {
+        if (offset > 0) total += nodeTextLength(root, node);
+        return;
+      }
+      const children = Array.from(node.childNodes);
+      const limit = Math.max(0, Math.min(offset, children.length));
+      for (let index = 0; index < limit; index += 1) {
+        total += nodeTextLength(root, children[index]);
+      }
+      return;
+    }
+    if (node.nodeType === Node.TEXT_NODE) {
+      total += (node as Text).data.length;
+      return;
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    if (isBrElement(node)) {
+      total += nodeTextLength(root, node);
+      return;
+    }
+    for (const child of Array.from(node.childNodes)) {
+      visit(child);
+      if (found) return;
+    }
+  }
+
+  visit(root);
+  return total;
+}
+
+function getSelectionOffsets(root: HTMLElement): SelectionRange | null {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0) return null;
+  const range = selection.getRangeAt(0);
+  if (
+    !root.contains(range.startContainer) ||
+    !root.contains(range.endContainer)
+  ) {
+    return null;
+  }
+
+  const total = nodeTextLength(root, root);
+  const rawStart = getOffsetWithinRoot(
+    root,
+    range.startContainer,
+    range.startOffset,
+  );
+  const rawEnd = getOffsetWithinRoot(root, range.endContainer, range.endOffset);
+  const start = Math.max(0, Math.min(rawStart, total));
+  const end = Math.max(0, Math.min(rawEnd, total));
+  return start <= end ? { start, end } : { start: end, end: start };
+}
+
+interface DomPoint {
+  node: Node;
+  offset: number;
+}
+
+function indexOfNode(node: Node): number {
+  return node.parentNode
+    ? Array.prototype.indexOf.call(node.parentNode.childNodes, node)
+    : 0;
+}
+
+function locateTextPoint(root: HTMLElement, rawOffset: number): DomPoint {
+  let remaining = Math.max(0, Math.floor(rawOffset));
+  let candidate: DomPoint | null = null;
+  let found: DomPoint | null = null;
+
+  function visit(node: Node): void {
+    if (found) return;
+    if (node.nodeType === Node.TEXT_NODE) {
+      const length = (node as Text).data.length;
+      if (remaining <= length) {
+        found = { node, offset: remaining };
+        return;
+      }
+      remaining -= length;
+      return;
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    if (isBrElement(node)) {
+      const length = nodeTextLength(root, node);
+      if (length === 0) return;
+      const parent = node.parentNode ?? root;
+      if (remaining === 0) {
+        found = { node: parent, offset: indexOfNode(node) };
+        return;
+      }
+      remaining -= 1;
+      candidate = { node: parent, offset: indexOfNode(node) + 1 };
+      return;
+    }
+    for (const child of Array.from(node.childNodes)) {
+      visit(child);
+      if (found) return;
+    }
+  }
+
+  visit(root);
+  return found ?? candidate ?? { node: root, offset: 0 };
+}
+
+function setSelectionOffsets(
+  root: HTMLElement,
+  rawStart: number,
+  rawEnd: number,
+): SelectionRange {
+  const selection = window.getSelection();
+  const total = nodeTextLength(root, root);
+  const start = Math.max(0, Math.min(Math.floor(rawStart), total));
+  const end = Math.max(start, Math.min(Math.floor(rawEnd), total));
+
+  if (!selection) return { start, end };
+
+  const startPoint = locateTextPoint(root, start);
+  const endPoint = locateTextPoint(root, end);
+  const range = document.createRange();
+  try {
+    range.setStart(startPoint.node, startPoint.offset);
+    range.setEnd(endPoint.node, endPoint.offset);
+  } catch {
+    range.selectNodeContents(root);
+    range.collapse(false);
+  }
+  selection.removeAllRanges();
+  selection.addRange(range);
+  return { start, end };
+}
+
+/** Scrolls just enough so the caret after a remount is inside the viewport. */
+function ensureCaretVisible(root: HTMLElement): void {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0) return;
+  const rect = selection.getRangeAt(0).getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0 && rect.top === 0) return;
+  const box = root.getBoundingClientRect();
+  const padding = 12;
+  if (rect.bottom > box.bottom - padding) {
+    root.scrollTop += rect.bottom - box.bottom + padding;
+  } else if (rect.top < box.top + padding) {
+    root.scrollTop -= box.top - rect.top + padding;
+  }
+}
+
+function sameMarks(a: readonly TextMark[], b: readonly TextMark[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  return a.every(
+    (mark, index) =>
+      mark.type === b[index].type &&
+      mark.start === b[index].start &&
+      mark.end === b[index].end,
+  );
+}
+
+function cloneMarks(marks: readonly TextMark[]): TextMark[] {
+  return marks.map((mark) => ({
+    type: mark.type,
+    start: mark.start,
+    end: mark.end,
+  }));
+}
 
 /* -------------------------------------------------------------------------- */
 /*                                  Top bar                                   */
@@ -84,11 +466,28 @@ interface NoteEditorProps {
   mode: "draft" | "note";
   noteId?: string;
   content: string;
+  marks: TextMark[];
   folderId: string | null;
 }
 
-function NoteEditor({ mode, noteId, content, folderId }: NoteEditorProps) {
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps) {
+  const editorRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef(content);
+  const marksRef = useRef(marks);
+  const selectionRef = useRef<SelectionRange | null>(null);
+  const [selection, setSelection] = useState<SelectionRange | null>(null);
+  const firstRenderRef = useRef(true);
+  const composingRef = useRef(false);
+  const beforeInputRef = useRef<{
+    start: number;
+    end: number;
+    inputType: string;
+  } | null>(null);
+  const beforeInputHandlerRef = useRef<(event: InputEvent) => void>(() => {});
+  const historyRef = useRef<EditorSnapshot[]>([]);
+  const historyIndexRef = useRef(0);
+  const lastHistoryKindRef = useRef<"typing" | "command" | null>(null);
+  const lastHistoryTimeRef = useRef(0);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const updateDraftContent = useNotesStore((state) => state.updateDraftContent);
@@ -96,106 +495,582 @@ function NoteEditor({ mode, noteId, content, folderId }: NoteEditorProps) {
   const deleteNote = useNotesStore((state) => state.deleteNote);
   const archiveEmptyDraft = useNotesStore((state) => state.archiveEmptyDraft);
   const isGuest = useNotesStore((state) => state.authStatus !== "authenticated");
-
-  // Each note/draft mounts its own editor instance (keyed by the parent), so
-  // focusing once on mount puts the caret at the end of the active note.
-  useEffect(() => {
-    const element = textareaRef.current;
-    if (!element) return;
-
-    const isDesktop =
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(min-width: 768px)").matches;
-
-    if (mode === "draft" || isDesktop) {
-      element.focus({ preventScroll: true });
-      const end = element.value.length;
-      element.setSelectionRange(end, end);
-    }
-  }, [mode]);
+  const textSize = useNotesStore((state) => state.editorTextSize);
+  const textSizeClass = EDITOR_TEXT_SIZE_CLASS[textSize];
 
   const words = useMemo(() => countWords(content), [content]);
+  const hasSelection =
+    selection !== null && selection.end > selection.start;
+  const activeMarks = useMemo(
+    () =>
+      selection && selection.end > selection.start
+        ? getActiveMarkTypes(marks, selection.start, selection.end)
+        : [],
+    [marks, selection],
+  );
 
-  function commitValue(next: string) {
+  /* ------------------------------ DOM sync ------------------------------- */
+
+  // Renders the initial content and syncs external changes (e.g. rollback).
+  // Typing and formatting update the DOM themselves and keep refs in sync, so
+  // this effect skips those internal updates to never disturb the caret.
+  useLayoutEffect(() => {
+    const element = editorRef.current;
+    if (!element) return;
+
+    if (firstRenderRef.current) {
+      firstRenderRef.current = false;
+      contentRef.current = content;
+      marksRef.current = marks;
+      renderEditorDom(element, content, marks);
+
+      const pending =
+        pendingMaterializedSelection?.noteId === noteId
+          ? pendingMaterializedSelection
+          : null;
+      pendingMaterializedSelection = null;
+
+      const isDesktop =
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(min-width: 768px)").matches;
+
+      if (pending || mode === "draft" || isDesktop) {
+        element.focus({ preventScroll: true });
+        const target = pending ?? {
+          start: content.length,
+          end: content.length,
+        };
+        const applied = setSelectionOffsets(element, target.start, target.end);
+        if (pending) {
+          ensureCaretVisible(element);
+        } else {
+          element.scrollTop = element.scrollHeight;
+        }
+        applySelectionState(applied, selectionRef, setSelection);
+      }
+
+      const initialSelection = selectionRef.current ?? {
+        start: content.length,
+        end: content.length,
+      };
+      historyRef.current = [
+        {
+          content,
+          marks: cloneMarks(marks),
+          selectionStart: initialSelection.start,
+          selectionEnd: initialSelection.end,
+        },
+      ];
+      historyIndexRef.current = 0;
+      lastHistoryKindRef.current = null;
+      return;
+    }
+
+    if (
+      content === contentRef.current &&
+      sameMarks(marks, marksRef.current)
+    ) {
+      return;
+    }
+
+    // External change (optimistic rollback, account switch, etc.).
+    contentRef.current = content;
+    marksRef.current = marks;
+    renderEditorDom(element, content, marks);
+
+    const stored = selectionRef.current;
+    const nextSelection = stored
+      ? clampRange(stored, content.length)
+      : null;
+    if (document.activeElement === element && nextSelection) {
+      applySelectionState(
+        setSelectionOffsets(element, nextSelection.start, nextSelection.end),
+        selectionRef,
+        setSelection,
+      );
+    } else {
+      applySelectionState(null, selectionRef, setSelection);
+    }
+    historyRef.current = [
+      {
+        content,
+        marks: cloneMarks(marks),
+        selectionStart: nextSelection?.start ?? content.length,
+        selectionEnd: nextSelection?.end ?? content.length,
+      },
+    ];
+    historyIndexRef.current = 0;
+    lastHistoryKindRef.current = null;
+  }, [content, marks, mode, noteId]);
+
+  // Native `beforeinput` catches line breaks from mobile keyboards and
+  // records the exact pre-edit range for typing/deleting reconciliation.
+  useLayoutEffect(() => {
+    const element = editorRef.current;
+    if (!element) return;
+    const listener = (event: Event) => {
+      beforeInputHandlerRef.current(event as InputEvent);
+    };
+    element.addEventListener("beforeinput", listener);
+    return () => element.removeEventListener("beforeinput", listener);
+  }, []);
+
+  // Keeps toolbar active states in sync with the live DOM selection.
+  useEffect(() => {
+    function handleSelectionChange() {
+      const element = editorRef.current;
+      if (!element) return;
+      const active = document.activeElement;
+      if (active !== element && !(active instanceof Node && element.contains(active))) {
+        return;
+      }
+      const offsets = getSelectionOffsets(element);
+      if (!offsets) return;
+      applySelectionState(
+        clampRange(offsets, contentRef.current.length),
+        selectionRef,
+        setSelection,
+      );
+    }
+    document.addEventListener("selectionchange", handleSelectionChange);
+    return () =>
+      document.removeEventListener("selectionchange", handleSelectionChange);
+  }, []);
+
+  /* ------------------------------ persistence ---------------------------- */
+
+  function commit(nextContent: string, nextMarks: TextMark[]) {
     if (mode === "draft") {
-      updateDraftContent(next);
+      updateDraftContent(nextContent, nextMarks);
+      // When the draft materializes into a note, remember the caret so the
+      // remounted editor can restore focus and selection (even on mobile).
+      const state = useNotesStore.getState();
+      if (!state.draft && state.selectedNoteId) {
+        const element = editorRef.current;
+        const offsets = element ? getSelectionOffsets(element) : null;
+        pendingMaterializedSelection = {
+          noteId: state.selectedNoteId,
+          start: offsets?.start ?? nextContent.length,
+          end: offsets?.end ?? nextContent.length,
+        };
+      } else {
+        pendingMaterializedSelection = null;
+      }
     } else if (noteId) {
-      updateNoteContent(noteId, next);
+      updateNoteContent(noteId, nextContent, nextMarks);
     }
   }
 
-  function handleChange(event: ChangeEvent<HTMLTextAreaElement>) {
-    commitValue(event.target.value);
+  /* -------------------------------- history ------------------------------ */
+
+  function captureSnapshot(): EditorSnapshot {
+    const selected = selectionRef.current;
+    const length = contentRef.current.length;
+    return {
+      content: contentRef.current,
+      marks: cloneMarks(marksRef.current),
+      selectionStart: Math.min(selected?.start ?? length, length),
+      selectionEnd: Math.min(selected?.end ?? length, length),
+    };
+  }
+
+  function recordHistory(kind: "typing" | "command") {
+    const now = Date.now();
+    const entries = historyRef.current;
+    let index = historyIndexRef.current;
+
+    if (index < entries.length - 1) entries.splice(index + 1);
+
+    const canCoalesce =
+      kind === "typing" &&
+      lastHistoryKindRef.current === "typing" &&
+      now - lastHistoryTimeRef.current < TYPING_COALESCE_MS &&
+      index > 0;
+
+    if (canCoalesce) {
+      entries[index] = captureSnapshot();
+    } else {
+      entries.push(captureSnapshot());
+      if (entries.length > HISTORY_LIMIT) entries.shift();
+      index = entries.length - 1;
+      historyIndexRef.current = index;
+    }
+    lastHistoryKindRef.current = kind;
+    lastHistoryTimeRef.current = now;
+  }
+
+  function applySnapshot(snapshot: EditorSnapshot) {
+    const element = editorRef.current;
+    if (!element) return;
+    contentRef.current = snapshot.content;
+    marksRef.current = snapshot.marks;
+    renderEditorDom(element, snapshot.content, snapshot.marks);
+    element.focus({ preventScroll: true });
+    const applied = setSelectionOffsets(
+      element,
+      snapshot.selectionStart,
+      snapshot.selectionEnd,
+    );
+    applySelectionState(applied, selectionRef, setSelection);
+    commit(snapshot.content, snapshot.marks);
+  }
+
+  function undo() {
+    if (historyIndexRef.current <= 0) return;
+    historyIndexRef.current -= 1;
+    lastHistoryKindRef.current = null;
+    applySnapshot(historyRef.current[historyIndexRef.current]);
+  }
+
+  function redo() {
+    if (historyIndexRef.current >= historyRef.current.length - 1) return;
+    historyIndexRef.current += 1;
+    lastHistoryKindRef.current = null;
+    applySnapshot(historyRef.current[historyIndexRef.current]);
+  }
+
+  /* --------------------------- selection helpers ------------------------- */
+
+  function getDomRange(): SelectionRange | null {
+    const element = editorRef.current;
+    if (!element) return null;
+    const offsets = getSelectionOffsets(element);
+    return offsets ? clampRange(offsets, contentRef.current.length) : null;
+  }
+
+  function getStoredRange(): SelectionRange | null {
+    const stored = selectionRef.current;
+    return stored ? clampRange(stored, contentRef.current.length) : null;
+  }
+
+  function rewriteState(
+    nextContent: string,
+    nextMarks: TextMark[],
+    range: SelectionRange,
+    options: { historyKind?: "typing" | "command"; focus?: boolean } = {},
+  ) {
+    const element = editorRef.current;
+    if (!element) return;
+    contentRef.current = nextContent;
+    marksRef.current = nextMarks;
+    renderEditorDom(element, nextContent, nextMarks);
+    if (options.focus !== false) element.focus({ preventScroll: true });
+    const applied = setSelectionOffsets(element, range.start, range.end);
+    applySelectionState(applied, selectionRef, setSelection);
+    if (options.historyKind) recordHistory(options.historyKind);
+    commit(nextContent, nextMarks);
+  }
+
+  /* ------------------------------ formatting ----------------------------- */
+
+  function toggleFormat(type: TextMarkType) {
+    const range = getStoredRange() ?? getDomRange();
+    if (!range || range.end <= range.start) return;
+    const nextMarks = toggleMark(marksRef.current, type, range.start, range.end);
+    if (sameMarks(nextMarks, marksRef.current)) return;
+    rewriteState(contentRef.current, nextMarks, range, {
+      historyKind: "command",
+    });
+  }
+
+  function clearFormatting() {
+    const range = getStoredRange() ?? getDomRange();
+    if (!range || range.end <= range.start) return;
+    const nextMarks = clearMarksInRange(
+      marksRef.current,
+      range.start,
+      range.end,
+    );
+    if (sameMarks(nextMarks, marksRef.current)) return;
+    rewriteState(contentRef.current, nextMarks, range, {
+      historyKind: "command",
+    });
+  }
+
+  /* ------------------------------- editing ------------------------------- */
+
+  function insertPlainText(text: string, inheritFormatting: boolean) {
+    const element = editorRef.current;
+    if (!element) return;
+    const range =
+      getDomRange() ??
+      getStoredRange() ?? {
+        start: contentRef.current.length,
+        end: contentRef.current.length,
+      };
+    const previous = contentRef.current;
+    const nextContent =
+      previous.slice(0, range.start) + text + previous.slice(range.end);
+    const nextMarks = applyMarksForEdit(marksRef.current, {
+      start: range.start,
+      end: range.end,
+      insertedLength: text.length,
+      inheritFormatting,
+    });
+    const caret = range.start + text.length;
+    rewriteState(nextContent, nextMarks, { start: caret, end: caret }, {
+      historyKind: "command",
+    });
+  }
+
+  function handleFocus() {
+    const element = editorRef.current;
+    if (!element) return;
+    const live = getSelectionOffsets(element);
+    if (!live) return;
+    applySelectionState(
+      clampRange(live, contentRef.current.length),
+      selectionRef,
+      setSelection,
+    );
+  }
+
+  function handleBlur() {
+    window.setTimeout(() => {
+      const element = editorRef.current;
+      if (!element) return;
+      const active = document.activeElement;
+      if (
+        active === element ||
+        (active instanceof Element &&
+          (element.contains(active) ||
+            active.closest("[data-format-toolbar]")))
+      ) {
+        return;
+      }
+      applySelectionState(null, selectionRef, setSelection);
+    }, 0);
+  }
+
+  function handleInput(event: FormEvent<HTMLDivElement>) {
+    const element = editorRef.current;
+    if (!element) return;
+
+    const nativeEvent = event.nativeEvent as InputEvent;
+    const composing = composingRef.current || nativeEvent.isComposing;
+    const nextContent = readEditorText(element);
+    const previousContent = contentRef.current;
+    const previousMarks = marksRef.current;
+    const before = beforeInputRef.current;
+    beforeInputRef.current = null;
+
+    let edit: { start: number; end: number; insertedLength: number } | null =
+      null;
+    if (!composing && before) {
+      const delta = nextContent.length - previousContent.length;
+      if (before.start !== before.end) {
+        const inserted = delta + (before.end - before.start);
+        if (inserted >= 0) {
+          edit = {
+            start: before.start,
+            end: before.end,
+            insertedLength: inserted,
+          };
+        }
+      } else if (delta >= 0) {
+        edit = {
+          start: before.start,
+          end: before.start,
+          insertedLength: delta,
+        };
+      } else {
+        const removed = -delta;
+        const forward = before.inputType.includes("Forward");
+        const start = forward
+          ? before.start
+          : Math.max(0, before.start - removed);
+        const end = forward ? before.start + removed : before.start;
+        edit = { start, end, insertedLength: 0 };
+      }
+    }
+
+    const nextMarks = edit
+      ? applyMarksForEdit(previousMarks, {
+          ...edit,
+          inheritFormatting: true,
+        })
+      : reconcileMarksAfterTextChange(
+          previousMarks,
+          previousContent,
+          nextContent,
+        );
+
+    const liveSelection = getSelectionOffsets(element) ?? {
+      start: nextContent.length,
+      end: nextContent.length,
+    };
+    contentRef.current = nextContent;
+    marksRef.current = nextMarks;
+
+    let finalSelection = clampRange(liveSelection, nextContent.length);
+    // Keep the rendered spans canonical while any formatting exists (typing at
+    // a boundary between two differently formatted spans must inherit both),
+    // and clean up stale spans once the last mark disappears.
+    const shouldRewrite =
+      !composing && (nextMarks.length > 0 || previousMarks.length > 0);
+    if (shouldRewrite) {
+      renderEditorDom(element, nextContent, nextMarks);
+      finalSelection = setSelectionOffsets(
+        element,
+        finalSelection.start,
+        finalSelection.end,
+      );
+    }
+    applySelectionState(finalSelection, selectionRef, setSelection);
+    recordHistory("typing");
+    commit(nextContent, nextMarks);
+  }
+
+  // Native beforeinput handler: line breaks become plain "\n" (never HTML
+  // blocks) and undo/redo use the editor's own history.
+  function handleBeforeInput(event: InputEvent) {
+    if (event.inputType === "historyUndo") {
+      event.preventDefault();
+      undo();
+      return;
+    }
+    if (event.inputType === "historyRedo") {
+      event.preventDefault();
+      redo();
+      return;
+    }
+    if (
+      (event.inputType === "insertParagraph" ||
+        event.inputType === "insertLineBreak") &&
+      !event.isComposing &&
+      !composingRef.current
+    ) {
+      event.preventDefault();
+      insertPlainText("\n", true);
+      return;
+    }
+
+    const element = editorRef.current;
+    if (!element) return;
+    const offsets = getSelectionOffsets(element);
+    if (!offsets) return;
+    beforeInputRef.current = {
+      start: offsets.start,
+      end: offsets.end,
+      inputType: event.inputType,
+    };
+  }
+
+  // Keep the native listener pointing at the latest handler after each render.
+  useLayoutEffect(() => {
+    beforeInputHandlerRef.current = handleBeforeInput;
+  });
+
+  function handleKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.nativeEvent.isComposing || composingRef.current) return;
+
+    const modifier = event.ctrlKey || event.metaKey;
+    if (modifier && !event.altKey) {
+      const key = event.key.toLowerCase();
+      if (key === "z") {
+        event.preventDefault();
+        if (event.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if (key === "y") {
+        event.preventDefault();
+        redo();
+        return;
+      }
+      if (key === "b" || key === "i" || key === "u") {
+        event.preventDefault();
+        toggleFormat(
+          key === "b" ? "bold" : key === "i" ? "italic" : "underline",
+        );
+        return;
+      }
+    }
+
+    if (event.key === "Enter") {
+      event.preventDefault();
+      insertPlainText("\n", true);
+    }
+  }
+
+  function handleCompositionStart() {
+    composingRef.current = true;
+  }
+
+  function handleCompositionEnd() {
+    composingRef.current = false;
   }
 
   /**
    * Plain-text-only paste: cancels the browser default, reads exclusively
-   * `text/plain` from the clipboard and injects it at the caret. No HTML,
-   * fonts, colours, links or bold marks can enter the note.
+   * `text/plain` and inserts it unformatted at the selection. No HTML, fonts,
+   * colours, links or bold marks from the clipboard can enter the note.
    */
-  function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+  function handlePaste(event: ClipboardEvent<HTMLDivElement>) {
     event.preventDefault();
     const raw = event.clipboardData.getData("text/plain");
     const plainText = raw.replace(/\r\n?/g, "\n").replace(/\u0000/g, "");
     if (!plainText) return;
-
-    const element = event.currentTarget;
-    const start = element.selectionStart ?? element.value.length;
-    const end = element.selectionEnd ?? element.value.length;
-    const next = element.value.slice(0, start) + plainText + element.value.slice(end);
-
-    commitValue(next);
-
-    const caret = start + plainText.length;
-    requestAnimationFrame(() => {
-      const current = textareaRef.current;
-      if (!current) return;
-      current.focus({ preventScroll: true });
-      current.setSelectionRange(caret, caret);
-    });
+    insertPlainText(plainText, false);
   }
 
   /**
-   * Copy/cut only expose `text/plain`. Even in dark mode, the clipboard never
-   * carries HTML, font colours or background styles into external editors.
+   * Copy only exposes `text/plain`. Even with inline formatting and dark mode,
+   * the clipboard never carries HTML, background colours or styles.
    */
-  function handleCopy(event: ClipboardEvent<HTMLTextAreaElement>) {
+  function handleCopy(event: ClipboardEvent<HTMLDivElement>) {
     const element = event.currentTarget;
-    const start = element.selectionStart ?? 0;
-    const end = element.selectionEnd ?? 0;
-    if (start === end) return;
+    const live = getSelectionOffsets(element);
+    const range =
+      live && live.end > live.start
+        ? clampRange(live, contentRef.current.length)
+        : getStoredRange();
+    if (!range || range.end <= range.start) return;
 
     event.preventDefault();
-    event.clipboardData.setData("text/plain", element.value.slice(start, end));
+    event.clipboardData.setData(
+      "text/plain",
+      contentRef.current.slice(range.start, range.end),
+    );
   }
 
-  function handleCut(event: ClipboardEvent<HTMLTextAreaElement>) {
+  function handleCut(event: ClipboardEvent<HTMLDivElement>) {
     const element = event.currentTarget;
-    const start = element.selectionStart ?? 0;
-    const end = element.selectionEnd ?? 0;
-    if (start === end) return;
+    const live = getSelectionOffsets(element);
+    const range =
+      live && live.end > live.start
+        ? clampRange(live, contentRef.current.length)
+        : getStoredRange();
+    if (!range || range.end <= range.start) return;
 
     event.preventDefault();
-    event.clipboardData.setData("text/plain", element.value.slice(start, end));
+    const previous = contentRef.current;
+    event.clipboardData.setData(
+      "text/plain",
+      previous.slice(range.start, range.end),
+    );
 
-    const next = element.value.slice(0, start) + element.value.slice(end);
-    commitValue(next);
-
-    requestAnimationFrame(() => {
-      const current = textareaRef.current;
-      if (!current) return;
-      current.focus({ preventScroll: true });
-      current.setSelectionRange(start, start);
+    const nextContent =
+      previous.slice(0, range.start) + previous.slice(range.end);
+    const nextMarks = applyMarksForEdit(marksRef.current, {
+      start: range.start,
+      end: range.end,
+      insertedLength: 0,
     });
+    rewriteState(nextContent, nextMarks, {
+      start: range.start,
+      end: range.start,
+    }, { historyKind: "command" });
   }
 
   async function handleCopyAll() {
-    if (!content) {
+    const text = contentRef.current;
+    if (!text) {
       toast.info("No hay texto para copiar.");
       return;
     }
     try {
-      await navigator.clipboard.writeText(content);
+      await navigator.clipboard.writeText(text);
       toast.success("Texto copiado en texto plano");
     } catch {
       toast.error("No se pudo copiar al portapapeles.");
@@ -259,23 +1134,51 @@ function NoteEditor({ mode, noteId, content, folderId }: NoteEditorProps) {
         </div>
       </EditorTopBar>
 
+      <FormattingToolbar
+        hasSelection={hasSelection}
+        activeMarks={activeMarks}
+        onToggleMark={toggleFormat}
+        onClearFormatting={clearFormatting}
+      />
+
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col px-5 pt-6 sm:px-10 sm:pt-10">
-          <textarea
-            ref={textareaRef}
-            value={content}
-            onChange={handleChange}
-            onPaste={handlePaste}
-            onCopy={handleCopy}
-            onCut={handleCut}
-            placeholder={
-              "Escribe aquí…\n\nLa primera línea se usa como título de la nota."
-            }
-            aria-label="Contenido de la nota"
-            spellCheck
-            autoCapitalize="sentences"
-            className="note-editor min-h-0 w-full flex-1 resize-none overflow-y-auto bg-transparent pb-16 text-[16.5px] leading-[1.85] text-ink outline-none placeholder:text-muted/60 sm:text-[17px]"
-          />
+        <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col px-5 pt-6 sm:px-10 sm:pt-8">
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            <div
+              ref={editorRef}
+              contentEditable
+              suppressContentEditableWarning
+              role="textbox"
+              aria-multiline="true"
+              aria-label="Contenido de la nota"
+              spellCheck
+              autoCapitalize="sentences"
+              onInput={handleInput}
+              onKeyDown={handleKeyDown}
+              onPaste={handlePaste}
+              onCopy={handleCopy}
+              onCut={handleCut}
+              onFocus={handleFocus}
+              onBlur={handleBlur}
+              onCompositionStart={handleCompositionStart}
+              onCompositionEnd={handleCompositionEnd}
+              className={cn(
+                "note-editor min-h-0 w-full flex-1 overflow-y-auto bg-transparent pb-16 text-ink outline-none",
+                textSizeClass,
+              )}
+            />
+            {content.length === 0 && (
+              <div
+                aria-hidden="true"
+                className={cn(
+                  "pointer-events-none absolute inset-x-0 top-0 select-none whitespace-pre-wrap text-muted/60",
+                  textSizeClass,
+                )}
+              >
+                {"Escribe aquí…\n\nLa primera línea se usa como título de la nota."}
+              </div>
+            )}
+          </div>
         </div>
 
         <footer className="shrink-0 px-5 py-3 text-[11px] text-muted sm:px-10">
@@ -284,7 +1187,7 @@ function NoteEditor({ mode, noteId, content, folderId }: NoteEditorProps) {
               {words} {words === 1 ? "palabra" : "palabras"}
             </span>
             <span className="hidden sm:inline">
-              Pegado siempre en texto plano
+              Pegar y copiar siempre en texto plano
             </span>
           </div>
         </footer>
@@ -449,6 +1352,7 @@ export function Editor() {
         key="draft"
         mode="draft"
         content={draft.content}
+        marks={draft.marks}
         folderId={draft.folderId}
       />
     );
@@ -461,6 +1365,7 @@ export function Editor() {
         mode="note"
         noteId={selectedNote.id}
         content={selectedNote.content}
+        marks={selectedNote.marks}
         folderId={selectedNote.folderId}
       />
     );

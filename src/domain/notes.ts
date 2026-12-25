@@ -6,6 +6,10 @@
  * every repository implementation (local guest, Firebase Firestore).
  */
 
+import type { TextMark } from "./formatting";
+
+export type { TextMark, TextMarkType } from "./formatting";
+
 export const NOTE_LIMITS = {
   MAX_FOLDER_DEPTH: 5,
   MAX_NOTES_PER_FOLDER: 5,
@@ -33,6 +37,8 @@ export interface Note {
   folderId: string | null;
   /** Body stored exclusively as plain text. */
   content: string;
+  /** Inline formatting ranges over `content`; never stored as HTML. */
+  marks: TextMark[];
   /** Manual ordering inside its folder. */
   position: number;
   createdAt: string;
@@ -43,6 +49,7 @@ export interface Note {
 export interface EphemeralDraft {
   folderId: string | null;
   content: string;
+  marks: TextMark[];
 }
 
 export type RuleErrorCode =

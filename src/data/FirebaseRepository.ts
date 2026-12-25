@@ -1,4 +1,9 @@
 import {
+  normalizeMarks,
+  parseStoredMarks,
+  reconcileMarksAfterTextChange,
+} from "@/domain/formatting";
+import {
   applyFolderDeletion,
   createClientId,
   DomainRuleError,
@@ -9,7 +14,7 @@ import {
   validateMoveNote,
   validateNewNote,
 } from "@/domain/notes";
-import type { Folder, Note } from "@/domain/notes";
+import type { Folder, Note, TextMark } from "@/domain/notes";
 
 import type { FirestoreDoc, FirestoreDriver, FirestoreWrite, StoredRecord } from "./firestore-driver";
 import type { CloudNotesRepository, GuestSnapshot } from "./notes-repository";
@@ -32,6 +37,11 @@ function toNoteData(note: Note): StoredRecord {
   return {
     folderId: note.folderId,
     content: note.content,
+    marks: note.marks.map((mark) => ({
+      type: mark.type,
+      start: mark.start,
+      end: mark.end,
+    })),
     position: note.position,
     createdAt: note.createdAt,
     updatedAt: note.updatedAt,
@@ -74,10 +84,16 @@ function parseNote(doc: FirestoreDoc): Note {
   ) {
     throw new Error(`Documento de nota inválido: ${doc.id}`);
   }
+  // Notes written before inline formatting existed have no `marks` field.
+  const marks = parseStoredMarks(data.marks, data.content.length);
+  if (marks === null) {
+    throw new Error(`Documento de nota inválido: ${doc.id}`);
+  }
   return {
     id: doc.id,
     folderId: data.folderId as string | null,
     content: data.content,
+    marks,
     position: data.position,
     createdAt: data.createdAt,
     updatedAt: data.updatedAt,
@@ -265,9 +281,22 @@ export class FirebaseRepository implements CloudNotesRepository {
           if (!rule.ok) throw new DomainRuleError(rule.code, rule.message);
         }
 
+        const nextContent = input.content ?? existing.content;
+        const nextMarks: TextMark[] =
+          input.marks !== undefined
+            ? normalizeMarks(input.marks, nextContent.length)
+            : input.content !== undefined && input.content !== existing.content
+              ? reconcileMarksAfterTextChange(
+                  existing.marks,
+                  existing.content,
+                  nextContent,
+                )
+              : existing.marks.map((mark) => ({ ...mark }));
+
         const updated: Note = {
           ...existing,
-          content: input.content ?? existing.content,
+          content: nextContent,
+          marks: nextMarks,
           folderId: nextFolderId,
           position:
             input.position ??
@@ -302,10 +331,12 @@ export class FirebaseRepository implements CloudNotesRepository {
         );
       }
 
+      const content = input.content ?? "";
       const created: Note = {
         id,
         folderId,
-        content: input.content ?? "",
+        content,
+        marks: input.marks ? normalizeMarks(input.marks, content.length) : [],
         position: input.position ?? nextNotePosition(notes, folderId),
         createdAt: input.createdAt ?? timestamp,
         updatedAt: timestamp,
@@ -328,119 +359,132 @@ export class FirebaseRepository implements CloudNotesRepository {
     return this.enqueue(async () => {
       const folderById = new Map<string, Folder>();
 
-    for (const folder of snapshot.folders) {
-      if (folderById.has(folder.id)) {
-        throw new DomainRuleError(
-          "INVALID_SAVE",
-          "El snapshot contiene carpetas duplicadas.",
-        );
-      }
-      const nameCheck = validateFolderName(folder.name);
-      if (!nameCheck.ok) {
-        throw new DomainRuleError(nameCheck.code, nameCheck.message);
-      }
-      if (
-        !Number.isInteger(folder.depth) ||
-        folder.depth < 1 ||
-        folder.depth > NOTE_LIMITS.MAX_FOLDER_DEPTH
-      ) {
-        throw new DomainRuleError(
-          "FOLDER_DEPTH_LIMIT",
-          `Solo se permiten hasta ${NOTE_LIMITS.MAX_FOLDER_DEPTH} niveles de carpetas.`,
-        );
-      }
-      if (!isTimestamp(folder.createdAt)) {
-        throw new DomainRuleError(
-          "INVALID_SAVE",
-          "El snapshot contiene una carpeta con fecha inválida.",
-        );
-      }
-      folderById.set(folder.id, { ...folder, name: folder.name.trim() });
-    }
-
-    for (const folder of snapshot.folders) {
-      if (folder.parentId === null) {
-        if (folder.depth !== 1) {
+      for (const folder of snapshot.folders) {
+        if (folderById.has(folder.id)) {
           throw new DomainRuleError(
-            "FOLDER_DEPTH_LIMIT",
-            "La profundidad de una carpeta raíz debe ser 1.",
+            "INVALID_SAVE",
+            "El snapshot contiene carpetas duplicadas.",
           );
         }
-        continue;
-      }
-      const parent = folderById.get(folder.parentId);
-      if (!parent) {
-        throw new DomainRuleError(
-          "FOLDER_NOT_FOUND",
-          "La carpeta padre no existe en el snapshot.",
-        );
-      }
-      if (folder.depth !== parent.depth + 1) {
-        throw new DomainRuleError(
-          "FOLDER_DEPTH_LIMIT",
-          "La profundidad de la carpeta no coincide con su carpeta padre.",
-        );
-      }
-    }
-
-    const noteIds = new Set<string>();
-    const occupancy = new Map<string | null, number>();
-    for (const note of snapshot.notes) {
-      if (noteIds.has(note.id)) {
-        throw new DomainRuleError(
-          "INVALID_SAVE",
-          "El snapshot contiene notas duplicadas.",
-        );
-      }
-      noteIds.add(note.id);
-
-      if (note.folderId !== null && !folderById.has(note.folderId)) {
-        throw new DomainRuleError(
-          "FOLDER_NOT_FOUND",
-          "Una nota del snapshot apunta a una carpeta inexistente.",
-        );
-      }
-      if (
-        typeof note.content !== "string" ||
-        !Number.isInteger(note.position) ||
-        note.position < 0 ||
-        !isTimestamp(note.createdAt) ||
-        !isTimestamp(note.updatedAt)
-      ) {
-        throw new DomainRuleError(
-          "INVALID_SAVE",
-          "El snapshot contiene una nota con datos inválidos.",
-        );
+        const nameCheck = validateFolderName(folder.name);
+        if (!nameCheck.ok) {
+          throw new DomainRuleError(nameCheck.code, nameCheck.message);
+        }
+        if (
+          !Number.isInteger(folder.depth) ||
+          folder.depth < 1 ||
+          folder.depth > NOTE_LIMITS.MAX_FOLDER_DEPTH
+        ) {
+          throw new DomainRuleError(
+            "FOLDER_DEPTH_LIMIT",
+            `Solo se permiten hasta ${NOTE_LIMITS.MAX_FOLDER_DEPTH} niveles de carpetas.`,
+          );
+        }
+        if (!isTimestamp(folder.createdAt)) {
+          throw new DomainRuleError(
+            "INVALID_SAVE",
+            "El snapshot contiene una carpeta con fecha inválida.",
+          );
+        }
+        folderById.set(folder.id, { ...folder, name: folder.name.trim() });
       }
 
-      const count = (occupancy.get(note.folderId) ?? 0) + 1;
-      if (note.folderId !== null && count > NOTE_LIMITS.MAX_NOTES_PER_FOLDER) {
-        throw new DomainRuleError(
-          "FOLDER_CAPACITY_LIMIT",
-          `Una carpeta admite como máximo ${NOTE_LIMITS.MAX_NOTES_PER_FOLDER} notas.`,
-        );
+      for (const folder of snapshot.folders) {
+        if (folder.parentId === null) {
+          if (folder.depth !== 1) {
+            throw new DomainRuleError(
+              "FOLDER_DEPTH_LIMIT",
+              "La profundidad de una carpeta raíz debe ser 1.",
+            );
+          }
+          continue;
+        }
+        const parent = folderById.get(folder.parentId);
+        if (!parent) {
+          throw new DomainRuleError(
+            "FOLDER_NOT_FOUND",
+            "La carpeta padre no existe en el snapshot.",
+          );
+        }
+        if (folder.depth !== parent.depth + 1) {
+          throw new DomainRuleError(
+            "FOLDER_DEPTH_LIMIT",
+            "La profundidad de la carpeta no coincide con su carpeta padre.",
+          );
+        }
       }
-      occupancy.set(note.folderId, count);
-    }
 
-    const writes: FirestoreWrite[] = [];
-    for (const folder of snapshot.folders) {
-      const normalized = folderById.get(folder.id) as Folder;
-      writes.push({
-        type: "set",
-        path: this.foldersPath,
-        id: normalized.id,
-        data: toFolderData(normalized),
-      });
-    }
-    for (const note of snapshot.notes) {
-      writes.push({
-        type: "set",
-        path: this.notesPath,
-        id: note.id,
-        data: toNoteData(note),
-      });
-    }
+      const noteIds = new Set<string>();
+      const normalizedMarks = new Map<string, TextMark[]>();
+      const occupancy = new Map<string | null, number>();
+      for (const note of snapshot.notes) {
+        if (noteIds.has(note.id)) {
+          throw new DomainRuleError(
+            "INVALID_SAVE",
+            "El snapshot contiene notas duplicadas.",
+          );
+        }
+        noteIds.add(note.id);
+
+        if (note.folderId !== null && !folderById.has(note.folderId)) {
+          throw new DomainRuleError(
+            "FOLDER_NOT_FOUND",
+            "Una nota del snapshot apunta a una carpeta inexistente.",
+          );
+        }
+        if (
+          typeof note.content !== "string" ||
+          !Number.isInteger(note.position) ||
+          note.position < 0 ||
+          !isTimestamp(note.createdAt) ||
+          !isTimestamp(note.updatedAt)
+        ) {
+          throw new DomainRuleError(
+            "INVALID_SAVE",
+            "El snapshot contiene una nota con datos inválidos.",
+          );
+        }
+
+        const marks = parseStoredMarks(note.marks ?? [], note.content.length);
+        if (marks === null) {
+          throw new DomainRuleError(
+            "INVALID_SAVE",
+            "El snapshot contiene una nota con formato inválido.",
+          );
+        }
+        normalizedMarks.set(note.id, marks);
+
+        const count = (occupancy.get(note.folderId) ?? 0) + 1;
+        if (note.folderId !== null && count > NOTE_LIMITS.MAX_NOTES_PER_FOLDER) {
+          throw new DomainRuleError(
+            "FOLDER_CAPACITY_LIMIT",
+            `Una carpeta admite como máximo ${NOTE_LIMITS.MAX_NOTES_PER_FOLDER} notas.`,
+          );
+        }
+        occupancy.set(note.folderId, count);
+      }
+
+      const writes: FirestoreWrite[] = [];
+      for (const folder of snapshot.folders) {
+        const normalized = folderById.get(folder.id) as Folder;
+        writes.push({
+          type: "set",
+          path: this.foldersPath,
+          id: normalized.id,
+          data: toFolderData(normalized),
+        });
+      }
+      for (const note of snapshot.notes) {
+        writes.push({
+          type: "set",
+          path: this.notesPath,
+          id: note.id,
+          data: toNoteData({
+            ...note,
+            marks: normalizedMarks.get(note.id) ?? [],
+          }),
+        });
+      }
 
       if (writes.length > 0) await this.driver.commit(writes);
     });

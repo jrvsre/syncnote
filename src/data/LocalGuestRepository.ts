@@ -1,3 +1,4 @@
+import { normalizeMarks, reconcileMarksAfterTextChange } from "@/domain/formatting";
 import {
   applyFolderDeletion,
   DomainRuleError,
@@ -30,8 +31,20 @@ function cloneFolders(folders: readonly Folder[]): Folder[] {
   return folders.map((folder) => ({ ...folder }));
 }
 
+function cloneNote(note: Note): Note {
+  const content = typeof note.content === "string" ? note.content : "";
+  const marks = Array.isArray(note.marks)
+    ? normalizeMarks(note.marks, content.length)
+    : [];
+  return {
+    ...note,
+    content,
+    marks: marks.map((mark) => ({ ...mark })),
+  };
+}
+
 function cloneNotes(notes: readonly Note[]): Note[] {
-  return notes.map((note) => ({ ...note }));
+  return notes.map(cloneNote);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -97,7 +110,7 @@ export class LocalGuestRepository implements GuestRepository {
       return {
         version: 1,
         folders: parsed.folders as Folder[],
-        notes: parsed.notes as Note[],
+        notes: (parsed.notes as Note[]).map(cloneNote),
       };
     } catch {
       return emptySnapshot();
@@ -229,9 +242,22 @@ export class LocalGuestRepository implements GuestRepository {
         }
       }
 
+      const nextContent = input.content ?? existing.content;
+      const nextMarks: Note["marks"] =
+        input.marks !== undefined
+          ? normalizeMarks(input.marks, nextContent.length)
+          : input.content !== undefined && input.content !== existing.content
+            ? reconcileMarksAfterTextChange(
+                existing.marks,
+                existing.content,
+                nextContent,
+              )
+            : existing.marks.map((mark) => ({ ...mark }));
+
       const updated: Note = {
         ...existing,
-        content: input.content ?? existing.content,
+        content: nextContent,
+        marks: nextMarks,
         folderId: nextFolderId,
         position:
           input.position ??
@@ -250,7 +276,7 @@ export class LocalGuestRepository implements GuestRepository {
           note.id === existing.id ? updated : note,
         ),
       });
-      return { ...updated };
+      return cloneNote(updated);
     }
 
     const folderId =
@@ -289,10 +315,14 @@ export class LocalGuestRepository implements GuestRepository {
       throw new DomainRuleError("INVALID_SAVE", "Ya existe una nota con ese identificador.");
     }
 
+    const content = input.content ?? "";
     const created: Note = {
       id,
       folderId,
-      content: input.content ?? "",
+      content,
+      marks: input.marks
+        ? normalizeMarks(input.marks, content.length)
+        : [],
       position:
         input.position ?? nextNotePosition(snapshot.notes, folderId),
       createdAt: input.createdAt ?? timestamp,
@@ -303,7 +333,7 @@ export class LocalGuestRepository implements GuestRepository {
       ...snapshot,
       notes: [...snapshot.notes, created],
     });
-    return { ...created };
+    return cloneNote(created);
   }
 
   async deleteNote(id: string): Promise<void> {

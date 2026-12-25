@@ -226,6 +226,46 @@ describe("LocalGuestRepository", () => {
     expect(await repository.getFolders()).toEqual([]);
     expect(await repository.getNotes()).toEqual([]);
   });
+
+  it("loads legacy notes without marks and keeps persisted marks", async () => {
+    const storage = new MemoryStorage();
+    storage.setItem(
+      "mynotes:guest:v1",
+      JSON.stringify({
+        version: 1,
+        folders: [],
+        notes: [
+          {
+            id: "legacy",
+            folderId: null,
+            content: "Nota antigua",
+            position: 0,
+            createdAt: "2025-12-01T09:00:00.000Z",
+            updatedAt: "2025-12-01T09:00:00.000Z",
+          },
+          {
+            id: "formatted",
+            folderId: null,
+            content: "Hola mundo",
+            marks: [
+              { type: "bold", start: 0, end: 4 },
+              { type: "highlight", start: 5, end: 10 },
+            ],
+            position: 1,
+            createdAt: "2025-12-01T09:00:00.000Z",
+            updatedAt: "2025-12-01T09:00:00.000Z",
+          },
+        ],
+      }),
+    );
+
+    const notes = await makeRepository(storage).repository.getNotes();
+    expect(notes[0].marks).toEqual([]);
+    expect(notes[1].marks).toEqual([
+      { type: "bold", start: 0, end: 4 },
+      { type: "highlight", start: 5, end: 10 },
+    ]);
+  });
 });
 
 const contractStorage = new MemoryStorage();

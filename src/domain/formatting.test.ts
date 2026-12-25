@@ -1,0 +1,303 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  applyMarksForEdit,
+  buildTextSegments,
+  clearMarksInRange,
+  diffTextEdit,
+  getActiveMarkTypes,
+  normalizeMarks,
+  parseStoredMarks,
+  reconcileMarksAfterTextChange,
+  toggleMark,
+} from "./formatting";
+import type { TextMark } from "./formatting";
+
+const mark = (
+  type: TextMark["type"],
+  start: number,
+  end: number,
+): TextMark => ({ type, start, end });
+
+describe("normalizeMarks", () => {
+  it("clamps ranges to the text, drops empties and merges overlaps", () => {
+    const result = normalizeMarks(
+      [
+        mark("bold", 5, 9),
+        mark("bold", 0, 6),
+        mark("italic", 10, 10),
+        mark("underline", -4, 3),
+        mark("highlight", 2, 50),
+      ],
+      12,
+    );
+
+    expect(result).toEqual([
+      mark("underline", 0, 3),
+      mark("bold", 0, 9),
+      mark("highlight", 2, 12),
+    ]);
+  });
+
+  it("merges adjacent ranges of the same type without touching others", () => {
+    expect(
+      normalizeMarks(
+        [
+          mark("code", 0, 3),
+          mark("bold", 0, 3),
+          mark("code", 3, 6),
+          mark("italic", 2, 4),
+        ],
+        6,
+      ),
+    ).toEqual([
+      mark("bold", 0, 3),
+      mark("code", 0, 6),
+      mark("italic", 2, 4),
+    ]);
+  });
+});
+
+describe("parseStoredMarks", () => {
+  it("accepts legacy documents without marks and valid mark lists", () => {
+    expect(parseStoredMarks(undefined, 10)).toEqual([]);
+    expect(parseStoredMarks(null, 10)).toEqual([]);
+    expect(parseStoredMarks([mark("bold", 0, 4)], 10)).toEqual([
+      mark("bold", 0, 4),
+    ]);
+  });
+
+  it("rejects malformed marks instead of trusting stored data", () => {
+    expect(parseStoredMarks("bold", 10)).toBeNull();
+    expect(parseStoredMarks([{ type: "strike", start: 0, end: 2 }], 10)).toBeNull();
+    expect(parseStoredMarks([{ type: "bold", start: 0.5, end: 2 }], 10)).toBeNull();
+    expect(parseStoredMarks([{ type: "bold", start: 0, end: 11 }], 10)).toBeNull();
+    expect(parseStoredMarks([{ type: "bold", start: 3, end: 3 }], 10)).toBeNull();
+  });
+});
+
+describe("toggleMark", () => {
+  it("adds a mark across the whole selection and removes it when fully covered", () => {
+    const added = toggleMark([], "bold", 2, 6);
+    expect(added).toEqual([mark("bold", 2, 6)]);
+    expect(toggleMark(added, "bold", 2, 6)).toEqual([]);
+    expect(toggleMark(added, "italic", 0, 3)).toEqual([
+      mark("italic", 0, 3),
+      mark("bold", 2, 6),
+    ]);
+  });
+
+  it("extends partially covered selections instead of removing them", () => {
+    const marks = [mark("highlight", 2, 5)];
+    expect(toggleMark(marks, "highlight", 3, 8)).toEqual([
+      mark("highlight", 2, 8),
+    ]);
+  });
+
+  it("splits a mark when removing it from the middle", () => {
+    const marks = [mark("underline", 0, 10)];
+    expect(toggleMark(marks, "underline", 3, 6)).toEqual([
+      mark("underline", 0, 3),
+      mark("underline", 6, 10),
+    ]);
+  });
+
+  it("trims marks when toggling a covered edge or extends partial overlaps", () => {
+    const marks = [mark("italic", 2, 8)];
+    expect(toggleMark(marks, "italic", 2, 4)).toEqual([
+      mark("italic", 4, 8),
+    ]);
+    expect(toggleMark(marks, "italic", 6, 10)).toEqual([
+      mark("italic", 2, 10),
+    ]);
+    expect(toggleMark(marks, "italic", 0, 4)).toEqual([
+      mark("italic", 0, 8),
+    ]);
+  });
+});
+
+describe("clearMarksInRange", () => {
+  it("removes every mark type inside the range and keeps the rest", () => {
+    const marks = [
+      mark("bold", 0, 10),
+      mark("highlight", 2, 8),
+      mark("code", 5, 12),
+    ];
+
+    expect(clearMarksInRange(marks, 0, 20)).toEqual([]);
+    expect(clearMarksInRange(marks, 3, 6)).toEqual([
+      mark("bold", 0, 3),
+      mark("highlight", 2, 3),
+      mark("highlight", 6, 8),
+      mark("bold", 6, 10),
+      mark("code", 6, 12),
+    ]);
+  });
+});
+
+describe("getActiveMarkTypes", () => {
+  it("only reports marks that fully cover the selection", () => {
+    const marks = [
+      mark("bold", 0, 6),
+      mark("italic", 2, 4),
+      mark("highlight", 2, 4),
+    ];
+    expect(getActiveMarkTypes(marks, 2, 4)).toEqual([
+      "bold",
+      "italic",
+      "highlight",
+    ]);
+    expect(getActiveMarkTypes(marks, 1, 5)).toEqual(["bold"]);
+    expect(getActiveMarkTypes(marks, 4, 4)).toEqual([]);
+  });
+});
+
+describe("applyMarksForEdit", () => {
+  it("shifts marks after the insertion and extends marks around typed text", () => {
+    const marks = [mark("bold", 0, 4), mark("italic", 6, 8)];
+
+    // Insert at the boundary of bold: bold continues over typed text.
+    expect(
+      applyMarksForEdit(marks, { start: 4, end: 4, insertedLength: 2 }),
+    ).toEqual([
+      mark("bold", 0, 6),
+      mark("italic", 8, 10),
+    ]);
+
+    // Insert inside an unformatted gap shifts only what comes after.
+    expect(
+      applyMarksForEdit(marks, { start: 5, end: 5, insertedLength: 1 }),
+    ).toEqual([
+      mark("bold", 0, 4),
+      mark("italic", 7, 9),
+    ]);
+  });
+
+  it("splits and merges marks around deleted text", () => {
+    const marks = [mark("underline", 0, 10)];
+
+    // Deleting from the middle keeps a single continuous mark.
+    expect(
+      applyMarksForEdit(marks, { start: 3, end: 6, insertedLength: 0 }),
+    ).toEqual([mark("underline", 0, 7)]);
+
+    // Deleting a boundary trims the mark.
+    expect(
+      applyMarksForEdit(marks, { start: 0, end: 3, insertedLength: 0 }),
+    ).toEqual([mark("underline", 0, 7)]);
+    expect(
+      applyMarksForEdit(marks, { start: 8, end: 10, insertedLength: 0 }),
+    ).toEqual([mark("underline", 0, 8)]);
+  });
+
+  it("keeps inherited formatting on replacement but strips it for plain paste", () => {
+    const marks = [mark("bold", 0, 6)];
+
+    expect(
+      applyMarksForEdit(marks, {
+        start: 2,
+        end: 4,
+        insertedLength: 3,
+        inheritFormatting: true,
+      }),
+    ).toEqual([mark("bold", 0, 7)]);
+
+    expect(
+      applyMarksForEdit(marks, {
+        start: 2,
+        end: 4,
+        insertedLength: 3,
+        inheritFormatting: false,
+      }),
+    ).toEqual([
+      mark("bold", 0, 2),
+      mark("bold", 5, 7),
+    ]);
+
+    // Plain paste inside a mark splits it around unformatted pasted text.
+    expect(
+      applyMarksForEdit(marks, {
+        start: 3,
+        end: 3,
+        insertedLength: 2,
+        inheritFormatting: false,
+      }),
+    ).toEqual([
+      mark("bold", 0, 3),
+      mark("bold", 5, 8),
+    ]);
+  });
+
+  it("drops marks completely inside the removed range", () => {
+    const marks = [mark("italic", 2, 4), mark("code", 5, 9)];
+    expect(
+      applyMarksForEdit(marks, { start: 1, end: 6, insertedLength: 0 }),
+    ).toEqual([mark("code", 1, 4)]);
+  });
+});
+
+describe("reconcileMarksAfterTextChange", () => {
+  it("computes the minimal edit between two plain texts", () => {
+    expect(diffTextEdit("hola mundo", "hola gran mundo")).toEqual({
+      start: 5,
+      end: 5,
+      insertedLength: 5,
+    });
+    expect(diffTextEdit("hola mundo", "hola mundo!")).toEqual({
+      start: 10,
+      end: 10,
+      insertedLength: 1,
+    });
+    expect(diffTextEdit("abc", "abc")).toEqual({
+      start: 3,
+      end: 3,
+      insertedLength: 0,
+    });
+  });
+
+  it("keeps marks aligned when typing at a boundary and erasing", () => {
+    const marks = [mark("highlight", 5, 10)];
+    const typed = reconcileMarksAfterTextChange(marks, "hola mundo", "hola gran mundo");
+    expect(typed).toEqual([mark("highlight", 5, 15)]);
+
+    const typedAtEnd = reconcileMarksAfterTextChange(marks, "hola mundo", "hola mundo!");
+    expect(typedAtEnd).toEqual([mark("highlight", 5, 11)]);
+
+    const typedBefore = reconcileMarksAfterTextChange(marks, "hola mundo", "hoXXla mundo");
+    expect(typedBefore).toEqual([mark("highlight", 7, 12)]);
+
+    const erased = reconcileMarksAfterTextChange(
+      typedBefore,
+      "hoXXla mundo",
+      "hola mundo",
+    );
+    expect(erased).toEqual([mark("highlight", 5, 10)]);
+  });
+});
+
+describe("buildTextSegments", () => {
+  it("splits content into segments with the exact active marks", () => {
+    const segments = buildTextSegments("Hola mundo", [
+      mark("bold", 0, 4),
+      mark("italic", 5, 10),
+      mark("highlight", 5, 10),
+    ]);
+
+    expect(segments).toEqual([
+      { text: "Hola", marks: ["bold"] },
+      { text: " ", marks: [] },
+      { text: "mundo", marks: ["italic", "highlight"] },
+    ]);
+    expect(segments.map((segment) => segment.text).join("")).toBe("Hola mundo");
+  });
+
+  it("returns no segments for empty content and merges equal neighbours", () => {
+    expect(buildTextSegments("", [mark("bold", 0, 3)])).toEqual([]);
+    expect(
+      buildTextSegments("abc", [mark("code", 0, 1), mark("code", 1, 2)]),
+    ).toEqual([
+      { text: "ab", marks: ["code"] },
+      { text: "c", marks: [] },
+    ]);
+  });
+});

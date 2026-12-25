@@ -25,6 +25,7 @@ Los tests van **colocados junto al archivo que prueban** (misma carpeta):
 
 ```
 src/domain/notes.test.ts                     Reglas puras, queries y transiciones
+src/domain/formatting.test.ts                Marcas inline: normalizar, toggle, limpiar, reconciliar, segmentos
 src/data/LocalGuestRepository.test.ts        Persistencia local + límites + migración
 src/data/FirebaseRepository.test.ts          Firestore fake: límites de cuenta, batch, snapshot
 src/data/MemoryFirestoreDriver.ts            Driver Firestore en memoria para tests
@@ -77,10 +78,11 @@ Notas:
 | Capa | Qué cubrir |
 | --- | --- |
 | `src/domain/notes.ts` | Límites (`NOTE_LIMITS`), validadores (`validateCreateFolder`, `validateNewNote`, `validateMoveNote`, `validateFolderName`), transiciones (`moveNoteInList`, `applyFolderDeletion`), queries (`getFolderPath`, `deriveNoteTitle`, etc.) incluyendo casos límite y entradas inválidas. |
-| `src/data/LocalGuestRepository.ts` | Persistencia entre instancias, validación duplicada de reglas con `DomainRuleError`, corrupción/ausencia de storage, `dump` / `bulkInsert` / `clear`. Comparte la suite de contrato. |
-| `src/data/FirebaseRepository.ts` | Suite de contrato + cupo de cuenta (varios folders, >2 notas), límite de 5 notas por carpeta y 5 niveles, serialización de escrituras, rollback de batch al borrar carpeta, forma de los documentos, documentos corruptos e `importGuestSnapshot` (éxito atómico, fallo sin efectos, validación previa). |
+| `src/domain/formatting.ts` | `normalizeMarks`, `parseStoredMarks`, `toggleMark`, `clearMarksInRange`, `getActiveMarkTypes`, `applyMarksForEdit`, `reconcileMarksAfterTextChange`, `diffTextEdit`, `buildTextSegments` y límites de `marks`, incluyendo rangos fuera de límites, solapes, splits y pegado sin herencia. |
+| `src/data/LocalGuestRepository.ts` | Persistencia entre instancias, validación duplicada de reglas con `DomainRuleError`, corrupción/ausencia de storage, notas antiguas sin `marks`, `dump` / `bulkInsert` / `clear`. Comparte la suite de contrato. |
+| `src/data/FirebaseRepository.ts` | Suite de contrato + cupo de cuenta (varios folders, >2 notas), límite de 5 notas por carpeta y 5 niveles, serialización de escrituras, rollback de batch al borrar carpeta, forma de los documentos (incluido `marks` como rangos), notas antiguas sin `marks`, `marks` corruptos, documentos corruptos e `importGuestSnapshot` (éxito atómico con `marks`, fallo sin efectos, validación previa). |
 | `src/data/MemoryFirestoreDriver.ts` | Infraestructura de tests: no se prueba en aislamiento; replica `list`/`set`/`delete`/`commit` atómico y fallos simulados. |
-| `src/store/notes-store.ts` | Hidratación, borrador efímero (no se persiste vacío), CRUD optimista con rollback, DnD y reordenado, tema/sidebar persistidos, cupos de invitado, login/logout, carga de notas de la cuenta, migración local→nube (éxito, fallo y nube con datos), errores de auth y apertura del diálogo de auth desde límites. |
+| `src/store/notes-store.ts` | Hidratación, borrador efímero (no se persiste vacío), CRUD optimista con rollback, `marks` al materializar/editar/limpiar, tamaño de texto del editor persistido, DnD y reordenado, tema/sidebar persistidos, cupos de invitado, login/logout, carga de notas de la cuenta, migración local→nube (éxito, fallo y nube con datos), errores de auth y apertura del diálogo de auth desde límites. |
 | `src/app/**` | Solo si se añaden route handlers/server actions con lógica propia; las reglas seguirán viviendo en `domain` y se probarán allí. |
 
 ## Tests de integración

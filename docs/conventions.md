@@ -8,12 +8,12 @@ Si algo no encaja en la tabla, probablemente estés mezclando capas: consulta
 
 | Tipo de código | Ubicación | Ejemplos actuales |
 | --- | --- | --- |
-| Reglas de negocio, tipos del modelo, límites, validadores, transiciones de estado | `src/domain/` | `src/domain/notes.ts` |
+| Reglas de negocio, tipos del modelo, límites, validadores, transiciones de estado | `src/domain/` | `src/domain/notes.ts`, `src/domain/formatting.ts` |
 | Contrato de persistencia | `src/data/` | `src/data/notes-repository.ts`, `firestore-driver.ts`, `auth-service.ts` |
 | Implementación de persistencia | `src/data/` | `LocalGuestRepository.ts`, `FirebaseRepository.ts`, `firestore-web-driver.ts` |
 | Integración con SDKs externos (Firebase) | `src/data/` | `firebase-client.ts`, `firebase-auth.ts`, `backend.ts` |
 | Estado global, sesión, hidratación, acciones, DnD optimista, tema, toasts | `src/store/` | `src/store/notes-store.ts` |
-| Componentes de la feature de notas | `src/components/notes/` | `NotesApp.tsx`, `Sidebar.tsx`, `Editor.tsx`, `DragProvider.tsx` |
+| Componentes de la feature de notas | `src/components/notes/` | `NotesApp.tsx`, `Sidebar.tsx`, `Editor.tsx`, `FormattingToolbar.tsx`, `DragProvider.tsx` |
 | Componentes de autenticación | `src/components/auth/` | `AuthDialog.tsx` |
 | Componentes reutilizables sin lógica de negocio | `src/components/ui/` | `Modal.tsx`, `ConfirmDialog.tsx` |
 | Utilidades genéricas | `src/lib/` | `src/lib/cn.ts` |
@@ -121,7 +121,10 @@ Reglas de ubicación:
 - El tema se controla con `data-theme="light" | "dark"` en `<html>` y tokens
   semánticos definidos en `src/app/globals.css` (`bg-canvas`, `text-ink`,
   `text-muted`, `bg-accent`, etc.). Usa esos tokens antes que colores
-  arbitrarios.
+  arbitrarios. El formato inline usa tokens propios (`--mark-highlight-bg`,
+  `--mark-highlight-ink`, `--code-bg`, `--code-line`, `--code-ink`,
+  `--editor-selection`) que cambian por tema: en oscuro el resaltado es menta
+  pastel con tinta oscura, no el amarillo del tema claro.
 - Combina clases condicionales con `cn()` (`src/lib/cn.ts`).
 - Iconos con `lucide-react`; si son decorativos, `aria-hidden="true"`.
 
@@ -144,8 +147,15 @@ Reglas de ubicación:
 
 - No persistas el borrador vacío: una nota solo existe en almacenamiento tras
   el primer carácter real.
-- Texto plano siempre: intercepta pegado a `text/plain` y expón solo
-  `text/plain` al copiar/cortar.
+- El cuerpo de la nota es texto plano: no persistas HTML enriquecido. El
+  formato inline se guarda aparte como `marks` (`{ type, start, end }[]` sobre
+  `content`); la UI lo renderiza con spans y reconcilia rangos al editar. El
+  editor intercepta pegado a `text/plain` y expón solo `text/plain` al
+  copiar/cortar; «Copiar» la nota también es texto plano.
+- Las reglas de formato inline (normalizar, activar/desactivar, limpiar rango,
+  reconciliar ediciones y construir segmentos) viven en
+  `src/domain/formatting.ts`, son puras y se testean en `formatting.test.ts`.
+  El editor no debe construir HTML con `innerHTML` ni confiar en HTML pegado.
 - Al eliminar una carpeta, sus notas se conservan en la raíz ("Sin carpeta").
 - Los límites de negocio viven en `NOTE_LIMITS` (`src/domain/notes.ts`):
   profundidad 5, 5 notas por carpeta, invitado 1 carpeta / 2 notas, nombre de

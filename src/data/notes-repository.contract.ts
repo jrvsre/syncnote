@@ -138,6 +138,40 @@ export function runNotesRepositoryContract(
       expect(moved.position).toBeGreaterThan(untouched.position);
     });
 
+    it("persists inline marks separately from the plain-text body", async () => {
+      const repo = createRepository();
+      const marks = [
+        { type: "bold" as const, start: 0, end: 4 },
+        { type: "highlight" as const, start: 5, end: 10 },
+      ];
+      const created = await repo.saveNote({
+        content: "Hola mundo libre",
+        marks,
+      });
+
+      expect(created.content).toBe("Hola mundo libre");
+      expect(created.marks).toEqual(marks);
+      expect((await createRepository().getNotes())[0]).toMatchObject({
+        content: "Hola mundo libre",
+        marks,
+      });
+
+      // A plain text edit without explicit marks keeps them aligned.
+      const edited = await repo.saveNote({
+        id: created.id,
+        content: "Hola mundo libre!",
+      });
+      expect(edited.marks).toEqual(marks);
+
+      // Explicit marks replace the previous formatting, even if empty.
+      const cleared = await repo.saveNote({
+        id: created.id,
+        content: "Hola mundo libre!",
+        marks: [],
+      });
+      expect(cleared.marks).toEqual([]);
+    });
+
     it("rejects notes pointing to missing folders", async () => {
       const repo = createRepository();
       await expect(

@@ -57,6 +57,13 @@ Cuentas reales, sincronización y migración de datos locales:
   backend fake (login, logout, límites, migración, errores).
 - Configuración de cliente por variables públicas `NEXT_PUBLIC_FIREBASE_*`
   (plantilla en `.env.example`). Hosting en Vercel.
+- **Formato inline en el editor** (disponible para todos los usuarios, sin
+  gating): negrita, cursiva, subrayado, resaltado, código en línea y limpiar
+  formato sobre la selección, más tamaño de texto en 3 pasos
+  (`sm | md | lg`) persistido en `mynotes:editor-text-size`. El cuerpo sigue
+  siendo texto plano; el formato se guarda como rangos `marks` en la nota
+  (ADR 0005) y el resaltado cambia por tema (amarillo pastel en claro, menta
+  pastel en oscuro). `firestore.rules` admite `marks` (lista ≤ 2000).
 
 ### Deuda conocida / candidatos a limpieza
 
@@ -89,11 +96,14 @@ Cuentas reales, sincronización y migración de datos locales:
   configuración pública de la app web.
 - No añadir otro backend/base de datos: el backend es Firebase (Auth +
   Firestore). Magic link no se usa por límites del plan Spark.
-- No guardar ni exponer HTML enriquecido: el contenido es texto plano.
-- No duplicar límites de negocio fuera de `src/domain/notes.ts`; si cambia una
-  regla persistida, actualiza también `firestore.rules` y republica.
+- No guardar ni exponer HTML enriquecido: el cuerpo de la nota es texto plano
+  y el formato inline se persiste como rangos `marks` (nunca HTML). Pegar,
+  copiar y cortar usan solo `text/plain`.
+- No duplicar límites de negocio fuera de `src/domain/notes.ts` ni reglas de
+  formato fuera de `src/domain/formatting.ts`; si cambia una regla persistida,
+  actualiza también `firestore.rules` y republica.
 - No romper claves de almacenamiento (`mynotes:guest:v1`, `mynotes:theme`,
-  `mynotes:sidebar`) sin plan de migración.
+  `mynotes:sidebar`, `mynotes:editor-text-size`) sin plan de migración.
 - No tocar Firebase real en tests unitarios.
 
 ## Cómo se actualiza este documento

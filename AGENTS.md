@@ -47,8 +47,9 @@ Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
 
 ## Reglas duras
 
-- `src/domain/notes.ts` es puro: sin React, Next, `localStorage` ni efectos
-  secundarios. Se compartirá con la app Expo en la Fase 4.
+- `src/domain/notes.ts` y `src/domain/formatting.ts` son puros: sin React,
+  Next, `localStorage` ni efectos secundarios. Se compartirán con la app Expo
+  en la Fase 4.
 - El store (`src/store/notes-store.ts`) persiste solo a través de
   `NotesRepository` (`src/data/notes-repository.ts`). No uses `localStorage`
   directo para notas ni carpetas. El backend se inyecta con
@@ -74,8 +75,15 @@ Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
   componentes.
 - El borrador vacío es efímero: una nota no se guarda hasta el primer carácter
   real; al descartarla no deben quedar huérfanos.
-- Texto plano siempre: no guardes HTML enriquecido ni expongas estilos al
-  copiar/pegar, tampoco en modo oscuro.
+- El cuerpo de la nota es texto plano: no guardes HTML enriquecido. El formato
+  inline (negrita, cursiva, subrayado, resaltado y código) se persiste aparte
+  como rangos `marks` (`{ type, start, end }[]`, ver `src/domain/formatting.ts`)
+  sobre ese texto; nunca como HTML. Pegar/copiar/cortar expone solo
+  `text/plain`, tampoco en modo oscuro.
+- El formato inline está disponible para todos los usuarios (invitado y
+  cuentas) sin gating; el tamaño de texto del editor tiene 3 pasos
+  (`sm | md | lg`) y se guarda como preferencia UI en
+  `mynotes:editor-text-size` (no en la nota).
 - Al eliminar una carpeta, sus notas se conservan en la raíz ("Sin carpeta").
 - No expongas ninguna clave privada ni service account al cliente: la
   configuración pública de Firebase va en `NEXT_PUBLIC_FIREBASE_*`
