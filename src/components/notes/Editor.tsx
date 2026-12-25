@@ -32,7 +32,9 @@ import {
   buildTextSegments,
   clearMarksInRange,
   getActiveMarkTypes,
+  getMarkTypesAtOffset,
   reconcileMarksAfterTextChange,
+  TEXT_MARK_TYPES,
   toggleMark,
 } from "@/domain/formatting";
 import type {
@@ -65,6 +67,7 @@ interface EditorSnapshot {
   marks: TextMark[];
   selectionStart: number;
   selectionEnd: number;
+  typingMarks: TextMarkType[];
 }
 
 const EDITOR_TEXT_SIZE_CLASS: Record<EditorTextSize, string> = {
@@ -88,6 +91,8 @@ interface PendingMaterializedSelection {
   noteId: string;
   start: number;
   end: number;
+  typingMarks: TextMarkType[];
+  typingMarksLocked: boolean;
 }
 
 /**
@@ -409,6 +414,34 @@ function cloneMarks(marks: readonly TextMark[]): TextMark[] {
   }));
 }
 
+function cloneMarkTypes(types: readonly TextMarkType[]): TextMarkType[] {
+  return TEXT_MARK_TYPES.filter((type) => types.includes(type));
+}
+
+function sameMarkTypes(
+  a: readonly TextMarkType[],
+  b: readonly TextMarkType[],
+): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  return a.every((type, index) => type === b[index]);
+}
+
+function toggleMarkType(
+  types: readonly TextMarkType[],
+  type: TextMarkType,
+): TextMarkType[] {
+  if (types.includes(type)) return types.filter((item) => item !== type);
+  return TEXT_MARK_TYPES.filter((item) => item === type || types.includes(item));
+}
+
+function typingMarksForRange(
+  marks: readonly TextMark[],
+  range: SelectionRange,
+): TextMarkType[] {
+  return getMarkTypesAtOffset(marks, range.start);
+}
+
 /* -------------------------------------------------------------------------- */
 /*                                  Top bar                                   */
 /* -------------------------------------------------------------------------- */
@@ -476,6 +509,10 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
   const marksRef = useRef(marks);
   const selectionRef = useRef<SelectionRange | null>(null);
   const [selection, setSelection] = useState<SelectionRange | null>(null);
+  const typingMarksRef = useRef<TextMarkType[]>([]);
+  const typingMarksLockedRef = useRef(false);
+  const typingMarksLockRangeRef = useRef<SelectionRange | null>(null);
+  const [typingMarks, setTypingMarks] = useState<TextMarkType[]>([]);
   const firstRenderRef = useRef(true);
   const composingRef = useRef(false);
   const beforeInputRef = useRef<{
@@ -484,6 +521,9 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
     inputType: string;
   } | null>(null);
   const beforeInputHandlerRef = useRef<(event: InputEvent) => void>(() => {});
+  const syncTypingMarksFromRangeRef = useRef<(range: SelectionRange) => void>(
+    () => {},
+  );
   const historyRef = useRef<EditorSnapshot[]>([]);
   const historyIndexRef = useRef(0);
   const lastHistoryKindRef = useRef<"typing" | "command" | null>(null);
@@ -505,9 +545,35 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
     () =>
       selection && selection.end > selection.start
         ? getActiveMarkTypes(marks, selection.start, selection.end)
-        : [],
-    [marks, selection],
+        : typingMarks,
+    [marks, selection, typingMarks],
   );
+
+  function applyTypingMarks(
+    next: readonly TextMarkType[],
+    locked: boolean,
+    lockRange: SelectionRange | null = null,
+  ) {
+    const canonical = cloneMarkTypes(next);
+    typingMarksLockedRef.current = locked;
+    typingMarksLockRangeRef.current = locked ? lockRange : null;
+    if (sameMarkTypes(typingMarksRef.current, canonical)) return;
+    typingMarksRef.current = canonical;
+    setTypingMarks(canonical);
+  }
+
+  function syncTypingMarksFromRange(range: SelectionRange) {
+    const lock = typingMarksLockRangeRef.current;
+    if (
+      typingMarksLockedRef.current &&
+      lock &&
+      lock.start === range.start &&
+      lock.end === range.end
+    ) {
+      return;
+    }
+    applyTypingMarks(typingMarksForRange(marksRef.current, range), false);
+  }
 
   /* ------------------------------ DOM sync ------------------------------- */
 
@@ -547,6 +613,22 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
           element.scrollTop = element.scrollHeight;
         }
         applySelectionState(applied, selectionRef, setSelection);
+        if (pending?.typingMarksLocked) {
+          applyTypingMarks(pending.typingMarks, true, applied);
+        } else {
+          applyTypingMarks(
+            pending?.typingMarks ?? typingMarksForRange(marks, applied),
+            false,
+          );
+        }
+      } else {
+        applyTypingMarks(
+          typingMarksForRange(marks, {
+            start: content.length,
+            end: content.length,
+          }),
+          false,
+        );
       }
 
       const initialSelection = selectionRef.current ?? {
@@ -559,6 +641,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
           marks: cloneMarks(marks),
           selectionStart: initialSelection.start,
           selectionEnd: initialSelection.end,
+          typingMarks: cloneMarkTypes(typingMarksRef.current),
         },
       ];
       historyIndexRef.current = 0;
@@ -591,12 +674,20 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
     } else {
       applySelectionState(null, selectionRef, setSelection);
     }
+    applyTypingMarks(
+      typingMarksForRange(
+        marks,
+        nextSelection ?? { start: content.length, end: content.length },
+      ),
+      false,
+    );
     historyRef.current = [
       {
         content,
         marks: cloneMarks(marks),
         selectionStart: nextSelection?.start ?? content.length,
         selectionEnd: nextSelection?.end ?? content.length,
+        typingMarks: cloneMarkTypes(typingMarksRef.current),
       },
     ];
     historyIndexRef.current = 0;
@@ -626,11 +717,9 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
       }
       const offsets = getSelectionOffsets(element);
       if (!offsets) return;
-      applySelectionState(
-        clampRange(offsets, contentRef.current.length),
-        selectionRef,
-        setSelection,
-      );
+      const next = clampRange(offsets, contentRef.current.length);
+      applySelectionState(next, selectionRef, setSelection);
+      syncTypingMarksFromRangeRef.current(next);
     }
     document.addEventListener("selectionchange", handleSelectionChange);
     return () =>
@@ -652,6 +741,8 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
           noteId: state.selectedNoteId,
           start: offsets?.start ?? nextContent.length,
           end: offsets?.end ?? nextContent.length,
+          typingMarks: cloneMarkTypes(typingMarksRef.current),
+          typingMarksLocked: typingMarksLockedRef.current,
         };
       } else {
         pendingMaterializedSelection = null;
@@ -671,6 +762,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
       marks: cloneMarks(marksRef.current),
       selectionStart: Math.min(selected?.start ?? length, length),
       selectionEnd: Math.min(selected?.end ?? length, length),
+      typingMarks: cloneMarkTypes(typingMarksRef.current),
     };
   }
 
@@ -712,6 +804,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
       snapshot.selectionEnd,
     );
     applySelectionState(applied, selectionRef, setSelection);
+    applyTypingMarks(snapshot.typingMarks, true, applied);
     commit(snapshot.content, snapshot.marks);
   }
 
@@ -757,34 +850,81 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
     if (options.focus !== false) element.focus({ preventScroll: true });
     const applied = setSelectionOffsets(element, range.start, range.end);
     applySelectionState(applied, selectionRef, setSelection);
+    syncTypingMarksFromRange(applied);
     if (options.historyKind) recordHistory(options.historyKind);
     commit(nextContent, nextMarks);
   }
 
   /* ------------------------------ formatting ----------------------------- */
 
+  function editorCaretRange(): SelectionRange {
+    return (
+      getStoredRange() ??
+      getDomRange() ?? {
+        start: contentRef.current.length,
+        end: contentRef.current.length,
+      }
+    );
+  }
+
   function toggleFormat(type: TextMarkType) {
-    const range = getStoredRange() ?? getDomRange();
-    if (!range || range.end <= range.start) return;
-    const nextMarks = toggleMark(marksRef.current, type, range.start, range.end);
-    if (sameMarks(nextMarks, marksRef.current)) return;
-    rewriteState(contentRef.current, nextMarks, range, {
-      historyKind: "command",
-    });
+    const range = editorCaretRange();
+    if (range.end > range.start) {
+      const nextMarks = toggleMark(
+        marksRef.current,
+        type,
+        range.start,
+        range.end,
+      );
+      if (sameMarks(nextMarks, marksRef.current)) return;
+      rewriteState(contentRef.current, nextMarks, range, {
+        historyKind: "command",
+      });
+      return;
+    }
+
+    const nextTyping = toggleMarkType(typingMarksRef.current, type);
+    if (sameMarkTypes(nextTyping, typingMarksRef.current)) return;
+    applyTypingMarks(nextTyping, true, range);
+    const element = editorRef.current;
+    if (element) {
+      element.focus({ preventScroll: true });
+      const applied = setSelectionOffsets(element, range.start, range.end);
+      applySelectionState(applied, selectionRef, setSelection);
+    }
+    recordHistory("command");
   }
 
   function clearFormatting() {
-    const range = getStoredRange() ?? getDomRange();
-    if (!range || range.end <= range.start) return;
-    const nextMarks = clearMarksInRange(
-      marksRef.current,
-      range.start,
-      range.end,
-    );
-    if (sameMarks(nextMarks, marksRef.current)) return;
+    const range = editorCaretRange();
+    const length = contentRef.current.length;
+    const hasRange = range.end > range.start;
+    const start = hasRange ? range.start : 0;
+    const end = hasRange ? range.end : length;
+    const nextMarks =
+      end > start
+        ? clearMarksInRange(marksRef.current, start, end)
+        : marksRef.current;
+    const typingAlreadyClear = typingMarksRef.current.length === 0;
+    if (sameMarks(nextMarks, marksRef.current) && typingAlreadyClear) {
+      applyTypingMarks([], true, range);
+      return;
+    }
+    applyTypingMarks([], true, range);
+    if (sameMarks(nextMarks, marksRef.current)) {
+      const element = editorRef.current;
+      if (element) {
+        element.focus({ preventScroll: true });
+        const applied = setSelectionOffsets(element, range.start, range.end);
+        applySelectionState(applied, selectionRef, setSelection);
+      }
+      recordHistory("command");
+      return;
+    }
     rewriteState(contentRef.current, nextMarks, range, {
       historyKind: "command",
     });
+    applyTypingMarks([], true, range);
   }
 
   /* ------------------------------- editing ------------------------------- */
@@ -806,6 +946,9 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
       end: range.end,
       insertedLength: text.length,
       inheritFormatting,
+      insertedMarkTypes: inheritFormatting
+        ? typingMarksRef.current
+        : undefined,
     });
     const caret = range.start + text.length;
     rewriteState(nextContent, nextMarks, { start: caret, end: caret }, {
@@ -818,11 +961,9 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
     if (!element) return;
     const live = getSelectionOffsets(element);
     if (!live) return;
-    applySelectionState(
-      clampRange(live, contentRef.current.length),
-      selectionRef,
-      setSelection,
-    );
+    const next = clampRange(live, contentRef.current.length);
+    applySelectionState(next, selectionRef, setSelection);
+    syncTypingMarksFromRange(next);
   }
 
   function handleBlur() {
@@ -888,11 +1029,13 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
       ? applyMarksForEdit(previousMarks, {
           ...edit,
           inheritFormatting: true,
+          insertedMarkTypes: typingMarksRef.current,
         })
       : reconcileMarksAfterTextChange(
           previousMarks,
           previousContent,
           nextContent,
+          { insertedMarkTypes: typingMarksRef.current },
         );
 
     const liveSelection = getSelectionOffsets(element) ?? {
@@ -917,6 +1060,11 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
       );
     }
     applySelectionState(finalSelection, selectionRef, setSelection);
+    if (typingMarksLockedRef.current) {
+      applyTypingMarks(typingMarksRef.current, true, finalSelection);
+    } else {
+      syncTypingMarksFromRange(finalSelection);
+    }
     recordHistory("typing");
     commit(nextContent, nextMarks);
   }
@@ -959,6 +1107,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
   // Keep the native listener pointing at the latest handler after each render.
   useLayoutEffect(() => {
     beforeInputHandlerRef.current = handleBeforeInput;
+    syncTypingMarksFromRangeRef.current = syncTypingMarksFromRange;
   });
 
   function handleKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {

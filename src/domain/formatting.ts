@@ -170,6 +170,34 @@ export function getActiveMarkTypes(
   return active;
 }
 
+/**
+ * Mark types that typing would inherit at a collapsed caret. Matches the
+ * insertion rule in `applyMarksForEdit`: a mark applies when
+ * `start <= offset && offset <= end`.
+ */
+export function getMarkTypesAtOffset(
+  marks: readonly TextMark[],
+  offset: number,
+): TextMarkType[] {
+  const position = Math.max(0, Math.floor(offset));
+  const active: TextMarkType[] = [];
+
+  for (const type of TEXT_MARK_TYPES) {
+    if (
+      marks.some(
+        (mark) =>
+          mark.type === type &&
+          mark.start <= position &&
+          position <= mark.end,
+      )
+    ) {
+      active.push(type);
+    }
+  }
+
+  return active;
+}
+
 function maxMarkEnd(marks: readonly TextMark[], fallback: number): number {
   let max = Math.max(0, Math.floor(fallback));
   for (const mark of marks) max = Math.max(max, mark.end);
@@ -264,6 +292,12 @@ export interface MarkEdit {
    * (normal typing). When false, inserted text is unformatted (plain paste).
    */
   inheritFormatting?: boolean;
+  /**
+   * Explicit mark types for the inserted text. When set, they replace
+   * inheritance from surrounding marks (caret / stored formatting). Ignored
+   * when `inheritFormatting` is false.
+   */
+  insertedMarkTypes?: readonly TextMarkType[];
 }
 
 function activeTypesAtEdit(
@@ -300,7 +334,9 @@ export function applyMarksForEdit(
 
   const inherited =
     inherit && insertedLength > 0
-      ? activeTypesAtEdit(marks, start, end)
+      ? edit.insertedMarkTypes
+        ? new Set(edit.insertedMarkTypes.filter(isTextMarkType))
+        : activeTypesAtEdit(marks, start, end)
       : new Set<TextMarkType>();
 
   const result: TextMark[] = [];
@@ -394,12 +430,16 @@ export function reconcileMarksAfterTextChange(
   marks: readonly TextMark[],
   previousText: string,
   nextText: string,
-  options: { inheritFormatting?: boolean } = {},
+  options: {
+    inheritFormatting?: boolean;
+    insertedMarkTypes?: readonly TextMarkType[];
+  } = {},
 ): TextMark[] {
   const edit = diffTextEdit(previousText, nextText);
   return applyMarksForEdit(marks, {
     ...edit,
     inheritFormatting: options.inheritFormatting ?? true,
+    insertedMarkTypes: options.insertedMarkTypes,
   });
 }
 

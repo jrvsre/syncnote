@@ -61,9 +61,12 @@ Firebase; el modo invitado local sigue funcionando.
   escribe nada hasta que tecleas el primer carácter. Si sales sin escribir, el
   borrador se descarta sin dejar huérfanos.
 - **Formato inline** para todos los usuarios: negrita, cursiva, subrayado,
-  resaltado, código en línea y «Limpiar formato» sobre la selección, más
-  tamaño de texto en 3 pasos (`A−` / `A+`). El cuerpo sigue siendo texto plano
-  y el formato se guarda como rangos `marks` (nunca HTML); el resaltado cambia
+  resaltado, código en línea y «Limpiar formato». Con texto seleccionado, el
+  formato se aplica a esa selección; sin selección, lo que se escriba a
+  continuación usa el formato activo. «Limpiar formato» actúa sobre la
+  selección o, si no hay nada seleccionado, sobre toda la nota. El tamaño de
+  texto tiene 3 pasos (`A−` / `A+`). El cuerpo sigue siendo texto plano y el
+  formato se guarda como rangos `marks` (nunca HTML); el resaltado cambia
   con el tema (amarillo pastel en claro, menta pastel en oscuro).
 - **Pegado y copiado en texto plano**: se intercepta el pegado y solo se lee
   `text/plain` en la posición del cursor. Al copiar o cortar solo se expone

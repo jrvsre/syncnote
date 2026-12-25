@@ -11,10 +11,12 @@ anterior (no se reescribe el historial).
 - [0003 — Dominio puro compartido con la futura app Expo](0003-dominio-puro-compartido-con-expo.md)
 - [0004 — Firebase (Auth + Cloud Firestore) como backend de Fase 2](0004-firebase-firestore-auth.md)
 - [0005 — Formato inline como rangos sobre texto plano](0005-formato-inline-por-rangos.md)
+- [0006 — Formato en el cursor y limpiar toda la nota](0006-formato-en-el-cursor.md)
 
 > Nota: el ADR 0005 precisa la regla «sin HTML enriquecido» de los ADR
 > anteriores: el cuerpo sigue siendo texto plano y el formato se guarda como
-> rangos `marks`, nunca como HTML.
+> rangos `marks`, nunca como HTML. El ADR 0006 añade el formato de tecleo sin
+> selección y la limpieza de toda la nota.
 
 ## Plantilla
 
