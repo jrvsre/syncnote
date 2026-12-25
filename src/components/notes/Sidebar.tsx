@@ -5,6 +5,9 @@ import {
   Feather,
   FileText,
   FolderPlus,
+  LoaderCircle,
+  LogIn,
+  LogOut,
   Moon,
   PanelLeftClose,
   Sparkles,
@@ -24,6 +27,127 @@ import { useNotesStore } from "@/store/notes-store";
 import { FolderNode } from "./FolderNode";
 import { NoteRow } from "./NoteRow";
 
+function getInitials(label: string): string {
+  const clean = label.trim();
+  if (!clean) return "TÚ";
+  const namePart = clean.includes("@") ? clean.split("@")[0] : clean;
+  const parts = namePart.split(/[\s._-]+/).filter(Boolean);
+  if (parts.length === 0) return "TÚ";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
+
+function AccountPanel() {
+  const user = useNotesStore((state) => state.user);
+  const folders = useNotesStore((state) => state.folders);
+  const notes = useNotesStore((state) => state.notes);
+  const authBusy = useNotesStore((state) => state.authBusy);
+  const openAuthModal = useNotesStore((state) => state.openAuthModal);
+  const signOut = useNotesStore((state) => state.signOut);
+
+  if (user) {
+    const name = user.displayName?.trim() || "";
+    const email = user.email?.trim() || "";
+    const primary = name || email || "Tu cuenta";
+    const secondary = name && email ? email : "Sincronizado en la nube";
+
+    return (
+      <div className="rounded-xl border border-line bg-surface/70 p-3">
+        <div className="flex items-center gap-2.5">
+          <div
+            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-semibold text-accent"
+            aria-hidden="true"
+          >
+            {getInitials(primary)}
+          </div>
+          <div className="min-w-0">
+            <p
+              className="truncate text-xs font-medium text-ink"
+              title={primary}
+            >
+              {primary}
+            </p>
+            <p
+              className="truncate text-[11px] text-muted"
+              title={secondary}
+            >
+              {secondary}
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void signOut()}
+          disabled={authBusy}
+          className="focus-ring mt-2.5 flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-line bg-transparent text-xs font-medium text-ink-soft transition-colors hover:bg-hover hover:text-ink disabled:pointer-events-none disabled:opacity-50"
+        >
+          {authBusy ? (
+            <LoaderCircle
+              className="size-3.5 animate-spin"
+              strokeWidth={2}
+              aria-hidden="true"
+            />
+          ) : (
+            <LogOut className="size-3.5" strokeWidth={2} aria-hidden="true" />
+          )}
+          Cerrar sesión
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-xl border border-line bg-surface/70 p-3">
+      <div className="flex items-center gap-2.5">
+        <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-semibold text-accent">
+          TÚ
+        </div>
+        <div className="min-w-0">
+          <p className="truncate text-xs font-medium text-ink">
+            Modo invitado
+          </p>
+          <p className="truncate text-[11px] text-muted">
+            Solo en este navegador
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-2.5 grid grid-cols-2 gap-1.5 text-[11px]">
+        <div className="flex items-center justify-between gap-1 rounded-lg bg-raised px-2 py-1 text-muted">
+          <span>Carpetas</span>
+          <span className="font-medium tabular-nums text-ink-soft">
+            {folders.length}/{NOTE_LIMITS.GUEST_MAX_FOLDERS}
+          </span>
+        </div>
+        <div className="flex items-center justify-between gap-1 rounded-lg bg-raised px-2 py-1 text-muted">
+          <span>Notas</span>
+          <span className="font-medium tabular-nums text-ink-soft">
+            {notes.length}/{NOTE_LIMITS.GUEST_MAX_NOTES}
+          </span>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onClick={() => openAuthModal("signup")}
+        className="focus-ring mt-2.5 flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-accent-solid text-xs font-medium text-on-accent transition-colors hover:bg-accent-solid-hover"
+      >
+        <Sparkles className="size-3.5" strokeWidth={2} aria-hidden="true" />
+        Crear cuenta gratis
+      </button>
+      <button
+        type="button"
+        onClick={() => openAuthModal("signin")}
+        className="focus-ring mt-1.5 flex h-7 w-full items-center justify-center gap-1.5 rounded-lg text-[11px] font-medium text-muted transition-colors hover:bg-hover hover:text-ink"
+      >
+        <LogIn className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
+        Ya tengo cuenta
+      </button>
+    </div>
+  );
+}
+
 export function Sidebar() {
   const sidebarOpen = useNotesStore((state) => state.sidebarOpen);
   const toggleSidebar = useNotesStore((state) => state.toggleSidebar);
@@ -32,7 +156,6 @@ export function Sidebar() {
   const theme = useNotesStore((state) => state.theme);
   const toggleTheme = useNotesStore((state) => state.toggleTheme);
   const createFolder = useNotesStore((state) => state.createFolder);
-  const openUpgradeModal = useNotesStore((state) => state.openUpgradeModal);
 
   const [dragging, setDragging] = useState(false);
   useDndMonitor({
@@ -203,45 +326,7 @@ export function Sidebar() {
             </button>
           </div>
 
-          <div className="rounded-xl border border-line bg-surface/70 p-3">
-            <div className="flex items-center gap-2.5">
-              <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-semibold text-accent">
-                TÚ
-              </div>
-              <div className="min-w-0">
-                <p className="truncate text-xs font-medium text-ink">
-                  Modo invitado
-                </p>
-                <p className="truncate text-[11px] text-muted">
-                  Solo en este navegador
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-2.5 grid grid-cols-2 gap-1.5 text-[11px]">
-              <div className="flex items-center justify-between gap-1 rounded-lg bg-raised px-2 py-1 text-muted">
-                <span>Carpetas</span>
-                <span className="font-medium tabular-nums text-ink-soft">
-                  {folders.length}/{NOTE_LIMITS.GUEST_MAX_FOLDERS}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-1 rounded-lg bg-raised px-2 py-1 text-muted">
-                <span>Notas</span>
-                <span className="font-medium tabular-nums text-ink-soft">
-                  {notes.length}/{NOTE_LIMITS.GUEST_MAX_NOTES}
-                </span>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => openUpgradeModal("general")}
-              className="focus-ring mt-2.5 flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-accent-solid text-xs font-medium text-on-accent transition-colors hover:bg-accent-solid-hover"
-            >
-              <Sparkles className="size-3.5" strokeWidth={2} aria-hidden="true" />
-              Crear cuenta gratis
-            </button>
-          </div>
+          <AccountPanel />
         </footer>
       </div>
     </aside>

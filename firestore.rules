@@ -1,0 +1,59 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    function isValidTimestamp(value) {
+      return value is string && value.size() > 0 && value.size() <= 40;
+    }
+
+    function isValidFolder(data) {
+      return data.keys().hasOnly(['name', 'parentId', 'depth', 'createdAt'])
+        && data.keys().hasAll(['name', 'parentId', 'depth', 'createdAt'])
+        && data.name is string
+        && data.name.size() > 0
+        && data.name.size() <= 80
+        && (data.parentId == null
+          || (data.parentId is string && data.parentId.size() > 0))
+        && data.depth is int
+        && data.depth >= 1
+        && data.depth <= 5
+        && isValidTimestamp(data.createdAt);
+    }
+
+    function isValidNote(data) {
+      return data.keys().hasOnly(['folderId', 'content', 'position', 'createdAt', 'updatedAt'])
+        && data.keys().hasAll(['folderId', 'content', 'position', 'createdAt', 'updatedAt'])
+        && (data.folderId == null
+          || (data.folderId is string && data.folderId.size() > 0))
+        && data.content is string
+        && data.position is int
+        && data.position >= 0
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    // Notes and folders live in per-user subcollections; the document id is
+    // the entity id and is not duplicated in the stored fields.
+    match /users/{userId}/folders/{folderId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidFolder(request.resource.data);
+      allow update: if isOwner(userId)
+        && isValidFolder(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isOwner(userId);
+    }
+
+    match /users/{userId}/notes/{noteId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidNote(request.resource.data);
+      allow update: if isOwner(userId)
+        && isValidNote(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isOwner(userId);
+    }
+  }
+}

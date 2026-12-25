@@ -3,7 +3,10 @@
 import { toast } from "sonner";
 import { create } from "zustand";
 
-import { getLocalGuestRepository } from "@/data/LocalGuestRepository";
+import type { AuthUser } from "@/data/auth-service";
+import { createFirebaseBackend } from "@/data/backend";
+import type { NotesBackend } from "@/data/backend";
+import type { GuestSnapshot, NotesRepository } from "@/data/notes-repository";
 import {
   applyFolderDeletion,
   createClientId,
@@ -30,6 +33,9 @@ import type {
 export const THEME_STORAGE_KEY = "mynotes:theme";
 export const SIDEBAR_STORAGE_KEY = "mynotes:sidebar";
 
+export type AuthStatus = "initializing" | "guest" | "authenticated";
+export type AuthModalMode = "signin" | "signup";
+
 export interface NotesState {
   hydrated: boolean;
   folders: Folder[];
@@ -43,6 +49,13 @@ export interface NotesState {
   upgradeModal: { reason: UpgradeReason } | null;
   /** Folder currently showing its inline rename input in the sidebar. */
   renamingFolderId: string | null;
+
+  user: AuthUser | null;
+  authStatus: AuthStatus;
+  authModalOpen: boolean;
+  authModalMode: AuthModalMode;
+  authError: string | null;
+  authBusy: boolean;
 
   hydrate: () => Promise<void>;
   toggleSidebar: () => void;
@@ -74,9 +87,63 @@ export interface NotesState {
   archiveEmptyDraft: () => void;
   openUpgradeModal: (reason?: UpgradeReason) => void;
   closeUpgradeModal: () => void;
+
+  openAuthModal: (mode?: AuthModalMode) => void;
+  closeAuthModal: () => void;
+  setAuthModalMode: (mode: AuthModalMode) => void;
+  signInWithGoogle: () => Promise<void>;
+  signInWithEmail: (email: string, password: string) => Promise<void>;
+  signUpWithEmail: (email: string, password: string) => Promise<void>;
+  signOut: () => Promise<void>;
 }
 
+/* -------------------------------------------------------------------------- */
+/*                         Backend / session plumbing                         */
+/* -------------------------------------------------------------------------- */
+
+let backend: NotesBackend = createFirebaseBackend();
+let activeRepository: NotesRepository | null = null;
 let hydrationPromise: Promise<void> | null = null;
+let authUnsubscribe: (() => void) | null = null;
+let sessionEpoch = 0;
+let hasSession = false;
+let activeUserId: string | null = null;
+let currentLoadPromise: Promise<void> | null = null;
+
+/**
+ * Injects the backend used by the store.
+ *
+ * Production uses `createFirebaseBackend()`; tests pass a deterministic fake
+ * (no real Firebase calls). It also tears down any active auth subscription.
+ */
+export function configureNotesBackend(nextBackend: NotesBackend): void {
+  authUnsubscribe?.();
+  authUnsubscribe = null;
+  hydrationPromise = null;
+  sessionEpoch += 1;
+  hasSession = false;
+  activeUserId = null;
+  currentLoadPromise = null;
+  activeRepository = null;
+  backend = nextBackend;
+}
+
+function requireRepository(): NotesRepository {
+  if (!activeRepository) {
+    throw new Error("El repositorio de notas aún no está inicializado.");
+  }
+  return activeRepository;
+}
+
+function isGuestSession(state: Pick<NotesState, "authStatus">): boolean {
+  return state.authStatus !== "authenticated";
+}
+
+function getErrorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message.trim().length > 0
+    ? error.message
+    : fallback;
+}
 
 function isSmallViewport(): boolean {
   return (
@@ -134,306 +201,510 @@ function expandAncestors(
   return next;
 }
 
-export const useNotesStore = create<NotesState>()((set, get) => ({
-  hydrated: false,
-  folders: [],
-  notes: [],
-  selectedNoteId: null,
-  selectedFolderId: null,
-  draft: null,
-  expandedFolderIds: {},
-  sidebarOpen: true,
-  theme: "light",
-  upgradeModal: null,
-  renamingFolderId: null,
+function loadedState(
+  folders: Folder[],
+  notes: Note[],
+  auth: { user: AuthUser | null; authStatus: AuthStatus },
+  initial: boolean,
+): Partial<NotesState> {
+  const expandedFolderIds: Record<string, boolean> = {};
+  for (const folder of folders) expandedFolderIds[folder.id] = true;
 
-  /* ------------------------------ lifecycle ------------------------------ */
+  const next: Partial<NotesState> = {
+    folders,
+    notes,
+    selectedNoteId: null,
+    selectedFolderId: null,
+    draft: null,
+    expandedFolderIds,
+    renamingFolderId: null,
+    upgradeModal: null,
+    user: auth.user,
+    authStatus: auth.authStatus,
+    authModalOpen: false,
+    authError: null,
+    authBusy: false,
+    hydrated: true,
+  };
 
-  hydrate: () => {
-    if (get().hydrated) return Promise.resolve();
-    if (hydrationPromise) return hydrationPromise;
+  if (initial) {
+    next.theme =
+      typeof document !== "undefined" &&
+      document.documentElement.dataset.theme === "dark"
+        ? "dark"
+        : "light";
+    next.sidebarOpen = readSidebarPreference();
+  }
 
-    hydrationPromise = (async () => {
-      const repo = getLocalGuestRepository();
-      try {
-        const [folders, notes] = await Promise.all([
-          repo.getFolders(),
-          repo.getNotes(),
-        ]);
+  return next;
+}
 
-        const theme: Theme =
-          typeof document !== "undefined" &&
-          document.documentElement.dataset.theme === "dark"
-            ? "dark"
-            : "light";
-
-        const expandedFolderIds: Record<string, boolean> = {};
-        for (const folder of folders) expandedFolderIds[folder.id] = true;
-
-        set({
-          folders,
-          notes,
-          expandedFolderIds,
-          theme,
-          sidebarOpen: readSidebarPreference(),
-          hydrated: true,
-        });
-      } catch {
-        console.error("No se pudieron cargar las notas locales.");
-        toast.error("No se pudieron cargar las notas locales.");
-        set({ hydrated: true });
-      }
-    })().finally(() => {
-      hydrationPromise = null;
-    });
-
-    return hydrationPromise;
-  },
-
-  toggleSidebar: () => {
-    const next = !get().sidebarOpen;
-    persistSidebarPreference(next);
-    set({ sidebarOpen: next });
-  },
-
-  setTheme: (theme) => {
-    applyThemeToDocument(theme);
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch {
-      // Preference persistence is best-effort.
-    }
-    set({ theme });
-  },
-
-  toggleTheme: () => {
-    get().setTheme(get().theme === "dark" ? "light" : "dark");
-  },
-
-  setRenamingFolderId: (folderId) => {
-    set({ renamingFolderId: folderId });
-  },
-
-  /* ------------------------------ navigation ----------------------------- */
-
-  toggleFolderExpanded: (folderId, expanded) => {
-    set((state) => ({
-      expandedFolderIds: {
-        ...state.expandedFolderIds,
-        [folderId]: expanded ?? !state.expandedFolderIds[folderId],
-      },
-    }));
-  },
-
-  archiveEmptyDraft: () => {
-    const { draft } = get();
-    if (draft && draft.content.trim().length === 0) {
-      set({ draft: null });
-    }
-  },
-
-  selectFolder: (folderId) => {
-    const state = get();
-    if (folderId !== null && !state.folders.some((f) => f.id === folderId)) {
-      return;
-    }
-    // Blank draft is discarded before navigating anywhere else.
-    const draft =
-      state.draft && state.draft.content.trim().length > 0
-        ? state.draft
-        : null;
-    set({
-      draft,
-      selectedFolderId: folderId,
-      selectedNoteId: null,
-      renamingFolderId: null,
-      expandedFolderIds:
-        folderId !== null
-          ? expandAncestors(state.expandedFolderIds, folderId, state.folders)
-          : state.expandedFolderIds,
-      sidebarOpen: isSmallViewport() ? false : state.sidebarOpen,
-    });
-  },
-
-  selectNote: (noteId) => {
-    const state = get();
-    const note = state.notes.find((item) => item.id === noteId);
-    if (!note) return;
-
-    const draft =
-      state.draft && state.draft.content.trim().length > 0
-        ? state.draft
-        : null;
-
-    set({
-      draft,
-      selectedNoteId: note.id,
-      selectedFolderId: note.folderId,
-      renamingFolderId: null,
-      expandedFolderIds: expandAncestors(
-        state.expandedFolderIds,
-        note.folderId,
-        state.folders,
-      ),
-      sidebarOpen: isSmallViewport() ? false : state.sidebarOpen,
-    });
-  },
-
-  /* -------------------------------- notes -------------------------------- */
-
-  startNewNote: () => {
-    const state = get();
-
-    // Clicking "+" with a blank draft already open just focuses that buffer.
-    if (state.draft && state.draft.content.trim().length === 0) {
-      set({
-        selectedNoteId: null,
-        renamingFolderId: null,
-        sidebarOpen: isSmallViewport() ? false : state.sidebarOpen,
-      });
-      return;
-    }
-
-    const targetFolderId =
-      state.selectedFolderId &&
-      state.folders.some((folder) => folder.id === state.selectedFolderId)
-        ? state.selectedFolderId
-        : null;
-
-    const rule = validateNewNote({
-      folders: state.folders,
-      notes: state.notes,
-      folderId: targetFolderId,
-      isGuest: true,
-    });
-
-    if (!rule.ok) {
-      const ui = ruleFailureToUi(rule.code, rule.message);
-      if (ui.upgradeReason) {
-        set({ upgradeModal: { reason: ui.upgradeReason } });
-      } else if (ui.toastMessage) {
-        toast.error(ui.toastMessage);
-      }
-      return;
-    }
-
-    set({
-      draft: { folderId: targetFolderId, content: "" },
-      selectedNoteId: null,
-      selectedFolderId: targetFolderId,
-      renamingFolderId: null,
-      expandedFolderIds:
-        targetFolderId !== null
-          ? expandAncestors(
-              state.expandedFolderIds,
-              targetFolderId,
-              state.folders,
-            )
-          : state.expandedFolderIds,
-      sidebarOpen: isSmallViewport() ? false : state.sidebarOpen,
-    });
-  },
-
-  updateDraftContent: (content) => {
-    const state = get();
-    const draft = state.draft;
-    if (!draft) return;
-
-    // Keep the buffer in memory while there is no real text yet.
-    if (content.trim().length === 0) {
-      set({ draft: { ...draft, content } });
-      return;
-    }
-
-    // First real text: validate again, then materialize the note optimistically.
-    const rule = validateNewNote({
-      folders: state.folders,
-      notes: state.notes,
-      folderId: draft.folderId,
-      isGuest: true,
-    });
-
-    if (!rule.ok) {
-      const ui = ruleFailureToUi(rule.code, rule.message);
-      set({ draft: { ...draft, content } });
-      if (ui.upgradeReason) {
-        set({ upgradeModal: { reason: ui.upgradeReason } });
-      } else if (ui.toastMessage) {
-        toast.error(ui.toastMessage);
-      }
-      return;
-    }
-
-    const timestamp = new Date().toISOString();
-    const note: Note = {
-      id: createClientId(),
-      folderId: draft.folderId,
-      content,
-      position: nextNotePosition(state.notes, draft.folderId),
-      createdAt: timestamp,
-      updatedAt: timestamp,
+export const useNotesStore = create<NotesState>()((set, get) => {
+  async function loadGuestSession(epoch: number): Promise<void> {
+    const guestRepo = backend.getGuestRepository();
+    activeRepository = guestRepo;
+    const initial = get().authStatus === "initializing";
+    // Keep any auth error surfaced by the backend (e.g. a failed Google
+    // redirect) visible even if this guest load resolves right after it.
+    const authDialog = {
+      authModalOpen: get().authModalOpen,
+      authError: get().authError,
     };
 
-    set({
-      notes: [...state.notes, note],
-      draft: null,
-      selectedNoteId: note.id,
-      selectedFolderId: note.folderId,
-      expandedFolderIds:
-        note.folderId !== null
-          ? expandAncestors(
-              state.expandedFolderIds,
-              note.folderId,
-              state.folders,
-            )
-          : state.expandedFolderIds,
-    });
-
-    const repo = getLocalGuestRepository();
-    repo.saveNote(note).catch((error: unknown) => {
-      const current = get();
-      const currentDraftContent =
-        current.notes.find((item) => item.id === note.id)?.content ?? content;
+    try {
+      const [folders, notes] = await Promise.all([
+        guestRepo.getFolders(),
+        guestRepo.getNotes(),
+      ]);
+      if (epoch !== sessionEpoch) return;
       set({
-        notes: current.notes.filter((item) => item.id !== note.id),
-        selectedNoteId: null,
-        selectedFolderId: note.folderId,
-        draft: { folderId: note.folderId, content: currentDraftContent },
+        ...loadedState(
+          folders,
+          notes,
+          { user: null, authStatus: "guest" },
+          initial,
+        ),
+        ...authDialog,
       });
-      if (isDomainRuleError(error)) {
-        if (error.code === "GUEST_NOTE_LIMIT") {
-          set({ upgradeModal: { reason: "notes" } });
-          return;
+    } catch (error) {
+      if (epoch !== sessionEpoch) return;
+      console.error("No se pudieron cargar las notas locales.", error);
+      toast.error("No se pudieron cargar las notas locales.");
+      set({
+        ...loadedState(
+          [],
+          [],
+          { user: null, authStatus: "guest" },
+          initial,
+        ),
+        ...authDialog,
+      });
+    }
+  }
+
+  async function applyAuthState(authUser: AuthUser | null): Promise<void> {
+    const epoch = ++sessionEpoch;
+    if (get().hydrated) set({ hydrated: false });
+
+    if (!authUser) {
+      await loadGuestSession(epoch);
+      return;
+    }
+
+    const cloudRepo = backend.createCloudRepository(authUser.uid);
+    activeRepository = cloudRepo;
+
+    let cloudFolders: Folder[];
+    let cloudNotes: Note[];
+    try {
+      [cloudFolders, cloudNotes] = await Promise.all([
+        cloudRepo.getFolders(),
+        cloudRepo.getNotes(),
+      ]);
+    } catch (error) {
+      if (epoch !== sessionEpoch) return;
+      console.error("No se pudieron cargar las notas de la cuenta.", error);
+      toast.error("No se pudieron cargar las notas de tu cuenta.");
+      set(
+        loadedState(
+          [],
+          [],
+          { user: authUser, authStatus: "authenticated" },
+          get().authStatus === "initializing",
+        ),
+      );
+      return;
+    }
+    if (epoch !== sessionEpoch) return;
+
+    const guestRepo = backend.getGuestRepository();
+    let guestSnapshot: GuestSnapshot | null = null;
+    try {
+      guestSnapshot = await guestRepo.dump();
+    } catch {
+      guestSnapshot = null;
+    }
+    if (epoch !== sessionEpoch) return;
+
+    const hasGuestData =
+      guestSnapshot !== null &&
+      (guestSnapshot.folders.length > 0 || guestSnapshot.notes.length > 0);
+    const cloudEmpty = cloudFolders.length === 0 && cloudNotes.length === 0;
+
+    if (hasGuestData && guestSnapshot) {
+      if (cloudEmpty) {
+        let migrated = false;
+        try {
+          await cloudRepo.importGuestSnapshot(guestSnapshot);
+          migrated = true;
+        } catch (error) {
+          console.error("No se pudieron migrar las notas locales.", error);
+          if (epoch === sessionEpoch) {
+            toast.error(
+              "No se pudieron migrar tus notas locales. Se conservaron en este navegador.",
+            );
+          }
         }
-        if (error.code === "GUEST_FOLDER_LIMIT") {
-          set({ upgradeModal: { reason: "folders" } });
-          return;
+
+        if (migrated) {
+          if (epoch !== sessionEpoch) return;
+          try {
+            await guestRepo.clear();
+          } catch (error) {
+            console.error("No se pudo limpiar el almacenamiento local.", error);
+          }
+          cloudFolders = guestSnapshot.folders.map((folder) => ({ ...folder }));
+          cloudNotes = guestSnapshot.notes.map((note) => ({ ...note }));
+          if (epoch === sessionEpoch) {
+            toast.success("Tus notas locales ya están sincronizadas con tu cuenta.");
+          }
         }
+      } else if (epoch === sessionEpoch) {
+        toast.info(
+          "Tu cuenta ya tiene notas. Las notas de invitado de este navegador se conservaron sin cambios.",
+        );
       }
-      toast.error("No se pudo guardar la nota en este navegador.");
-    });
-  },
+    }
 
-  updateNoteContent: (noteId, content) => {
-    const state = get();
-    const existing = state.notes.find((note) => note.id === noteId);
-    if (!existing) return;
-
-    const timestamp = new Date().toISOString();
-    const updated: Note = { ...existing, content, updatedAt: timestamp };
-
-    set({
-      notes: state.notes.map((note) =>
-        note.id === noteId ? updated : note,
+    if (epoch !== sessionEpoch) return;
+    set(
+      loadedState(
+        cloudFolders,
+        cloudNotes,
+        { user: authUser, authStatus: "authenticated" },
+        get().authStatus === "initializing",
       ),
-    });
+    );
+  }
 
-    getLocalGuestRepository()
-      .saveNote({
-        id: noteId,
+  function handleAuthCallback(authUser: AuthUser | null): Promise<void> {
+    const nextUid = authUser?.uid ?? null;
+    // Ignore duplicate callbacks (e.g. token refreshes for the same user).
+    if (hasSession && nextUid === activeUserId) {
+      return currentLoadPromise ?? Promise.resolve();
+    }
+    hasSession = true;
+    activeUserId = nextUid;
+    const load = applyAuthState(authUser);
+    currentLoadPromise = load;
+    return load;
+  }
+
+  return {
+    hydrated: false,
+    folders: [],
+    notes: [],
+    selectedNoteId: null,
+    selectedFolderId: null,
+    draft: null,
+    expandedFolderIds: {},
+    sidebarOpen: true,
+    theme: "light",
+    upgradeModal: null,
+    renamingFolderId: null,
+    user: null,
+    authStatus: "initializing",
+    authModalOpen: false,
+    authModalMode: "signup",
+    authError: null,
+    authBusy: false,
+
+    /* ------------------------------ lifecycle ------------------------------ */
+
+    hydrate: () => {
+      if (get().hydrated) return Promise.resolve();
+      if (hydrationPromise) return hydrationPromise;
+
+      hydrationPromise = new Promise<void>((resolve) => {
+        let settled = false;
+        const finish = () => {
+          if (!settled) {
+            settled = true;
+            resolve();
+          }
+        };
+
+        hasSession = false;
+        activeUserId = null;
+        currentLoadPromise = null;
+        authUnsubscribe?.();
+        try {
+          authUnsubscribe = backend.auth.subscribe(
+            (authUser) => {
+              const load = handleAuthCallback(authUser);
+              void load.finally(finish);
+            },
+            (message) => {
+              set({
+                authError: message,
+                authModalOpen: true,
+                authBusy: false,
+              });
+              toast.error(message);
+            },
+          );
+        } catch (error) {
+          console.error("No se pudo iniciar Firebase Auth.", error);
+          toast.error(
+            "No se pudo conectar con la nube. Usando el modo invitado.",
+          );
+          void loadGuestSession(++sessionEpoch).finally(finish);
+        }
+      }).finally(() => {
+        hydrationPromise = null;
+      });
+
+      return hydrationPromise;
+    },
+
+    toggleSidebar: () => {
+      const next = !get().sidebarOpen;
+      persistSidebarPreference(next);
+      set({ sidebarOpen: next });
+    },
+
+    setTheme: (theme) => {
+      applyThemeToDocument(theme);
+      try {
+        window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+      } catch {
+        // Preference persistence is best-effort.
+      }
+      set({ theme });
+    },
+
+    toggleTheme: () => {
+      get().setTheme(get().theme === "dark" ? "light" : "dark");
+    },
+
+    setRenamingFolderId: (folderId) => {
+      set({ renamingFolderId: folderId });
+    },
+
+    /* ------------------------------ navigation ----------------------------- */
+
+    toggleFolderExpanded: (folderId, expanded) => {
+      set((state) => ({
+        expandedFolderIds: {
+          ...state.expandedFolderIds,
+          [folderId]: expanded ?? !state.expandedFolderIds[folderId],
+        },
+      }));
+    },
+
+    archiveEmptyDraft: () => {
+      const { draft } = get();
+      if (draft && draft.content.trim().length === 0) {
+        set({ draft: null });
+      }
+    },
+
+    selectFolder: (folderId) => {
+      const state = get();
+      if (folderId !== null && !state.folders.some((f) => f.id === folderId)) {
+        return;
+      }
+      // Blank draft is discarded before navigating anywhere else.
+      const draft =
+        state.draft && state.draft.content.trim().length > 0
+          ? state.draft
+          : null;
+      set({
+        draft,
+        selectedFolderId: folderId,
+        selectedNoteId: null,
+        renamingFolderId: null,
+        expandedFolderIds:
+          folderId !== null
+            ? expandAncestors(state.expandedFolderIds, folderId, state.folders)
+            : state.expandedFolderIds,
+        sidebarOpen: isSmallViewport() ? false : state.sidebarOpen,
+      });
+    },
+
+    selectNote: (noteId) => {
+      const state = get();
+      const note = state.notes.find((item) => item.id === noteId);
+      if (!note) return;
+
+      const draft =
+        state.draft && state.draft.content.trim().length > 0
+          ? state.draft
+          : null;
+
+      set({
+        draft,
+        selectedNoteId: note.id,
+        selectedFolderId: note.folderId,
+        renamingFolderId: null,
+        expandedFolderIds: expandAncestors(
+          state.expandedFolderIds,
+          note.folderId,
+          state.folders,
+        ),
+        sidebarOpen: isSmallViewport() ? false : state.sidebarOpen,
+      });
+    },
+
+    /* -------------------------------- notes -------------------------------- */
+
+    startNewNote: () => {
+      const state = get();
+
+      // Clicking "+" with a blank draft already open just focuses that buffer.
+      if (state.draft && state.draft.content.trim().length === 0) {
+        set({
+          selectedNoteId: null,
+          renamingFolderId: null,
+          sidebarOpen: isSmallViewport() ? false : state.sidebarOpen,
+        });
+        return;
+      }
+
+      const targetFolderId =
+        state.selectedFolderId &&
+        state.folders.some((folder) => folder.id === state.selectedFolderId)
+          ? state.selectedFolderId
+          : null;
+
+      const rule = validateNewNote({
+        folders: state.folders,
+        notes: state.notes,
+        folderId: targetFolderId,
+        isGuest: isGuestSession(state),
+      });
+
+      if (!rule.ok) {
+        const ui = ruleFailureToUi(rule.code, rule.message);
+        if (ui.upgradeReason) {
+          set({ upgradeModal: { reason: ui.upgradeReason } });
+        } else if (ui.toastMessage) {
+          toast.error(ui.toastMessage);
+        }
+        return;
+      }
+
+      set({
+        draft: { folderId: targetFolderId, content: "" },
+        selectedNoteId: null,
+        selectedFolderId: targetFolderId,
+        renamingFolderId: null,
+        expandedFolderIds:
+          targetFolderId !== null
+            ? expandAncestors(
+                state.expandedFolderIds,
+                targetFolderId,
+                state.folders,
+              )
+            : state.expandedFolderIds,
+        sidebarOpen: isSmallViewport() ? false : state.sidebarOpen,
+      });
+    },
+
+    updateDraftContent: (content) => {
+      const state = get();
+      const draft = state.draft;
+      if (!draft) return;
+
+      // Keep the buffer in memory while there is no real text yet.
+      if (content.trim().length === 0) {
+        set({ draft: { ...draft, content } });
+        return;
+      }
+
+      const isGuest = isGuestSession(state);
+
+      // First real text: validate again, then materialize the note optimistically.
+      const rule = validateNewNote({
+        folders: state.folders,
+        notes: state.notes,
+        folderId: draft.folderId,
+        isGuest,
+      });
+
+      if (!rule.ok) {
+        const ui = ruleFailureToUi(rule.code, rule.message);
+        set({ draft: { ...draft, content } });
+        if (ui.upgradeReason) {
+          set({ upgradeModal: { reason: ui.upgradeReason } });
+        } else if (ui.toastMessage) {
+          toast.error(ui.toastMessage);
+        }
+        return;
+      }
+
+      const timestamp = new Date().toISOString();
+      const note: Note = {
+        id: createClientId(),
+        folderId: draft.folderId,
         content,
-      })
-      .catch((error: unknown) => {
+        position: nextNotePosition(state.notes, draft.folderId),
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      };
+
+      set({
+        notes: [...state.notes, note],
+        draft: null,
+        selectedNoteId: note.id,
+        selectedFolderId: note.folderId,
+        expandedFolderIds:
+          note.folderId !== null
+            ? expandAncestors(
+                state.expandedFolderIds,
+                note.folderId,
+                state.folders,
+              )
+            : state.expandedFolderIds,
+      });
+
+      const repo = requireRepository();
+      repo.saveNote(note).catch((error: unknown) => {
+        const current = get();
+        const currentDraftContent =
+          current.notes.find((item) => item.id === note.id)?.content ?? content;
+        set({
+          notes: current.notes.filter((item) => item.id !== note.id),
+          selectedNoteId: null,
+          selectedFolderId: note.folderId,
+          draft: { folderId: note.folderId, content: currentDraftContent },
+        });
+        if (isDomainRuleError(error)) {
+          if (error.code === "GUEST_NOTE_LIMIT") {
+            set({ upgradeModal: { reason: "notes" } });
+            return;
+          }
+          if (error.code === "GUEST_FOLDER_LIMIT") {
+            set({ upgradeModal: { reason: "folders" } });
+            return;
+          }
+          toast.error(error.message);
+          return;
+        }
+        toast.error(
+          isGuest
+            ? "No se pudo guardar la nota en este navegador."
+            : "No se pudo guardar la nota en tu cuenta.",
+        );
+      });
+    },
+
+    updateNoteContent: (noteId, content) => {
+      const state = get();
+      const existing = state.notes.find((note) => note.id === noteId);
+      if (!existing) return;
+
+      const timestamp = new Date().toISOString();
+      const updated: Note = { ...existing, content, updatedAt: timestamp };
+
+      set({
+        notes: state.notes.map((note) =>
+          note.id === noteId ? updated : note,
+        ),
+      });
+
+      const repo = requireRepository();
+      repo.saveNote({ id: noteId, content }).catch((error: unknown) => {
         const current = get();
         const currentNote = current.notes.find((note) => note.id === noteId);
         // Only roll back if the user has not typed something newer meanwhile.
@@ -454,334 +725,422 @@ export const useNotesStore = create<NotesState>()((set, get) => ({
           );
         }
       });
-  },
+    },
 
-  deleteNote: async (noteId) => {
-    const state = get();
-    const note = state.notes.find((item) => item.id === noteId);
-    if (!note) return;
+    deleteNote: async (noteId) => {
+      const state = get();
+      const note = state.notes.find((item) => item.id === noteId);
+      if (!note) return;
+      const repo = requireRepository();
 
-    const siblings = getNotesInFolder(state.notes, note.folderId);
-    const index = siblings.findIndex((item) => item.id === noteId);
-    const remaining = siblings.filter((item) => item.id !== noteId);
-    const nextSelected =
-      state.selectedNoteId === noteId
-        ? (remaining[Math.min(index, remaining.length - 1)]?.id ?? null)
-        : state.selectedNoteId;
-    const nextFolderId =
-      state.selectedNoteId === noteId && remaining.length === 0
-        ? note.folderId
-        : state.selectedFolderId;
-
-    const previous = {
-      notes: state.notes,
-      selectedNoteId: state.selectedNoteId,
-      selectedFolderId: state.selectedFolderId,
-    };
-
-    set({
-      notes: state.notes.filter((item) => item.id !== noteId),
-      selectedNoteId: nextSelected,
-      selectedFolderId: nextFolderId,
-      draft: state.draft,
-    });
-
-    try {
-      await getLocalGuestRepository().deleteNote(noteId);
-    } catch {
-      set(previous);
-      toast.error("No se pudo eliminar la nota. Inténtalo de nuevo.");
-    }
-  },
-
-  /* ------------------------------- folders ------------------------------- */
-
-  createFolder: async (parentId, name = "Nueva carpeta") => {
-    const state = get();
-    const trimmedName = name.trim();
-
-    const nameCheck = validateFolderName(trimmedName);
-    if (!nameCheck.ok) {
-      toast.error(nameCheck.message);
-      return null;
-    }
-
-    const rule = validateCreateFolder({
-      folders: state.folders,
-      name: trimmedName,
-      parentId,
-      isGuest: true,
-    });
-
-    if (!rule.ok) {
-      const ui = ruleFailureToUi(rule.code, rule.message);
-      if (ui.upgradeReason) {
-        set({ upgradeModal: { reason: ui.upgradeReason } });
-      } else if (ui.toastMessage) {
-        toast.error(ui.toastMessage);
-      }
-      return null;
-    }
-
-    const parent = parentId
-      ? state.folders.find((folder) => folder.id === parentId)
-      : null;
-    const folder: Folder = {
-      id: createClientId(),
-      name: trimmedName,
-      parentId,
-      depth: parent ? parent.depth + 1 : 1,
-      createdAt: new Date().toISOString(),
-    };
-
-    const previous = {
-      folders: state.folders,
-      selectedFolderId: state.selectedFolderId,
-      selectedNoteId: state.selectedNoteId,
-      draft:
-        state.draft && state.draft.content.trim().length > 0
-          ? state.draft
-          : null,
-      expandedFolderIds: state.expandedFolderIds,
-      renamingFolderId: state.renamingFolderId,
-    };
-
-    const nextExpanded: Record<string, boolean> = {
-      ...state.expandedFolderIds,
-      [folder.id]: true,
-    };
-    if (parentId) nextExpanded[parentId] = true;
-
-    set({
-      folders: [...state.folders, folder],
-      expandedFolderIds: nextExpanded,
-      selectedFolderId: folder.id,
-      selectedNoteId: null,
-      draft: null,
-      renamingFolderId: folder.id,
-    });
-
-    try {
-      await getLocalGuestRepository().createFolder(
-        trimmedName,
-        parentId,
-        folder.id,
-      );
-      return folder.id;
-    } catch (error: unknown) {
-      set(previous);
-      if (isDomainRuleError(error)) {
-        if (error.code === "GUEST_FOLDER_LIMIT") {
-          set({ upgradeModal: { reason: "folders" } });
-        } else if (error.code === "GUEST_NOTE_LIMIT") {
-          set({ upgradeModal: { reason: "notes" } });
-        } else {
-          toast.error(error.message);
-        }
-      } else {
-        toast.error("No se pudo crear la carpeta. Inténtalo de nuevo.");
-      }
-      return null;
-    }
-  },
-
-  renameFolder: async (folderId, name) => {
-    const state = get();
-    const existing = state.folders.find((folder) => folder.id === folderId);
-    if (!existing) return false;
-
-    const nameCheck = validateFolderName(name);
-    if (!nameCheck.ok) {
-      toast.error(nameCheck.message);
-      return false;
-    }
-
-    const trimmed = name.trim();
-    if (trimmed === existing.name) return true;
-
-    const previousFolders = state.folders;
-    set({
-      folders: state.folders.map((folder) =>
-        folder.id === folderId ? { ...folder, name: trimmed } : folder,
-      ),
-    });
-
-    try {
-      await getLocalGuestRepository().renameFolder(folderId, trimmed);
-      return true;
-    } catch (error: unknown) {
-      set({ folders: previousFolders });
-      toast.error(
-        isDomainRuleError(error)
-          ? error.message
-          : "No se pudo renombrar la carpeta. Inténtalo de nuevo.",
-      );
-      return false;
-    }
-  },
-
-  deleteFolder: async (folderId) => {
-    const state = get();
-    const existing = state.folders.find((folder) => folder.id === folderId);
-    if (!existing) return;
-
-    const now = new Date().toISOString();
-    const result = applyFolderDeletion(
-      state.folders,
-      state.notes,
-      folderId,
-      now,
-    );
-    const removed = new Set(result.deletedFolderIds);
-
-    // Notes are never deleted with a folder (they move to the root), so the
-    // selected note stays selected; only the selected folder may disappear.
-    const nextSelectedNoteId = state.selectedNoteId;
-    let nextSelectedFolderId = state.selectedFolderId;
-    if (nextSelectedFolderId !== null && removed.has(nextSelectedFolderId)) {
-      nextSelectedFolderId = null;
-    }
-
-    const nextDraft =
-      state.draft && state.draft.folderId && removed.has(state.draft.folderId)
-        ? { ...state.draft, folderId: null }
-        : state.draft;
-
-    const nextExpanded: Record<string, boolean> = {};
-    for (const [id, value] of Object.entries(state.expandedFolderIds)) {
-      if (!removed.has(id)) nextExpanded[id] = value;
-    }
-
-    const previous = {
-      folders: state.folders,
-      notes: state.notes,
-      selectedNoteId: state.selectedNoteId,
-      selectedFolderId: state.selectedFolderId,
-      draft: state.draft,
-      expandedFolderIds: state.expandedFolderIds,
-      renamingFolderId: state.renamingFolderId,
-    };
-
-    set({
-      folders: result.folders,
-      notes: result.notes,
-      selectedNoteId: nextSelectedNoteId,
-      selectedFolderId: nextSelectedFolderId,
-      draft: nextDraft,
-      expandedFolderIds: nextExpanded,
-      renamingFolderId:
-        state.renamingFolderId && removed.has(state.renamingFolderId)
-          ? null
-          : state.renamingFolderId,
-    });
-
-    try {
-      await getLocalGuestRepository().deleteFolder(folderId);
-    } catch {
-      set(previous);
-      toast.error("No se pudo eliminar la carpeta. Inténtalo de nuevo.");
-    }
-  },
-
-  moveNote: async (noteId, targetFolderId, targetNoteId = null) => {
-    const state = get();
-    const note = state.notes.find((item) => item.id === noteId);
-    if (!note) return;
-
-    // Dropping on the folder that already contains the note: nothing to do.
-    if (targetFolderId === note.folderId && !targetNoteId) return;
-    if (targetNoteId === noteId) return;
-
-    const rule = validateMoveNote({
-      folders: state.folders,
-      notes: state.notes,
-      noteId,
-      targetFolderId,
-    });
-    if (!rule.ok) {
-      toast.error(rule.message);
-      return;
-    }
-
-    let targetIndex: number | undefined;
-    if (targetNoteId) {
-      const targetFolderNotes = getNotesInFolder(
-        state.notes,
-        targetFolderId,
-      ).filter((item) => item.id !== noteId);
-      const position = targetFolderNotes.findIndex(
-        (item) => item.id === targetNoteId,
-      );
-      if (position === -1) return;
-      targetIndex = position;
-    }
-
-    const timestamp = new Date().toISOString();
-    const nextNotes = moveNoteInList(
-      state.notes,
-      noteId,
-      targetFolderId,
-      targetIndex,
-      timestamp,
-    );
-
-    const before = new Map(state.notes.map((item) => [item.id, item]));
-    const changed = nextNotes.filter((item) => {
-      const old = before.get(item.id);
-      return (
-        !old ||
-        old.folderId !== item.folderId ||
-        old.position !== item.position ||
-        old.updatedAt !== item.updatedAt
-      );
-    });
-
-    const previous = {
-      notes: state.notes,
-      selectedNoteId: state.selectedNoteId,
-      selectedFolderId: state.selectedFolderId,
-      expandedFolderIds: state.expandedFolderIds,
-    };
-
-    set({
-      notes: nextNotes,
-      selectedFolderId:
+      const siblings = getNotesInFolder(state.notes, note.folderId);
+      const index = siblings.findIndex((item) => item.id === noteId);
+      const remaining = siblings.filter((item) => item.id !== noteId);
+      const nextSelected =
         state.selectedNoteId === noteId
-          ? targetFolderId
-          : state.selectedFolderId,
-      expandedFolderIds:
-        targetFolderId !== null
-          ? expandAncestors(
-              state.expandedFolderIds,
-              targetFolderId,
-              state.folders,
-            )
-          : state.expandedFolderIds,
-    });
+          ? (remaining[Math.min(index, remaining.length - 1)]?.id ?? null)
+          : state.selectedNoteId;
+      const nextFolderId =
+        state.selectedNoteId === noteId && remaining.length === 0
+          ? note.folderId
+          : state.selectedFolderId;
 
-    try {
-      const repo = getLocalGuestRepository();
-      await Promise.all(changed.map((item) => repo.saveNote(item)));
-    } catch (error: unknown) {
-      set(previous);
-      toast.error(
-        isDomainRuleError(error)
-          ? error.message
-          : "No se pudo mover la nota. Se restauró su ubicación anterior.",
+      const previous = {
+        notes: state.notes,
+        selectedNoteId: state.selectedNoteId,
+        selectedFolderId: state.selectedFolderId,
+      };
+
+      set({
+        notes: state.notes.filter((item) => item.id !== noteId),
+        selectedNoteId: nextSelected,
+        selectedFolderId: nextFolderId,
+        draft: state.draft,
+      });
+
+      try {
+        await repo.deleteNote(noteId);
+      } catch {
+        set(previous);
+        toast.error("No se pudo eliminar la nota. Inténtalo de nuevo.");
+      }
+    },
+
+    /* ------------------------------- folders ------------------------------- */
+
+    createFolder: async (parentId, name = "Nueva carpeta") => {
+      const state = get();
+      const repo = requireRepository();
+      const trimmedName = name.trim();
+
+      const nameCheck = validateFolderName(trimmedName);
+      if (!nameCheck.ok) {
+        toast.error(nameCheck.message);
+        return null;
+      }
+
+      const rule = validateCreateFolder({
+        folders: state.folders,
+        name: trimmedName,
+        parentId,
+        isGuest: isGuestSession(state),
+      });
+
+      if (!rule.ok) {
+        const ui = ruleFailureToUi(rule.code, rule.message);
+        if (ui.upgradeReason) {
+          set({ upgradeModal: { reason: ui.upgradeReason } });
+        } else if (ui.toastMessage) {
+          toast.error(ui.toastMessage);
+        }
+        return null;
+      }
+
+      const parent = parentId
+        ? state.folders.find((folder) => folder.id === parentId)
+        : null;
+      const folder: Folder = {
+        id: createClientId(),
+        name: trimmedName,
+        parentId,
+        depth: parent ? parent.depth + 1 : 1,
+        createdAt: new Date().toISOString(),
+      };
+
+      const previous = {
+        folders: state.folders,
+        selectedFolderId: state.selectedFolderId,
+        selectedNoteId: state.selectedNoteId,
+        draft:
+          state.draft && state.draft.content.trim().length > 0
+            ? state.draft
+            : null,
+        expandedFolderIds: state.expandedFolderIds,
+        renamingFolderId: state.renamingFolderId,
+      };
+
+      const nextExpanded: Record<string, boolean> = {
+        ...state.expandedFolderIds,
+        [folder.id]: true,
+      };
+      if (parentId) nextExpanded[parentId] = true;
+
+      set({
+        folders: [...state.folders, folder],
+        expandedFolderIds: nextExpanded,
+        selectedFolderId: folder.id,
+        selectedNoteId: null,
+        draft: null,
+        renamingFolderId: folder.id,
+      });
+
+      try {
+        await repo.createFolder(trimmedName, parentId, folder.id);
+        return folder.id;
+      } catch (error: unknown) {
+        set(previous);
+        if (isDomainRuleError(error)) {
+          if (error.code === "GUEST_FOLDER_LIMIT") {
+            set({ upgradeModal: { reason: "folders" } });
+          } else if (error.code === "GUEST_NOTE_LIMIT") {
+            set({ upgradeModal: { reason: "notes" } });
+          } else {
+            toast.error(error.message);
+          }
+        } else {
+          toast.error("No se pudo crear la carpeta. Inténtalo de nuevo.");
+        }
+        return null;
+      }
+    },
+
+    renameFolder: async (folderId, name) => {
+      const state = get();
+      const existing = state.folders.find((folder) => folder.id === folderId);
+      if (!existing) return false;
+      const repo = requireRepository();
+
+      const nameCheck = validateFolderName(name);
+      if (!nameCheck.ok) {
+        toast.error(nameCheck.message);
+        return false;
+      }
+
+      const trimmed = name.trim();
+      if (trimmed === existing.name) return true;
+
+      const previousFolders = state.folders;
+      set({
+        folders: state.folders.map((folder) =>
+          folder.id === folderId ? { ...folder, name: trimmed } : folder,
+        ),
+      });
+
+      try {
+        await repo.renameFolder(folderId, trimmed);
+        return true;
+      } catch (error: unknown) {
+        set({ folders: previousFolders });
+        toast.error(
+          isDomainRuleError(error)
+            ? error.message
+            : "No se pudo renombrar la carpeta. Inténtalo de nuevo.",
+        );
+        return false;
+      }
+    },
+
+    deleteFolder: async (folderId) => {
+      const state = get();
+      const existing = state.folders.find((folder) => folder.id === folderId);
+      if (!existing) return;
+      const repo = requireRepository();
+
+      const now = new Date().toISOString();
+      const result = applyFolderDeletion(
+        state.folders,
+        state.notes,
+        folderId,
+        now,
       );
-    }
-  },
+      const removed = new Set(result.deletedFolderIds);
 
-  /* -------------------------------- modals ------------------------------- */
+      // Notes are never deleted with a folder (they move to the root), so the
+      // selected note stays selected; only the selected folder may disappear.
+      const nextSelectedNoteId = state.selectedNoteId;
+      let nextSelectedFolderId = state.selectedFolderId;
+      if (nextSelectedFolderId !== null && removed.has(nextSelectedFolderId)) {
+        nextSelectedFolderId = null;
+      }
 
-  openUpgradeModal: (reason = "general") => {
-    set({ upgradeModal: { reason } });
-  },
+      const nextDraft =
+        state.draft && state.draft.folderId && removed.has(state.draft.folderId)
+          ? { ...state.draft, folderId: null }
+          : state.draft;
 
-  closeUpgradeModal: () => {
-    set({ upgradeModal: null });
-  },
-}));
+      const nextExpanded: Record<string, boolean> = {};
+      for (const [id, value] of Object.entries(state.expandedFolderIds)) {
+        if (!removed.has(id)) nextExpanded[id] = value;
+      }
+
+      const previous = {
+        folders: state.folders,
+        notes: state.notes,
+        selectedNoteId: state.selectedNoteId,
+        selectedFolderId: state.selectedFolderId,
+        draft: state.draft,
+        expandedFolderIds: state.expandedFolderIds,
+        renamingFolderId: state.renamingFolderId,
+      };
+
+      set({
+        folders: result.folders,
+        notes: result.notes,
+        selectedNoteId: nextSelectedNoteId,
+        selectedFolderId: nextSelectedFolderId,
+        draft: nextDraft,
+        expandedFolderIds: nextExpanded,
+        renamingFolderId:
+          state.renamingFolderId && removed.has(state.renamingFolderId)
+            ? null
+            : state.renamingFolderId,
+      });
+
+      try {
+        await repo.deleteFolder(folderId);
+      } catch {
+        set(previous);
+        toast.error("No se pudo eliminar la carpeta. Inténtalo de nuevo.");
+      }
+    },
+
+    moveNote: async (noteId, targetFolderId, targetNoteId = null) => {
+      const state = get();
+      const note = state.notes.find((item) => item.id === noteId);
+      if (!note) return;
+      const repo = requireRepository();
+
+      // Dropping on the folder that already contains the note: nothing to do.
+      if (targetFolderId === note.folderId && !targetNoteId) return;
+      if (targetNoteId === noteId) return;
+
+      const rule = validateMoveNote({
+        folders: state.folders,
+        notes: state.notes,
+        noteId,
+        targetFolderId,
+      });
+      if (!rule.ok) {
+        toast.error(rule.message);
+        return;
+      }
+
+      let targetIndex: number | undefined;
+      if (targetNoteId) {
+        const targetFolderNotes = getNotesInFolder(
+          state.notes,
+          targetFolderId,
+        ).filter((item) => item.id !== noteId);
+        const position = targetFolderNotes.findIndex(
+          (item) => item.id === targetNoteId,
+        );
+        if (position === -1) return;
+        targetIndex = position;
+      }
+
+      const timestamp = new Date().toISOString();
+      const nextNotes = moveNoteInList(
+        state.notes,
+        noteId,
+        targetFolderId,
+        targetIndex,
+        timestamp,
+      );
+
+      const before = new Map(state.notes.map((item) => [item.id, item]));
+      const changed = nextNotes.filter((item) => {
+        const old = before.get(item.id);
+        return (
+          !old ||
+          old.folderId !== item.folderId ||
+          old.position !== item.position ||
+          old.updatedAt !== item.updatedAt
+        );
+      });
+
+      const previous = {
+        notes: state.notes,
+        selectedNoteId: state.selectedNoteId,
+        selectedFolderId: state.selectedFolderId,
+        expandedFolderIds: state.expandedFolderIds,
+      };
+
+      set({
+        notes: nextNotes,
+        selectedFolderId:
+          state.selectedNoteId === noteId
+            ? targetFolderId
+            : state.selectedFolderId,
+        expandedFolderIds:
+          targetFolderId !== null
+            ? expandAncestors(
+                state.expandedFolderIds,
+                targetFolderId,
+                state.folders,
+              )
+            : state.expandedFolderIds,
+      });
+
+      try {
+        await Promise.all(changed.map((item) => repo.saveNote(item)));
+      } catch (error: unknown) {
+        set(previous);
+        toast.error(
+          isDomainRuleError(error)
+            ? error.message
+            : "No se pudo mover la nota. Se restauró su ubicación anterior.",
+        );
+      }
+    },
+
+    /* -------------------------------- modals ------------------------------- */
+
+    openUpgradeModal: (reason = "general") => {
+      set({ upgradeModal: { reason } });
+    },
+
+    closeUpgradeModal: () => {
+      set({ upgradeModal: null });
+    },
+
+    /* -------------------------------- auth --------------------------------- */
+
+    openAuthModal: (mode = "signup") => {
+      set({
+        authModalOpen: true,
+        authModalMode: mode,
+        authError: null,
+        authBusy: false,
+        upgradeModal: null,
+      });
+    },
+
+    closeAuthModal: () => {
+      set({ authModalOpen: false, authError: null });
+    },
+
+    setAuthModalMode: (mode) => {
+      set({ authModalMode: mode, authError: null });
+    },
+
+    signInWithGoogle: async () => {
+      if (get().authBusy) return;
+      set({ authBusy: true, authError: null });
+      try {
+        await backend.auth.signInWithGoogle();
+        set({ authBusy: false });
+      } catch (error: unknown) {
+        set({
+          authBusy: false,
+          authError: getErrorMessage(
+            error,
+            "No se pudo iniciar sesión con Google.",
+          ),
+        });
+      }
+    },
+
+    signInWithEmail: async (email, password) => {
+      if (get().authBusy) return;
+      set({ authBusy: true, authError: null });
+      try {
+        await backend.auth.signInWithEmail(email, password);
+        set({ authBusy: false });
+      } catch (error: unknown) {
+        set({
+          authBusy: false,
+          authError: getErrorMessage(
+            error,
+            "No se pudo iniciar sesión. Inténtalo de nuevo.",
+          ),
+        });
+      }
+    },
+
+    signUpWithEmail: async (email, password) => {
+      if (get().authBusy) return;
+      set({ authBusy: true, authError: null });
+      try {
+        await backend.auth.signUpWithEmail(email, password);
+        set({ authBusy: false });
+      } catch (error: unknown) {
+        set({
+          authBusy: false,
+          authError: getErrorMessage(
+            error,
+            "No se pudo crear la cuenta. Inténtalo de nuevo.",
+          ),
+        });
+      }
+    },
+
+    signOut: async () => {
+      if (get().authBusy) return;
+      set({ authBusy: true });
+      try {
+        await backend.auth.signOut();
+      } catch (error: unknown) {
+        set({ authBusy: false });
+        toast.error(
+          getErrorMessage(
+            error,
+            "No se pudo cerrar la sesión. Inténtalo de nuevo.",
+          ),
+        );
+      }
+    },
+  };
+});
 
 /** Maximum depth constant re-exported for UI hints. */
 export const FOLDER_DEPTH_LIMIT = NOTE_LIMITS.MAX_FOLDER_DEPTH;

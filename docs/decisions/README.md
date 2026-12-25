@@ -1,0 +1,33 @@
+# ADRs — Registro de decisiones de arquitectura
+
+Registro de decisiones tomadas en este proyecto. Cada ADR es corto e inmutable:
+si una decisión cambia, se crea un ADR nuevo que referencia y reemplaza al
+anterior (no se reescribe el historial).
+
+## Índice
+
+- [0001 — Almacenamiento local-first en modo invitado](0001-local-first-guest-storage.md)
+- [0002 — Interfaz `NotesRepository` como contrato de persistencia](0002-repository-interface.md)
+- [0003 — Dominio puro compartido con la futura app Expo](0003-dominio-puro-compartido-con-expo.md)
+- [0004 — Firebase (Auth + Cloud Firestore) como backend de Fase 2](0004-firebase-firestore-auth.md)
+
+## Plantilla
+
+```md
+# NNNN — Título corto de la decisión
+
+- **Estado:** propuesta | aceptada | reemplazada por NNNN
+- **Fecha:** YYYY-MM-DD
+
+## Contexto
+
+Qué problema o restricción motivó la decisión.
+
+## Decisión
+
+Qué se decidió, en una o dos frases concretas.
+
+## Consecuencias
+
+Implicaciones positivas, costes y reglas que se derivan para el código.
+```

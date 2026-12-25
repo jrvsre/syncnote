@@ -1,8 +1,11 @@
-# Notas — Fase 1 (MVP web local)
+# SyncNote — notas minimalistas en la nube
 
-App de notas minimalista para escribir sin distracciones. Esta primera fase es
-100% local: funciona en el navegador sin registro, sin servidor de datos y sin
-dependencias externas.
+App de notas minimalista para escribir sin distracciones. Las cuentas se
+sincronizan entre dispositivos con **Firebase Auth + Cloud Firestore** y, sin
+sesión, sigue disponible el **modo invitado** 100 % local en el navegador.
+
+Producción: [https://syncnote-live.vercel.app](https://syncnote-live.vercel.app)
+(Vercel).
 
 ## Arrancar en local
 
@@ -21,27 +24,57 @@ y abre [http://localhost:3070](http://localhost:3070).
 
 Requisitos: Node.js 20.9 o superior y npm.
 
-## Qué incluye la Fase 1
+### Configurar Firebase
 
-- **Panel lateral colapsable** con árbol de carpetas y notas, cuotas de invitado,
-  cambio de tema y botón para crear cuenta. En móvil funciona como drawer.
+1. Copia `.env.example` a `.env.local` y rellena las claves públicas de tu app
+   web de Firebase (Project settings → General → Your apps):
+   `NEXT_PUBLIC_FIREBASE_API_KEY`, `AUTH_DOMAIN`, `PROJECT_ID`,
+   `STORAGE_BUCKET`, `MESSAGING_SENDER_ID`, `APP_ID` y, opcionalmente,
+   `MEASUREMENT_ID`. Son identificadores públicos, no secretos; nunca pongas
+   claves privadas ni service accounts en `NEXT_PUBLIC_*` ni las commitees.
+2. En Firebase Console → **Authentication** → Sign-in method, activa
+   **Google** y **Correo electrónico/contraseña**.
+3. En **Authentication** → Settings → Authorized domains, añade el dominio de
+   producción (`syncnote-live.vercel.app`; `localhost` ya viene por defecto).
+4. En **Firestore Database**, crea la base de datos y publica las reglas de
+   `firestore.rules` (consola o `firebase deploy --only firestore:rules` con
+   `firebase.json`).
+
+Sin `.env.local`, la app muestra un error claro al intentar inicializar
+Firebase; el modo invitado local sigue funcionando.
+
+## Qué incluye la Fase 2
+
+- **Cuentas reales** con Firebase Auth: Google (popup en escritorio, redirect
+  en móvil) y correo/contraseña (iniciar sesión y crear cuenta). Sin magic
+  link por límites del plan Spark.
+- **Sincronización en Cloud Firestore** por usuario:
+  `users/{uid}/folders/{folderId}` y `users/{uid}/notes/{noteId}`. El SDK de
+  Firebase solo se importa dentro de `src/data/`.
+- **Modo invitado como fallback**: sin sesión, las notas viven en
+  `localStorage` (`mynotes:guest:v1`) con 1 carpeta y 2 notas como máximo.
+- **Migración automática invitado → nube**: si la cuenta no tiene notas y hay
+  datos locales, se suben en un único batch atómico conservando ids y después
+  se limpia el almacenamiento local. Si el batch falla, no se borra nada local.
+  Si la cuenta ya tiene datos, no se sobrescribe ni se duplica; se avisa.
 - **Editor de texto plano** con borrador efímero en memoria: crear una nota no
-  escribe nada en disco hasta que tecleas el primer carácter. Si sales sin
-  escribir, el borrador se descarta sin dejar huérfanos.
+  escribe nada hasta que tecleas el primer carácter. Si sales sin escribir, el
+  borrador se descarta sin dejar huérfanos.
 - **Pegado y copiado en texto plano**: se intercepta el pegado y solo se lee
   `text/plain` en la posición del cursor. Al copiar o cortar solo se expone
-  `text/plain`, también en modo oscuro, para que no viajen estilos ni colores.
+  `text/plain`, también en modo oscuro.
+- **Panel lateral colapsable** con árbol de carpetas y notas, tarjeta de
+  cuenta/invitado, cambio de tema y drawer en móvil. Con sesión muestra el
+  usuario y permite cerrar sesión.
 - **Tema claro/oscuro** persistido y aplicado antes de pintar (sin destello).
 - **Drag & Drop** con `@dnd-kit/core`: arrastra notas a una carpeta, a la zona
   «Sin carpeta» o sobre otra nota para reordenar. Actualización optimista con
   rollback si el repositorio rechaza el movimiento.
 - **Carpetas**: crear, renombrar en línea y eliminar. Al eliminar una carpeta,
-  sus notas se conservan en «Sin carpeta».
-- **Límites de negocio**: hasta 5 niveles de profundidad y 5 notas por carpeta.
-  Las reglas viven en el dominio y se vuelven a validar en el repositorio.
-- **Modo invitado** en `localStorage` (clave `mynotes:guest:v1`): máximo 1
-  carpeta y 2 notas. Al superar el límite se abre un modal que invita a crear
-  una cuenta; el borrador y los datos existentes se conservan.
+  sus notas se conservan en «Sin carpeta»; en Firestore se hace en un batch
+  atómico.
+- **Límites de negocio** en `src/domain/notes.ts`, revalidados en cada
+  repositorio y en las Security Rules (`firestore.rules`).
 - **Toasts** de éxito/error con Sonner, confirmaciones para borrados y atajos
   `Ctrl/Cmd + N` (nueva nota) y `Escape` para cerrar modales.
 
@@ -51,40 +84,72 @@ Requisitos: Node.js 20.9 o superior y npm.
 src/
   domain/notes.ts                  Reglas puras: tipos, límites, validaciones,
                                    transiciones, títulos y conteo de palabras.
-  data/notes-repository.ts         Interfaz NotesRepository (contrato).
-  data/LocalGuestRepository.ts     Persistencia local del invitado. Incluye
-                                   dump/bulkInsert/clear para migrar a la nube.
-  store/notes-store.ts             Estado Zustand: hidratación, borrador
-                                   efímero, CRUD, DnD optimista, tema, toasts.
+  data/notes-repository.ts         Contrato NotesRepository (+ GuestRepository,
+                                   CloudNotesRepository) y tipos de snapshot.
+  data/LocalGuestRepository.ts     Persistencia local del invitado (localStorage).
+  data/FirebaseRepository.ts       Persistencia en Cloud Firestore por usuario.
+  data/firestore-driver.ts         Abstracción de Firestore para tests.
+  data/firestore-web-driver.ts     Driver real con el SDK de Firestore.
+  data/MemoryFirestoreDriver.ts    Driver en memoria para tests.
+  data/auth-service.ts             Contrato AuthService/AuthUser.
+  data/firebase-auth.ts            Firebase Auth (Google, email/contraseña).
+  data/firebase-client.ts          Inicialización perezosa de app/auth/db.
+  data/auth-errors.ts              Traducción de errores de Firebase Auth.
+  data/backend.ts                  Backend inyectable en el store.
+  store/notes-store.ts             Estado Zustand: sesión, hidratación, borrador
+                                   efímero, CRUD, DnD optimista, migración, tema.
   components/notes/                UI: NotesApp, Sidebar, FolderNode, NoteRow,
                                    Editor, DragProvider, NewNoteFab, modales.
+  components/auth/                 AuthDialog (login/registro).
   components/ui/                   Modal y ConfirmDialog reutilizables.
   app/                             Layout, página, estilos y favicon.
+firestore.rules                    Security Rules versionadas.
+firebase.json                      Config de despliegue de reglas.
+.env.example                       Plantilla de variables públicas de Firebase.
 ```
 
-El store solo habla con la interfaz `NotesRepository`. `LocalGuestRepository`
-es la implementación de la Fase 1; en la Fase 2 se añadirá
-`SupabaseRepository` sin tocar la UI ni las reglas de dominio.
+El store solo habla con `NotesRepository`; el backend activo se inyecta con
+`configureNotesBackend()` / `createFirebaseBackend()`: `LocalGuestRepository`
+sin sesión y `FirebaseRepository(uid)` con sesión. La UI nunca importa
+Firebase ni repositorios directamente.
 
-## Límites actuales (invitado)
+## Límites
 
-| Concepto                 | Límite |
-| ------------------------ | ------ |
-| Carpetas                 | 1      |
-| Notas                    | 2      |
-| Profundidad de carpetas  | 5      |
-| Notas por carpeta        | 5      |
-| Longitud de nombre       | 80     |
-| Longitud de título       | 120    |
+| Concepto | Invitado (sin sesión) | Cuenta (con sesión) |
+| --- | --- | --- |
+| Carpetas | 1 | Sin cupo de invitado |
+| Notas | 2 | Sin cupo de invitado |
+| Profundidad de carpetas | 5 | 5 |
+| Notas por carpeta | 5 | 5 |
+| Longitud de nombre | 80 | 80 |
+| Longitud de título | 120 | 120 |
 
-Los botones «Crear cuenta gratis» / «Crear cuenta» abren el modal de invitación
-y explican que el registro llegará con Supabase en la Fase 2. No hay una cuenta
-falsa ni se envían datos a ningún servidor.
+Al superar un límite de invitado se abre `GuestUpgradeModal`, que invita a
+crear cuenta y abre `AuthDialog`. Los límites de cuenta muestran un toast con
+el mensaje de la regla.
+
+## Seguridad
+
+- `firestore.rules` restringe lectura/escritura al propietario
+  (`request.auth.uid == userId`), valida campos permitidos, tipos, longitudes,
+  `depth` 1–5 y `createdAt` inmutable en updates. No usa `exists()` ni conteos.
+- La configuración de Firebase del cliente son claves públicas por diseño; el
+  control de acceso está en las reglas.
+- Los tests unitarios nunca tocan Firebase real.
+
+## Documentación
+
+- [`AGENTS.md`](AGENTS.md): guía de entrada para agentes (comandos, reglas duras y enlaces).
+- [`docs/architecture.md`](docs/architecture.md): capas, dependencias y flujo de datos.
+- [`docs/conventions.md`](docs/conventions.md): dónde va cada archivo y patrones de código.
+- [`docs/testing.md`](docs/testing.md): ubicación y estrategia de tests.
+- [`docs/decisions/`](docs/decisions/README.md): ADRs con las decisiones tomadas.
+- [`docs/roadmap.md`](docs/roadmap.md): estado por fases y dirección del proyecto.
 
 ## Pruebas y calidad
 
 ```bash
-npm test           # Vitest: dominio, repositorio y store
+npm test           # Vitest: dominio, repositorios, contrato, migración y store
 npm run typecheck  # TypeScript estricto
 npm run lint       # ESLint
 npm run build      # Build de producción
@@ -92,7 +157,5 @@ npm run build      # Build de producción
 
 ## Próximas fases
 
-- **Fase 2**: Supabase (Postgres + RLS), autenticación real, sincronización y
-  migración de datos locales con `dump`/`bulkInsert`.
 - **Fase 3**: temas avanzados, PWA/offline e interacciones ampliadas.
 - **Fase 4**: monorepo con Expo para la app móvil compartiendo dominio.

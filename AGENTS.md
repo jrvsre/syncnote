@@ -15,3 +15,78 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## Proyecto
+
+App de notas minimalista. En la **Fase 2** las cuentas usan **Firebase Auth +
+Cloud Firestore** detrás de `NotesRepository`; sin sesión sigue disponible el
+modo invitado 100 % local en el navegador. Stack: Next.js 16 (App Router,
+Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
+`@dnd-kit/core`, Sonner, Firebase SDK, Vitest (ver
+`docs/decisions/0004-firebase-firestore-auth.md`).
+
+## Comandos
+
+| Comando | Para qué |
+| --- | --- |
+| `npm run dev` | Servidor de desarrollo en http://localhost:3000 |
+| `npm test` | Tests Vitest (una pasada) |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm run lint` | ESLint |
+| `npm run build` | Build de producción |
+
+## Documentación: lee antes de cambiar código
+
+| Si vas a... | Lee |
+| --- | --- |
+| Entender capas, dependencias y flujo de datos | `docs/architecture.md` |
+| Escribir código nuevo o ubicar un archivo | `docs/conventions.md` |
+| Añadir o mover tests | `docs/testing.md` |
+| Saber en qué fase estamos y qué NO toca aún | `docs/roadmap.md` |
+| Conocer por qué se tomó una decisión | `docs/decisions/` |
+
+## Reglas duras
+
+- `src/domain/notes.ts` es puro: sin React, Next, `localStorage` ni efectos
+  secundarios. Se compartirá con la app Expo en la Fase 4.
+- El store (`src/store/notes-store.ts`) persiste solo a través de
+  `NotesRepository` (`src/data/notes-repository.ts`). No uses `localStorage`
+  directo para notas ni carpetas. El backend se inyecta con
+  `configureNotesBackend()`; en producción es `createFirebaseBackend()`
+  (`src/data/backend.ts`) y en tests un fake determinista.
+- El SDK de `firebase` solo se importa dentro de `src/data/`
+  (`firebase-client.ts`, `firebase-auth.ts`, `firestore-web-driver.ts`).
+  Componentes, store y dominio nunca lo importan.
+- Sin sesión el store usa `LocalGuestRepository` (1 carpeta / 2 notas). Con
+  sesión usa `FirebaseRepository` (`isGuest: false`, sin cupo de invitado;
+  siguen aplicando profundidad 5 y 5 notas por carpeta).
+- Migración invitado → nube: al iniciar sesión, si la nube está vacía y hay
+  datos locales se importa el snapshot en un único batch atómico y luego se
+  limpia el almacenamiento local; si falla, no se borran los datos locales; si
+  la cuenta ya tiene datos, no se sobrescribe ni se duplica nada.
+- `firestore.rules` (versionado en la raíz) es la segunda capa de validación en
+  Firestore: propiedad por `request.auth.uid`, campos permitidos, tipos,
+  longitudes, `depth` 1–5 y `createdAt` inmutable en updates. Si cambias una
+  regla de dominio que afecte a lo persistido, actualiza `firestore.rules` y
+  republica las reglas en Firebase.
+- Las reglas de negocio (límites, validaciones, transiciones) viven en
+  `src/domain/notes.ts` y se revalidan en el repositorio. No las dupliques en
+  componentes.
+- El borrador vacío es efímero: una nota no se guarda hasta el primer carácter
+  real; al descartarla no deben quedar huérfanos.
+- Texto plano siempre: no guardes HTML enriquecido ni expongas estilos al
+  copiar/pegar, tampoco en modo oscuro.
+- Al eliminar una carpeta, sus notas se conservan en la raíz ("Sin carpeta").
+- No expongas ninguna clave privada ni service account al cliente: la
+  configuración pública de Firebase va en `NEXT_PUBLIC_FIREBASE_*`
+  (`.env.local`, plantilla en `.env.example`); nunca commitees `.env.local`.
+- No añadas backend propio ni otra base de datos: el backend es Firebase
+  (Auth + Firestore). Los tests unitarios nunca llaman a Firebase real.
+- En la app, Google usa popup en escritorio y redirect en móvil; email y
+  contraseña son el otro método de acceso (magic link no se usa por límites
+  del plan Spark).
+- Tests unitarios colocados junto al código con sufijo `*.test.ts`
+  (`vitest.config.mts`, entorno `node`). Integración:
+  `*.integration.test.ts`. No hay soporte para tests de componentes todavía.
+- Si cambias una regla o decisión, actualiza el doc correspondiente en `docs/`
+  en el mismo cambio.

@@ -3,7 +3,7 @@
  *
  * This layer is UI-agnostic and side-effect free so it can be reused later by
  * the Expo/React Native client inside the monorepo (Phase 4) as well as by
- * every repository implementation (local guest, Supabase).
+ * every repository implementation (local guest, Firebase Firestore).
  */
 
 export const NOTE_LIMITS = {

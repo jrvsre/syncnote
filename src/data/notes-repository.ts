@@ -3,9 +3,9 @@ import type { Folder, Note } from "@/domain/notes";
 /**
  * Unified persistence contract.
  *
- * `LocalGuestRepository` (this phase) and `SupabaseRepository` (Phase 2)
- * implement the same interface so the UI and the store stay agnostic of the
- * data source.
+ * `LocalGuestRepository` (guest mode) and `FirebaseRepository` (Cloud
+ * Firestore) implement the same interface so the UI and the store stay
+ * agnostic of the data source.
  */
 export interface NotesRepository {
   getFolders(): Promise<Folder[]>;
@@ -25,4 +25,23 @@ export interface NotesRepository {
 export interface GuestSnapshot {
   folders: Folder[];
   notes: Note[];
+}
+
+/** Local guest persistence, including the helpers used for cloud migration. */
+export interface GuestRepository extends NotesRepository {
+  /** Extracts all local guest data so it can be imported into an account. */
+  dump(): Promise<GuestSnapshot>;
+  /** Replaces the local snapshot (used by tests/import flows). */
+  bulkInsert(payload: GuestSnapshot): Promise<void>;
+  /** Clears local guest data after a successful migration. */
+  clear(): Promise<void>;
+}
+
+/** Cloud persistence, which can also receive a guest snapshot atomically. */
+export interface CloudNotesRepository extends NotesRepository {
+  /**
+   * Imports a guest snapshot in a single atomic write. On failure nothing is
+   * written; if it succeeds the caller may safely clear the local copy.
+   */
+  importGuestSnapshot(snapshot: GuestSnapshot): Promise<void>;
 }

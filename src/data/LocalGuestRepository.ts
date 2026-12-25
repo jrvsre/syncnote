@@ -7,7 +7,7 @@ import {
   validateFolderName,
 } from "@/domain/notes";
 import type { Folder, Note } from "@/domain/notes";
-import type { GuestSnapshot, NotesRepository } from "./notes-repository";
+import type { GuestRepository, GuestSnapshot } from "./notes-repository";
 
 /** Minimal subset of the Web Storage API used by the repository. */
 export interface StorageLike {
@@ -43,9 +43,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  *
  * It enforces the guest quota (1 folder / 2 notes) and the global folder
  * capacity (5 notes per folder) as a second validation layer, mirroring the
- * PostgreSQL triggers and RLS policies that will guard Supabase in Phase 2.
+ * Firestore Security Rules that will guard Firebase in Phase 2.
  */
-export class LocalGuestRepository implements NotesRepository {
+export class LocalGuestRepository implements GuestRepository {
   private readonly storage: StorageLike;
   private readonly key: string;
   private readonly now: () => string;

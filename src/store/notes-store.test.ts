@@ -8,13 +8,21 @@ vi.mock("sonner", () => ({
   },
 }));
 
+import { toast } from "sonner";
+
+import type { AuthService, AuthUser } from "@/data/auth-service";
+import type { NotesBackend } from "@/data/backend";
+import { FirebaseRepository } from "@/data/FirebaseRepository";
 import {
   GUEST_STORAGE_KEY,
+  LocalGuestRepository,
   type StorageLike,
 } from "@/data/LocalGuestRepository";
+import { MemoryFirestoreDriver } from "@/data/MemoryFirestoreDriver";
 import { getNotesInFolder } from "@/domain/notes";
 import type { Note } from "@/domain/notes";
 import {
+  configureNotesBackend,
   SIDEBAR_STORAGE_KEY,
   THEME_STORAGE_KEY,
   useNotesStore,
@@ -70,11 +78,106 @@ function readSnapshot(): { folders: unknown[]; notes: Note[] } | null {
   return raw ? (JSON.parse(raw) as { folders: unknown[]; notes: Note[] }) : null;
 }
 
-async function freshStore() {
-  installBrowserStubs();
-  dataset.theme = "light";
-  style.colorScheme = "light";
-  storage.clear();
+function createFakeAuth() {
+  let currentUser: AuthUser | null = null;
+  let failNext: Error | null = null;
+  const listeners = new Set<(user: AuthUser | null) => void>();
+
+  function setUser(user: AuthUser | null) {
+    currentUser = user;
+    for (const listener of listeners) listener(user);
+  }
+
+  const service: AuthService = {
+    subscribe(listener) {
+      listeners.add(listener);
+      listener(currentUser);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    async signInWithGoogle() {
+      if (failNext) {
+        const error = failNext;
+        failNext = null;
+        throw error;
+      }
+      setUser({
+        uid: "google-uid",
+        email: "google@example.com",
+        displayName: "Google User",
+      });
+    },
+    async signInWithEmail(email) {
+      if (failNext) {
+        const error = failNext;
+        failNext = null;
+        throw error;
+      }
+      setUser({ uid: "email-uid", email, displayName: null });
+    },
+    async signUpWithEmail(email) {
+      if (failNext) {
+        const error = failNext;
+        failNext = null;
+        throw error;
+      }
+      setUser({ uid: "signup-uid", email, displayName: null });
+    },
+    async signOut() {
+      if (failNext) {
+        const error = failNext;
+        failNext = null;
+        throw error;
+      }
+      setUser(null);
+    },
+  };
+
+  return {
+    service,
+    setUser,
+    failNext(error: Error) {
+      failNext = error;
+    },
+  };
+}
+
+interface TestBackend {
+  backend: NotesBackend;
+  auth: ReturnType<typeof createFakeAuth>;
+  driver: MemoryFirestoreDriver;
+  guestRepo: LocalGuestRepository;
+  cloudFor(userId: string): FirebaseRepository;
+}
+
+let ctx: TestBackend;
+
+function createTestBackend(): TestBackend {
+  const guestRepo = new LocalGuestRepository(storage);
+  const driver = new MemoryFirestoreDriver();
+  const auth = createFakeAuth();
+  let tick = 0;
+  let idCounter = 0;
+
+  function cloudFor(userId: string) {
+    return new FirebaseRepository(userId, driver, {
+      now: () =>
+        `2026-01-01T10:00:${String(Math.min(tick++, 59)).padStart(2, "0")}.000Z`,
+      newId: () => `cloud-${userId}-${++idCounter}`,
+    });
+  }
+
+  const backend: NotesBackend = {
+    auth: auth.service,
+    getGuestRepository: () => guestRepo,
+    createCloudRepository: (userId) => cloudFor(userId),
+  };
+
+  return { backend, auth, driver, guestRepo, cloudFor };
+}
+
+function resetStoreState() {
   useNotesStore.setState({
     hydrated: false,
     folders: [],
@@ -87,7 +190,24 @@ async function freshStore() {
     theme: "light",
     upgradeModal: null,
     renamingFolderId: null,
+    user: null,
+    authStatus: "initializing",
+    authModalOpen: false,
+    authModalMode: "signup",
+    authError: null,
+    authBusy: false,
   });
+}
+
+async function freshStore(initialUser: AuthUser | null = null) {
+  installBrowserStubs();
+  dataset.theme = "light";
+  style.colorScheme = "light";
+  storage.clear();
+  ctx = createTestBackend();
+  if (initialUser) ctx.auth.setUser(initialUser);
+  configureNotesBackend(ctx.backend);
+  resetStoreState();
   await useNotesStore.getState().hydrate();
 }
 
@@ -358,19 +478,7 @@ describe("hydration, theme and sidebar", () => {
     await Promise.resolve();
 
     // Simulate a reload: wipe in-memory state but keep localStorage.
-    useNotesStore.setState({
-      hydrated: false,
-      folders: [],
-      notes: [],
-      selectedNoteId: null,
-      selectedFolderId: null,
-      draft: null,
-      expandedFolderIds: {},
-      sidebarOpen: true,
-      theme: "light",
-      upgradeModal: null,
-      renamingFolderId: null,
-    });
+    resetStoreState();
     dataset.theme = "dark";
 
     await useNotesStore.getState().hydrate();
@@ -404,5 +512,204 @@ describe("hydration, theme and sidebar", () => {
     useNotesStore.getState().toggleSidebar();
     expect(useNotesStore.getState().sidebarOpen).toBe(true);
     expect(storage.getItem(SIDEBAR_STORAGE_KEY)).toBe("true");
+  });
+});
+
+describe("cloud accounts and guest migration", () => {
+  it("loads the signed-in user's notes from the cloud repository", async () => {
+    await freshStore();
+    const cloud = ctx.cloudFor("email-uid");
+    const folder = await cloud.createFolder("Nube");
+    await cloud.saveNote({ folderId: folder.id, content: "Nota remota" });
+
+    void useNotesStore.getState().signInWithEmail("ana@example.com", "secret1");
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().authStatus).toBe("authenticated");
+      expect(useNotesStore.getState().hydrated).toBe(true);
+    });
+
+    const state = useNotesStore.getState();
+    expect(state.user?.email).toBe("ana@example.com");
+    expect(state.folders.map((f) => f.name)).toEqual(["Nube"]);
+    expect(state.notes.map((n) => n.content)).toEqual(["Nota remota"]);
+    expect(state.authModalOpen).toBe(false);
+    expect(state.authError).toBeNull();
+  });
+
+  it("migrates guest data atomically on first sign-in and clears local storage", async () => {
+    await freshStore();
+    const folderId = (await useNotesStore
+      .getState()
+      .createFolder(null, "Ideas")) as string;
+    useNotesStore.getState().setRenamingFolderId(null);
+    useNotesStore.getState().selectFolder(null);
+    typeNewNote("Local 1");
+    typeNewNote("Local 2");
+    expect(readSnapshot()?.notes).toHaveLength(2);
+
+    void useNotesStore.getState().signInWithEmail("ana@example.com", "secret1");
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().authStatus).toBe("authenticated");
+      expect(useNotesStore.getState().hydrated).toBe(true);
+    });
+
+    const state = useNotesStore.getState();
+    expect(state.notes.map((n) => n.content)).toEqual(["Local 1", "Local 2"]);
+    expect(state.folders.map((f) => f.id)).toEqual([folderId]);
+    expect(readSnapshot()).toBeNull();
+
+    const cloud = ctx.cloudFor("email-uid");
+    expect((await cloud.getFolders()).map((f) => f.id)).toEqual([folderId]);
+    expect((await cloud.getNotes()).map((n) => n.content)).toEqual([
+      "Local 1",
+      "Local 2",
+    ]);
+    expect(toast.success).toHaveBeenCalledWith(
+      "Tus notas locales ya están sincronizadas con tu cuenta.",
+    );
+  });
+
+  it("keeps local guest data untouched when the migration commit fails", async () => {
+    await freshStore();
+    typeNewNote("No se debe perder");
+    expect(readSnapshot()?.notes).toHaveLength(1);
+
+    ctx.driver.failNextCommit = true;
+    void useNotesStore.getState().signInWithEmail("ana@example.com", "secret1");
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().authStatus).toBe("authenticated");
+      expect(useNotesStore.getState().hydrated).toBe(true);
+    });
+
+    // The cloud stays empty, while the local copy is still intact for a retry.
+    expect(await ctx.cloudFor("email-uid").getNotes()).toEqual([]);
+    expect(readSnapshot()?.notes).toHaveLength(1);
+    expect(readSnapshot()?.notes[0].content).toBe("No se debe perder");
+    expect(toast.error).toHaveBeenCalledWith(
+      "No se pudieron migrar tus notas locales. Se conservaron en este navegador.",
+    );
+  });
+
+  it("does not overwrite existing cloud notes when signing in with guest data", async () => {
+    await freshStore();
+    const cloud = ctx.cloudFor("email-uid");
+    await cloud.saveNote({ content: "Nota en la nube" });
+    typeNewNote("Nota local");
+
+    void useNotesStore.getState().signInWithEmail("ana@example.com", "secret1");
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().authStatus).toBe("authenticated");
+      expect(useNotesStore.getState().hydrated).toBe(true);
+    });
+
+    const state = useNotesStore.getState();
+    expect(state.notes.map((n) => n.content)).toEqual(["Nota en la nube"]);
+    expect((await cloud.getNotes()).map((n) => n.content)).toEqual([
+      "Nota en la nube",
+    ]);
+    // Guest notes remain local instead of silently merging or disappearing.
+    expect(readSnapshot()?.notes).toHaveLength(1);
+    expect(toast.info).toHaveBeenCalled();
+  });
+
+  it("drops guest quotas for authenticated accounts but keeps folder capacity", async () => {
+    await freshStore({
+      uid: "user-1",
+      email: "user@example.com",
+      displayName: "User",
+    });
+    expect(useNotesStore.getState().authStatus).toBe("authenticated");
+
+    const firstFolder = await useNotesStore.getState().createFolder(null, "Uno");
+    const secondFolder = await useNotesStore.getState().createFolder(null, "Dos");
+    expect(firstFolder).toBeTruthy();
+    expect(secondFolder).toBeTruthy();
+    useNotesStore.getState().setRenamingFolderId(null);
+    useNotesStore.getState().selectFolder(firstFolder as string);
+
+    typeNewNote("N1");
+    typeNewNote("N2");
+    typeNewNote("N3");
+    const state = useNotesStore.getState();
+    expect(state.notes).toHaveLength(3);
+    expect(state.upgradeModal).toBeNull();
+
+    // More than 5 notes in one folder is still rejected for accounts.
+    typeNewNote("N4");
+    typeNewNote("N5");
+    useNotesStore.getState().startNewNote();
+    expect(useNotesStore.getState().draft).toBeNull();
+    expect(toast.error).toHaveBeenCalledWith(
+      "Una carpeta admite como máximo 5 notas.",
+    );
+  });
+
+  it("persists authenticated changes to the cloud repository", async () => {
+    await freshStore({
+      uid: "user-2",
+      email: "user2@example.com",
+      displayName: null,
+    });
+    const note = typeNewNote("En la nube");
+    await vi.waitFor(async () => {
+      expect(await ctx.cloudFor("user-2").getNotes()).toHaveLength(1);
+    });
+    useNotesStore.getState().updateNoteContent(note.id, "Editada en la nube");
+
+    await vi.waitFor(async () => {
+      const remote = await ctx.cloudFor("user-2").getNotes();
+      expect(remote[0]?.content).toBe("Editada en la nube");
+    });
+  });
+
+  it("returns to the local guest repository after signing out", async () => {
+    await freshStore({
+      uid: "user-3",
+      email: "user3@example.com",
+      displayName: "User 3",
+    });
+    typeNewNote("Solo en la nube");
+    await vi.waitFor(async () => {
+      expect(await ctx.cloudFor("user-3").getNotes()).toHaveLength(1);
+    });
+
+    void useNotesStore.getState().signOut();
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().authStatus).toBe("guest");
+      expect(useNotesStore.getState().hydrated).toBe(true);
+    });
+
+    const state = useNotesStore.getState();
+    expect(state.user).toBeNull();
+    expect(state.notes).toEqual([]);
+    expect(readSnapshot()).toBeNull();
+  });
+
+  it("shows auth errors and keeps the modal open for retry", async () => {
+    await freshStore();
+    useNotesStore.getState().openAuthModal("signin");
+    expect(useNotesStore.getState().authModalOpen).toBe(true);
+
+    ctx.auth.failNext(new Error("Correo o contraseña incorrectos."));
+    await useNotesStore
+      .getState()
+      .signInWithEmail("ana@example.com", "wrong-password");
+
+    const state = useNotesStore.getState();
+    expect(state.authModalOpen).toBe(true);
+    expect(state.authBusy).toBe(false);
+    expect(state.authError).toBe("Correo o contraseña incorrectos.");
+    expect(state.authStatus).toBe("guest");
+  });
+
+  it("opens the real auth dialog from the guest upgrade flow", async () => {
+    await freshStore();
+    useNotesStore.getState().openUpgradeModal("notes");
+    useNotesStore.getState().openAuthModal("signup");
+
+    const state = useNotesStore.getState();
+    expect(state.upgradeModal).toBeNull();
+    expect(state.authModalOpen).toBe(true);
+    expect(state.authModalMode).toBe("signup");
   });
 });

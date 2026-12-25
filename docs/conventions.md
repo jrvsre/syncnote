@@ -1,0 +1,183 @@
+# Convenciones de código y ubicación de archivos
+
+Guía para decidir rápidamente dónde va cada cosa y cómo se escribe el código.
+Si algo no encaja en la tabla, probablemente estés mezclando capas: consulta
+`docs/architecture.md`.
+
+## ¿Dónde va este archivo?
+
+| Tipo de código | Ubicación | Ejemplos actuales |
+| --- | --- | --- |
+| Reglas de negocio, tipos del modelo, límites, validadores, transiciones de estado | `src/domain/` | `src/domain/notes.ts` |
+| Contrato de persistencia | `src/data/` | `src/data/notes-repository.ts`, `firestore-driver.ts`, `auth-service.ts` |
+| Implementación de persistencia | `src/data/` | `LocalGuestRepository.ts`, `FirebaseRepository.ts`, `firestore-web-driver.ts` |
+| Integración con SDKs externos (Firebase) | `src/data/` | `firebase-client.ts`, `firebase-auth.ts`, `backend.ts` |
+| Estado global, sesión, hidratación, acciones, DnD optimista, tema, toasts | `src/store/` | `src/store/notes-store.ts` |
+| Componentes de la feature de notas | `src/components/notes/` | `NotesApp.tsx`, `Sidebar.tsx`, `Editor.tsx`, `DragProvider.tsx` |
+| Componentes de autenticación | `src/components/auth/` | `AuthDialog.tsx` |
+| Componentes reutilizables sin lógica de negocio | `src/components/ui/` | `Modal.tsx`, `ConfirmDialog.tsx` |
+| Utilidades genéricas | `src/lib/` | `src/lib/cn.ts` |
+| Rutas, layout, metadata, estilos globales | `src/app/` | `layout.tsx`, `page.tsx`, `globals.css` |
+| Tests unitarios | Junto al archivo fuente | `src/domain/notes.test.ts` |
+| Tests de integración | Junto al módulo o en `src/data/` / `src/store/` | `src/store/notes-store.test.ts` |
+| Documentación para agentes y humanos | `docs/` y `AGENTS.md` | este archivo |
+
+Reglas de ubicación:
+
+- Una nueva feature de UI (p. ej. autenticación) va en
+  `src/components/<feature>/`, no mezclada en `components/notes/`.
+- Una implementación de persistencia (`LocalGuestRepository`,
+  `FirebaseRepository`) va en `src/data/` e implementa `NotesRepository`
+  (y `GuestRepository`/`CloudNotesRepository` si aplica). El SDK de Firebase
+  solo puede importarse dentro de `src/data/` (`firebase-client.ts`,
+  `firebase-auth.ts`, `firestore-web-driver.ts`).
+- `FirebaseRepository` no importa el SDK: depende de `FirestoreDriver`. Los
+  tests usan `MemoryFirestoreDriver`; producción, `WebFirestoreDriver`.
+- Las Security Rules viven en `firestore.rules` (raíz) y se configuran con
+  `firebase.json`.
+- Si un componente empieza a tener reglas de negocio (límites, validaciones),
+  muévelas a `src/domain/notes.ts` y añade tests ahí.
+- Si un helper solo lo usa un componente, déjalo en ese archivo; si lo usan dos
+  o más, evalúa `src/lib/` (genérico) o `src/domain/` (regla pura).
+
+## Nombres y exports
+
+| Elemento | Convención | Ejemplo |
+| --- | --- | --- |
+| Componentes React | `PascalCase.tsx`, export nombrado | `export function Sidebar()` |
+| Módulos no-componente | `camelCase.ts` / `kebab-case.ts` | `notes-store.ts`, `notes-repository.ts` |
+| Clases / implementaciones | `PascalCase.ts` | `LocalGuestRepository.ts` |
+| Tests | igual que el fuente + `.test.ts` | `notes.test.ts` |
+| Constantes y límites | `UPPER_SNAKE_CASE` | `NOTE_LIMITS`, `GUEST_STORAGE_KEY` |
+| Funciones / variables | `camelCase` | `validateNewNote`, `moveNoteInList` |
+| Tipos e interfaces | `PascalCase` | `NotesRepository`, `RuleResult` |
+
+- Usa **named exports** en componentes, store, dominio y datos. La única
+  excepción son los archivos especiales de Next (`page.tsx`, `layout.tsx`), que
+  requieren `export default`.
+- Los mensajes visibles al usuario (toasts, errores, textos de UI) están en
+  español. Los comentarios y nombres de tests existentes están en inglés;
+  mantén el idioma del archivo que edites.
+
+## Límites cliente/servidor
+
+- `"use client"` solo en archivos que usan hooks, eventos, APIs del navegador o
+  el store. Hoy: todos los componentes de `src/components/**`,
+  `src/store/notes-store.ts` y los módulos de `src/data/` que tocan Web
+  Storage/Firebase en tiempo de ejecución.
+- `src/domain/**`, `src/data/notes-repository.ts`, `firestore-driver.ts` y
+  `auth-service.ts` deben ser seguros en servidor: sin `window`, `document` ni
+  `localStorage` en el nivel de módulo.
+- `LocalGuestRepository` recibe `StorageLike` por constructor; el singleton
+  `getLocalGuestRepository()` toca `window.localStorage` de forma perezosa y
+  solo se usa desde `src/data/backend.ts` en el cliente.
+- `firebase-client.ts` inicializa app/auth/db de forma perezosa a partir de
+  `NEXT_PUBLIC_FIREBASE_*`; no debe ejecutarse durante el SSR. No importes
+  `firebase-client.ts` desde componentes ni desde el store.
+- La configuración pública de Firebase vive en `.env.local` (plantilla
+  `.env.example`). Nunca escribas claves privadas en variables `NEXT_PUBLIC_*`.
+- `src/app/layout.tsx` incluye un script inline que aplica `data-theme` antes
+  del primer pintado; no lo elimines ni lo muevas a un efecto de React.
+
+## Imports y alias
+
+- Usa el alias `@/` para imports entre capas y carpetas:
+  `import { useNotesStore } from "@/store/notes-store";`.
+- Los imports relativos se reservan para archivos hermanos
+  (`import { Sidebar } from "./Sidebar";`) y tests junto a su fuente.
+- Orden observado en el repo: dependencias externas, línea en blanco, imports
+  `@/`, línea en blanco, imports relativos. Los imports de tipos van con
+  `import type`.
+- No importes `LocalGuestRepository` ni módulos de Firebase desde componentes.
+  La UI pasa siempre por el store.
+- El backend activo se inyecta con `configureNotesBackend()` (tests) o
+  `createFirebaseBackend()` (producción); el store no debe llamar a
+  `getLocalGuestRepository()` ni construir `FirebaseRepository` directamente
+  fuera de `backend.ts`.
+
+## Estado y UI
+
+- Lee el store con selectores concretos:
+  `const hydrated = useNotesStore((state) => state.hydrated);`.
+- Las acciones y la lógica de orquestación viven en el store; los componentes
+  solo disparan acciones y renderizan estado.
+- **Actualizaciones optimistas con rollback:** guarda el estado previo, aplica
+  el cambio, llama al repositorio y, si rechaza, restaura y muestra un toast
+  (`moveNote`, `renameFolder`, `deleteFolder`, `deleteNote`).
+- Feedback al usuario:
+  - éxito/error genérico → `toast` de Sonner (`toast.error`, `toast.success`,
+    `toast.info`);
+  - límites de invitado → `GuestUpgradeModal` con `reason: "folders" | "notes" | "general"`; su CTA abre `AuthDialog` (`openAuthModal`);
+  - errores de sesión → `authError` en el store, mostrado dentro de `AuthDialog`;
+  - acción destructiva → `ConfirmDialog`.
+- Sesión y auth: `AuthDialog` solo dispara acciones del store
+  (`signInWithGoogle`, `signInWithEmail`, `signUpWithEmail`). El store expone
+  `user`, `authStatus`, `authBusy`, `authError` y `openAuthModal`. La tarjeta
+  de cuenta del `Sidebar` muestra el usuario autenticado o el modo invitado y
+  ofrece `signOut`.
+- Textos de "este navegador" vs "tu cuenta": usa `authStatus === "authenticated"`
+  (o `isGuest`) para elegir el copy; no asumas modo invitado fijo.
+- No añadas estado global nuevo fuera del store sin justificarlo.
+- El tema se controla con `data-theme="light" | "dark"` en `<html>` y tokens
+  semánticos definidos en `src/app/globals.css` (`bg-canvas`, `text-ink`,
+  `text-muted`, `bg-accent`, etc.). Usa esos tokens antes que colores
+  arbitrarios.
+- Combina clases condicionales con `cn()` (`src/lib/cn.ts`).
+- Iconos con `lucide-react`; si son decorativos, `aria-hidden="true"`.
+
+## Errores y validación
+
+- El dominio **no lanza** en validadores: devuelve `RuleResult` con
+  `ruleOk()` / `ruleFail(code, message)`.
+- El repositorio **lanza** `DomainRuleError` (con `code` y `message`) cuando se
+  viola una regla.
+- En el store, comprueba con `isDomainRuleError(error)` y decide entre
+  `upgradeModal` o `toast.error`. Nunca dejes un error de regla sin feedback.
+- Códigos actuales en `RuleErrorCode`: `GUEST_FOLDER_LIMIT`,
+  `GUEST_NOTE_LIMIT`, `FOLDER_DEPTH_LIMIT`, `FOLDER_CAPACITY_LIMIT`,
+  `EMPTY_FOLDER_NAME`, `FOLDER_NAME_TOO_LONG`, `FOLDER_NOT_FOUND`,
+  `NOTE_NOT_FOUND`, `INVALID_SAVE`.
+- Para nuevas reglas: añade el código al union, implementa el validador puro en
+  `domain`, revalídalo en el repositorio si aplica y añade tests en ambos lados.
+
+## Reglas duras (no romper)
+
+- No persistas el borrador vacío: una nota solo existe en almacenamiento tras
+  el primer carácter real.
+- Texto plano siempre: intercepta pegado a `text/plain` y expón solo
+  `text/plain` al copiar/cortar.
+- Al eliminar una carpeta, sus notas se conservan en la raíz ("Sin carpeta").
+- Los límites de negocio viven en `NOTE_LIMITS` (`src/domain/notes.ts`):
+  profundidad 5, 5 notas por carpeta, invitado 1 carpeta / 2 notas, nombre de
+  carpeta 80, título 120.
+- El store usa el repositorio activo inyectado; nunca `localStorage` directo
+  para notas/carpetas. La persistencia local del invitado sigue pasando por
+  `LocalGuestRepository`.
+- Con sesión (`authStatus === "authenticated"`) los cupos de invitado no
+  aplican; siguen aplicando profundidad 5 y 5 notas por carpeta. Sin sesión,
+  invitado 1 carpeta / 2 notas.
+- Migración invitado → nube: snapshot en un único batch atómico; `clear()`
+  local solo tras éxito; nunca sobrescribir ni duplicar si la nube ya tiene
+  datos; si falla, conservar lo local y avisar.
+- No expongas claves privadas ni service accounts en `NEXT_PUBLIC_*`; solo la
+  configuración pública documentada en `.env.example`.
+- Si cambias una regla de dominio que afecte a campos persistidos, actualiza
+  `firestore.rules` (y republícala en Firebase). Los tests unitarios nunca
+  deben tocar Firebase real.
+- Antes de tocar APIs de Next.js, consulta `node_modules/next/dist/docs/`
+  (esta versión de Next tiene cambios respecto a versiones anteriores).
+
+## Checklist para una feature nueva
+
+1. ¿Hay reglas puras? → `src/domain/notes.ts` + tests en `notes.test.ts`.
+2. ¿Hay persistencia nueva? → amplía `NotesRepository` y todas sus
+   implementaciones + tests.
+3. ¿Hay estado global? → acción en `src/store/notes-store.ts` + test en
+   `notes-store.test.ts`.
+4. ¿Hay UI? → componente en `src/components/notes/`, `src/components/auth/`
+   (si es de sesión) o `ui/` si es genérico.
+5. ¿Hay ruta/API? → `src/app/`.
+6. ¿Decisión relevante? → ADR en `docs/decisions/`.
+7. Si cambia una regla persistida, actualiza `firestore.rules` y republícala.
+8. Ejecuta `npm test`, `npm run typecheck` y `npm run lint` (y `npm run build`
+   si tocaste `src/app/` o configuración de Next).

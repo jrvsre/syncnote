@@ -1,0 +1,193 @@
+# Arquitectura
+
+App de notas minimalista. En la **Fase 2** las cuentas usan **Firebase Auth +
+Cloud Firestore**; sin sesión la app sigue funcionando en **modo invitado**
+100 % local en el navegador (`localStorage`). El store habla siempre con el
+contrato `NotesRepository`, nunca con el SDK de Firebase ni con
+`localStorage` para notas.
+
+## Capas y dependencias
+
+```
+src/app/                         Next.js App Router: layout, page, estilos, metadata
+      │ renderiza
+src/components/notes/            UI de notas (NotesApp, Sidebar, Editor…)
+src/components/auth/             UI de autenticación (AuthDialog)
+src/components/ui/               Primitivos reutilizables (Modal, ConfirmDialog)
+      │ lee estado / llama acciones
+src/store/notes-store.ts         Zustand: estado global, sesión, orquestación,
+      │                          DnD optimista, tema, toasts, migración
+      │ usa contrato + backend inyectado
+src/data/notes-repository.ts     Contrato NotesRepository (+ GuestRepository, CloudNotesRepository)
+src/data/LocalGuestRepository.ts Invitado: localStorage (mynotes:guest:v1)
+src/data/FirebaseRepository.ts   Cuenta: Cloud Firestore vía FirestoreDriver
+src/data/backend.ts              Bundle inyectable: auth + repo invitado + repo nube
+src/data/firebase-*.ts           SDK de Firebase (app, auth) y errores traducidos
+src/data/firestore-*.ts          Driver de Firestore (web + abstracción)
+      │ usa
+src/domain/notes.ts              Tipos, límites, validaciones y transiciones puras
+```
+
+**Regla de dependencias: las flechas solo van hacia abajo.**
+
+| Capa | Puede importar | Nunca debe importar |
+| --- | --- | --- |
+| `src/domain/notes.ts` | Nada del proyecto | React, Next, store, data, `window`/`localStorage` |
+| `src/data/notes-repository.ts` | Tipos de `domain` | Implementaciones concretas, React, store |
+| `src/data/LocalGuestRepository.ts` | `domain`, contrato, Web Storage | React, store, componentes |
+| `src/data/FirebaseRepository.ts` | `domain`, contrato, `FirestoreDriver` | SDK `firebase/*`, React, store |
+| `src/data/firebase-*.ts`, `firestore-web-driver.ts` | SDK `firebase/*`, contrato/driver | React, store, componentes |
+| `src/data/backend.ts` | implementaciones de `data`, contrato | React, store, componentes |
+| `src/store/notes-store.ts` | `domain`, `data` (contrato y `backend`) | Componentes, JSX, Next, SDK `firebase/*` |
+| `src/components/*` | `store`, `domain` (solo tipos/utilidades puras), `lib`, otros componentes | `data/*` directo para leer/escribir notas, SDK `firebase/*` |
+| `src/app/*` | `components`, `domain`/`data` si se añaden server components o route handlers | Reglas de negocio propias |
+
+## Dónde va la lógica web
+
+- **Rutas, layout, metadata, estilos globales, script de tema sin parpadeo** →
+  `src/app/`. Hoy solo existen `layout.tsx`, `page.tsx`, `globals.css` e
+  `icon.svg`.
+- **Server Components / Route Handlers / Server Actions** (si se añaden en
+  fases futuras) → dentro de `src/app/`, p. ej. `src/app/api/.../route.ts` o
+  `src/app/actions.ts`. Deben delegar reglas en `domain` y persistencia en
+  `data`, nunca implementar reglas dentro del handler.
+- **Estado de UI y orquestación** (sesión, selección, borrador efímero,
+  hidratación, drag & drop optimista, tema, sidebar, migración) →
+  `src/store/notes-store.ts`.
+- **Interacción y presentación** → `src/components/notes/` y
+  `src/components/auth/`. Los componentes leen con selectores del store y
+  llaman acciones; no escriben en `localStorage` para notas ni carpetas ni
+  importan Firebase.
+- **Reglas de negocio puras** → `src/domain/notes.ts`.
+
+Hoy todos los componentes de `src/components/**` son Client Components
+(`"use client"`). `src/app/layout.tsx` y `src/app/page.tsx` son Server
+Components. El store se instancia en el cliente y tanto el repositorio de
+invitado como Firebase se inicializan de forma perezosa para no tocar
+`window` durante el SSR.
+
+## Contrato de persistencia
+
+`NotesRepository` es el único contrato que el store usa para persistir:
+
+- `getFolders`, `getNotes` (devuelven copias, no referencias mutables).
+- `createFolder`, `renameFolder`, `deleteFolder`.
+- `saveNote` (inserta o actualiza según `id`), `deleteNote`.
+- Errores de reglas de negocio: se lanza `DomainRuleError` con un
+  `RuleErrorCode`.
+
+Implementaciones:
+
+- **`LocalGuestRepository`** (invitado) sobre `localStorage`:
+  - Clave `mynotes:guest:v1` con snapshot versionado `{ version: 1, folders, notes }`.
+  - Valida de nuevo las reglas (cupo de invitado, profundidad, capacidad por
+    carpeta, nombres) como segunda capa.
+  - Implementa `GuestRepository`: añade `dump()`, `bulkInsert()` y `clear()`
+    para la migración a la nube.
+- **`FirebaseRepository`** (cuenta autenticada) sobre Cloud Firestore:
+  - Datos por usuario en `users/{uid}/folders/{folderId}` y
+    `users/{uid}/notes/{noteId}`; el id del documento es el id de la entidad y
+    no se duplica en los campos.
+  - `folders`: `name`, `parentId`, `depth`, `createdAt`.
+  - `notes`: `folderId`, `content`, `position`, `createdAt`, `updatedAt`.
+  - Revalida las reglas de dominio con `isGuest: false`: sin cupo de invitado,
+    pero sí profundidad máxima 5, 5 notas por carpeta y nombre ≤ 80.
+  - `deleteFolder` aplica `applyFolderDeletion` y guarda borrados + notas
+    reubicadas en un único `writeBatch` atómico.
+  - Serializa mutaciones en orden (cola interna) para que ediciones rápidas del
+    editor lleguen a Firestore en orden y gane la última.
+  - Implementa `CloudNotesRepository.importGuestSnapshot()`: valida el
+    snapshot completo y lo escribe en un único batch (si falla, no deja nada a
+    medias).
+  - No importa el SDK: depende de `FirestoreDriver`
+    (`firestore-driver.ts`). Producción usa `WebFirestoreDriver`
+    (`firestore-web-driver.ts`); tests usan `MemoryFirestoreDriver`.
+  - `getFolders`/`getNotes` hacen `getDocs` de la colección del usuario (sin
+    `exists()` ni conteos en reglas) y añaden la latencia de red; la UI sigue
+    siendo optimista.
+
+**Security Rules:** versionadas en `firestore.rules` (config `firebase.json`).
+Restringen lectura/escritura al propietario
+(`request.auth.uid == userId`), exigen campos permitidos (`keys().hasOnly`),
+tipos, longitudes, `depth` 1–5, timestamps y `createdAt` inmutable en updates.
+No usan `exists()` ni conteos: los límites de profundidad y capacidad se
+validan en `FirebaseRepository` (y en el dominio) como capa de aplicación.
+
+## Autenticación y sesión
+
+- Firebase Auth con **Google** (popup en escritorio, redirect en móvil con
+  fallback si el popup se bloquea) y **correo/contraseña** (login y registro).
+  No se usa magic link por límites del plan Spark.
+- `AuthService` (`src/data/auth-service.ts`) abstrae `subscribe`,
+  `signInWithGoogle`, `signInWithEmail`, `signUpWithEmail`, `signOut`.
+  `FirebaseAuthService` traduce errores de Firebase a mensajes en español
+  (`auth-errors.ts`).
+- El store mantiene `user`, `authStatus` (`initializing | guest |
+  authenticated`) y el estado del diálogo de auth. El repositorio activo se
+  elige según la sesión: `LocalGuestRepository` sin usuario,
+  `FirebaseRepository(uid)` con usuario.
+- Al cambiar de usuario (login, logout, cambio de cuenta) se incrementa una
+  época de sesión, se descartan cargas antiguas y se recargan notas/carpetas
+  del repositorio correspondiente. `configureNotesBackend()` permite inyectar
+  un backend falso en tests.
+
+## Migración invitado → nube
+
+Al iniciar sesión con un usuario:
+
+1. Se cargan sus carpetas y notas de Firestore.
+2. Si la nube está vacía y hay datos locales (`dump()`), se llama a
+   `importGuestSnapshot()` (batch atómico) conservando ids originales.
+3. Solo si el batch tuvo éxito se ejecuta `clear()` en el almacenamiento local.
+4. Si el batch falla, se conservan las notas locales y se avisa con un toast.
+5. Si la cuenta ya tiene datos, no se sobrescribe ni se duplica nada: las
+   notas de invitado permanecen en el navegador y se informa al usuario.
+
+Claves de almacenamiento locales (no romper sin migración):
+
+| Clave | Uso |
+| --- | --- |
+| `mynotes:guest:v1` | Snapshot de carpetas y notas del invitado |
+| `mynotes:theme` | Preferencia de tema claro/oscuro |
+| `mynotes:sidebar` | Preferencia de sidebar abierto/colapsado |
+
+## Flujos clave
+
+1. **Crear nota (borrador efímero):** el FAB `+` (`startNewNote`) crea un
+   `EphemeralDraft` en memoria. Mientras el contenido esté vacío no se escribe
+   nada en el repositorio ni aparece en la lista. Con el primer carácter real se
+   valida con `validateNewNote`, se inserta la nota de forma optimista y se
+   llama a `repo.saveNote`. Si falla, se revierte la nota, se recupera el
+   borrador y se muestra toast o `GuestUpgradeModal` según el código de error.
+2. **Editar contenido:** actualización optimista + `repo.saveNote`; si falla y
+   no hay tecleo más reciente, se revierte el contenido.
+3. **Drag & drop:** `validateMoveNote` → `moveNoteInList` (transición pura que
+   recalcula posiciones) → guardado solo de las notas cambiadas. Si el
+   repositorio rechaza, rollback al estado anterior y toast.
+4. **Eliminar carpeta:** `applyFolderDeletion` borra el subárbol de carpetas y
+   mueve sus notas a la raíz ("Sin carpeta"); las notas nunca se eliminan en
+   cascada. En Firestore se aplica en un batch atómico.
+5. **Límites:** invitado 1 carpeta / 2 notas. El dominio devuelve
+   `GUEST_FOLDER_LIMIT` o `GUEST_NOTE_LIMIT`; el store lo traduce a
+   `upgradeModal` con motivo `"folders"` o `"notes"` y el CTA abre
+   `AuthDialog`. Las cuentas autenticadas no tienen cupo de invitado, pero
+   mantienen profundidad 5 y 5 notas por carpeta (`FOLDER_DEPTH_LIMIT`,
+   `FOLDER_CAPACITY_LIMIT`).
+
+## Principios
+
+- El texto es siempre plano: no se guarda ni se expone HTML enriquecido.
+- Las transiciones de estado son funciones puras en `domain` (reciben `now`
+  cuando necesitan fecha) para poder testearlas y reutilizarlas en Expo.
+- No dupliques reglas de negocio en componentes; la fuente de verdad es
+  `src/domain/notes.ts` y se revalida en cada repositorio.
+- El SDK de Firebase solo se importa en `src/data/`. No hay claves privadas en
+  el cliente: solo variables `NEXT_PUBLIC_FIREBASE_*` (ver `.env.example`).
+- No hay backend propio ni otra base de datos: Firebase Auth + Cloud Firestore.
+
+## Documentos relacionados
+
+- `docs/conventions.md` — dónde va cada archivo y patrones de código.
+- `docs/testing.md` — ubicación y estrategia de tests.
+- `docs/decisions/` — ADRs con las decisiones de arquitectura.
+- `docs/roadmap.md` — estado y dirección del proyecto.

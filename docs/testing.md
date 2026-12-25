@@ -1,0 +1,125 @@
+# Testing
+
+Runner: **Vitest**. Configuración en `vitest.config.mts`:
+
+- `environment: "node"` (sin DOM real).
+- `include: ["src/**/*.test.ts"]`.
+- Alias `@` → `./src`.
+
+## Comandos
+
+```bash
+npm test           # Vitest en una pasada
+npm run typecheck  # tsc --noEmit
+npm run lint       # ESLint
+npm run build      # build de producción
+```
+
+Antes de dar por terminado un cambio: `npm test`, `npm run typecheck` y
+`npm run lint`. Ejecuta también `npm run build` si tocaste `src/app/`,
+`next.config.ts` o dependencias.
+
+## Dónde van los tests
+
+Los tests van **colocados junto al archivo que prueban** (misma carpeta):
+
+```
+src/domain/notes.test.ts                     Reglas puras, queries y transiciones
+src/data/LocalGuestRepository.test.ts        Persistencia local + límites + migración
+src/data/FirebaseRepository.test.ts          Firestore fake: límites de cuenta, batch, snapshot
+src/data/MemoryFirestoreDriver.ts            Driver Firestore en memoria para tests
+src/data/notes-repository.contract.ts        Suite de contrato compartida (no es *.test.ts)
+src/store/notes-store.test.ts                Store: sesión, migración, DnD, borrador, tema
+```
+
+| Tipo | Patrón de archivo | Ubicación | ¿Hay hoy? |
+| --- | --- | --- | --- |
+| Unitario | `*.test.ts` | Junto al módulo (`src/<capa>/`) | Sí |
+| Integración | `*.integration.test.ts` | Junto al módulo o en `src/data/` / `src/store/` | Sí, vía tests que integran store + repositorios reales/fake |
+| Componentes / UI | `*.test.tsx` | Junto al componente | No (ver más abajo) |
+
+Notas:
+
+- `*.integration.test.ts` ya cumple el `include` actual (`src/**/*.test.ts`)
+  porque termina en `.test.ts`; no hace falta tocar la config para añadirlos.
+- No crees una carpeta `tests/` paralela: el repo sigue la convención de tests
+  colocados.
+- Los archivos de test están incluidos en `tsconfig.json`, así que
+  `npm run typecheck` también los valida.
+
+## Cómo se escriben los tests (patrones del repo)
+
+- **Sé determinista:** `LocalGuestRepository` acepta `storage`, `now` y `newId`
+  por constructor. `FirebaseRepository` acepta un `FirestoreDriver` inyectado
+  (en tests `MemoryFirestoreDriver`) más `now` y `newId` fijos, en lugar de
+  usar `Date.now()`, `Math.random()` o Firebase real.
+- **Sustituye el navegador, no la lógica:** `notes-store.test.ts` usa
+  `vi.stubGlobal("window" | "document", ...)`, un `MemoryStorage` propio y
+  reinicia el store en `beforeEach`. No se mockea el dominio ni los
+  repositorios en los tests del store.
+- **Backend fake vía contrato:** para probar sesión y migración el store usa
+  `configureNotesBackend({ auth, getGuestRepository, createCloudRepository })`.
+  El fake de auth permite simular login, logout y errores (`failNext`) y el
+  repositorio de nube es un `FirebaseRepository` real contra
+  `MemoryFirestoreDriver`. Los tests nunca instancian el SDK de Firebase ni
+  llaman al proyecto real.
+- **Mockea solo el borde externo:** `sonner` se mockea con `vi.mock("sonner", ...)`
+  para poder afirmar qué toasts se dispararon sin montar React.
+- **Aserciones sobre efectos observables:** estado del store, resultado de
+  funciones puras, snapshot crudo en la clave `mynotes:guest:v1` o error
+  `DomainRuleError` con su `code`.
+- **Sin snapshots** de archivos completos ni tests dependientes de hora real.
+- Los tests actuales usan `describe`/`it` en inglés; mantén el estilo del
+  archivo que edites.
+
+## Qué probar en cada capa
+
+| Capa | Qué cubrir |
+| --- | --- |
+| `src/domain/notes.ts` | Límites (`NOTE_LIMITS`), validadores (`validateCreateFolder`, `validateNewNote`, `validateMoveNote`, `validateFolderName`), transiciones (`moveNoteInList`, `applyFolderDeletion`), queries (`getFolderPath`, `deriveNoteTitle`, etc.) incluyendo casos límite y entradas inválidas. |
+| `src/data/LocalGuestRepository.ts` | Persistencia entre instancias, validación duplicada de reglas con `DomainRuleError`, corrupción/ausencia de storage, `dump` / `bulkInsert` / `clear`. Comparte la suite de contrato. |
+| `src/data/FirebaseRepository.ts` | Suite de contrato + cupo de cuenta (varios folders, >2 notas), límite de 5 notas por carpeta y 5 niveles, serialización de escrituras, rollback de batch al borrar carpeta, forma de los documentos, documentos corruptos e `importGuestSnapshot` (éxito atómico, fallo sin efectos, validación previa). |
+| `src/data/MemoryFirestoreDriver.ts` | Infraestructura de tests: no se prueba en aislamiento; replica `list`/`set`/`delete`/`commit` atómico y fallos simulados. |
+| `src/store/notes-store.ts` | Hidratación, borrador efímero (no se persiste vacío), CRUD optimista con rollback, DnD y reordenado, tema/sidebar persistidos, cupos de invitado, login/logout, carga de notas de la cuenta, migración local→nube (éxito, fallo y nube con datos), errores de auth y apertura del diálogo de auth desde límites. |
+| `src/app/**` | Solo si se añaden route handlers/server actions con lógica propia; las reglas seguirán viviendo en `domain` y se probarán allí. |
+
+## Tests de integración
+
+Patrones actuales:
+
+- **Suite de contrato del repositorio:** `notes-repository.contract.ts`
+  exporta `runNotesRepositoryContract(name, { createRepository, reset })` y
+  valida el mismo comportamiento contra `LocalGuestRepository` y
+  `FirebaseRepository` (persistencia, validaciones, CRUD, movimiento, borrado
+  de carpeta, notas huérfanas).
+- **Store + repositorio real/fake:** `notes-store.test.ts` ejecuta el store real
+  contra `LocalGuestRepository` (storage en memoria), `FirebaseRepository` y
+  `MemoryFirestoreDriver`, y un `AuthService` fake inyectado con
+  `configureNotesBackend`.
+- **Migración local → nube:** se prueba `dump()` →
+  `importGuestSnapshot()` → `clear()` sin pérdida de datos, el fallo del batch
+  sin estado parcial ni borrado local, y el caso de cuenta con notas propias.
+
+No se usa Firebase real en tests unitarios. Si en el futuro se añade un
+`*.integration.test.ts`, debe cumplir el mismo `include` y seguir sin tocar
+producción (emulador o driver en memoria).
+
+## Tests de componentes (no disponibles todavía)
+
+No hay soporte para renderizar React en tests:
+
+- `environment` es `"node"`.
+- No están instalados `jsdom` / `happy-dom` ni `@testing-library/react`.
+
+Si necesitas tests de componentes, primero añade esas dependencias y
+configura el entorno (por archivo con `// @vitest-environment jsdom` o
+creando un project/config aparte en `vitest.config.mts`). Actualiza este
+documento y `package.json` en el mismo cambio. No escribas tests de componentes
+asumiendo que `document` real existe.
+
+## Mantenimiento
+
+- Si cambias la configuración de Vitest (`include`, `environment`, alias),
+  actualiza este documento.
+- Si añades una capa o carpeta nueva, añade su fila en la tabla de "Dónde van
+  los tests".

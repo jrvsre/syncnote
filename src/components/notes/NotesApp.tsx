@@ -3,6 +3,7 @@
 import { Feather } from "lucide-react";
 import { useEffect } from "react";
 
+import { AuthDialog } from "@/components/auth/AuthDialog";
 import { useNotesStore } from "@/store/notes-store";
 
 import { AppToaster } from "./AppToaster";
@@ -88,6 +89,7 @@ export function NotesApp() {
         </main>
 
         <GuestUpgradeModal />
+        <AuthDialog />
       </div>
       <AppToaster />
     </DragProvider>

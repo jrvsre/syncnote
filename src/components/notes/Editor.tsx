@@ -95,6 +95,7 @@ function NoteEditor({ mode, noteId, content, folderId }: NoteEditorProps) {
   const updateNoteContent = useNotesStore((state) => state.updateNoteContent);
   const deleteNote = useNotesStore((state) => state.deleteNote);
   const archiveEmptyDraft = useNotesStore((state) => state.archiveEmptyDraft);
+  const isGuest = useNotesStore((state) => state.authStatus !== "authenticated");
 
   // Each note/draft mounts its own editor instance (keyed by the parent), so
   // focusing once on mount puts the caret at the end of the active note.
@@ -292,7 +293,11 @@ function NoteEditor({ mode, noteId, content, folderId }: NoteEditorProps) {
       <ConfirmDialog
         open={confirmDelete}
         title="¿Eliminar esta nota?"
-        description="El contenido se borrará de este navegador. Esta acción no se puede deshacer."
+        description={
+          isGuest
+            ? "El contenido se borrará de este navegador. Esta acción no se puede deshacer."
+            : "El contenido se borrará de tu cuenta. Esta acción no se puede deshacer."
+        }
         confirmLabel="Eliminar nota"
         tone="danger"
         onClose={() => setConfirmDelete(false)}
@@ -365,6 +370,7 @@ function FolderOverview({ folder }: { folder: Folder }) {
 function EmptyState() {
   const startNewNote = useNotesStore((state) => state.startNewNote);
   const hasNotes = useNotesStore((state) => state.notes.length > 0);
+  const isGuest = useNotesStore((state) => state.authStatus !== "authenticated");
 
   return (
     <>
@@ -387,8 +393,8 @@ function EmptyState() {
           Tus ideas, sin ruido.
         </h1>
         <p className="relative mt-2 max-w-sm text-pretty text-sm leading-relaxed text-muted">
-          Escribe sin distracciones. Cada nota se guarda automáticamente en
-          este navegador mientras escribes.
+          Escribe sin distracciones. Cada nota se guarda automáticamente{" "}
+          {isGuest ? "en este navegador" : "en tu cuenta"} mientras escribes.
         </p>
 
         <button

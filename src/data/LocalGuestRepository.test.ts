@@ -5,6 +5,7 @@ import type { Note } from "@/domain/notes";
 
 import { LocalGuestRepository } from "./LocalGuestRepository";
 import type { StorageLike } from "./LocalGuestRepository";
+import { runNotesRepositoryContract } from "./notes-repository.contract";
 
 class MemoryStorage implements StorageLike {
   private readonly data = new Map<string, string>();
@@ -19,6 +20,10 @@ class MemoryStorage implements StorageLike {
 
   removeItem(key: string): void {
     this.data.delete(key);
+  }
+
+  clear(): void {
+    this.data.clear();
   }
 }
 
@@ -221,4 +226,10 @@ describe("LocalGuestRepository", () => {
     expect(await repository.getFolders()).toEqual([]);
     expect(await repository.getNotes()).toEqual([]);
   });
+});
+
+const contractStorage = new MemoryStorage();
+runNotesRepositoryContract("LocalGuestRepository", {
+  createRepository: () => new LocalGuestRepository(contractStorage),
+  reset: () => contractStorage.clear(),
 });
