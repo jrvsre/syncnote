@@ -6,6 +6,7 @@ import {
   clearMarksInRange,
   diffTextEdit,
   getActiveMarkTypes,
+  getMarkTypesAtOffset,
   normalizeMarks,
   parseStoredMarks,
   reconcileMarksAfterTextChange,
@@ -152,6 +153,19 @@ describe("getActiveMarkTypes", () => {
   });
 });
 
+describe("getMarkTypesAtOffset", () => {
+  it("reports marks that typing would inherit at a collapsed caret", () => {
+    const marks = [mark("bold", 0, 4), mark("italic", 6, 8)];
+    expect(getMarkTypesAtOffset(marks, 0)).toEqual(["bold"]);
+    expect(getMarkTypesAtOffset(marks, 2)).toEqual(["bold"]);
+    expect(getMarkTypesAtOffset(marks, 4)).toEqual(["bold"]);
+    expect(getMarkTypesAtOffset(marks, 5)).toEqual([]);
+    expect(getMarkTypesAtOffset(marks, 6)).toEqual(["italic"]);
+    expect(getMarkTypesAtOffset(marks, 8)).toEqual(["italic"]);
+    expect(getMarkTypesAtOffset([], 0)).toEqual([]);
+  });
+});
+
 describe("applyMarksForEdit", () => {
   it("shifts marks after the insertion and extends marks around typed text", () => {
     const marks = [mark("bold", 0, 4), mark("italic", 6, 8)];
@@ -234,6 +248,38 @@ describe("applyMarksForEdit", () => {
       applyMarksForEdit(marks, { start: 1, end: 6, insertedLength: 0 }),
     ).toEqual([mark("code", 1, 4)]);
   });
+
+  it("applies explicit caret marks instead of inheriting from neighbours", () => {
+    const marks = [mark("bold", 0, 4)];
+
+    expect(
+      applyMarksForEdit(marks, {
+        start: 4,
+        end: 4,
+        insertedLength: 2,
+        insertedMarkTypes: [],
+      }),
+    ).toEqual([mark("bold", 0, 4)]);
+
+    expect(
+      applyMarksForEdit([], {
+        start: 0,
+        end: 0,
+        insertedLength: 3,
+        insertedMarkTypes: ["bold", "italic"],
+      }),
+    ).toEqual([mark("bold", 0, 3), mark("italic", 0, 3)]);
+
+    expect(
+      applyMarksForEdit(marks, {
+        start: 4,
+        end: 4,
+        insertedLength: 1,
+        inheritFormatting: false,
+        insertedMarkTypes: ["italic"],
+      }),
+    ).toEqual([mark("bold", 0, 4)]);
+  });
 });
 
 describe("reconcileMarksAfterTextChange", () => {
@@ -272,6 +318,14 @@ describe("reconcileMarksAfterTextChange", () => {
       "hola mundo",
     );
     expect(erased).toEqual([mark("highlight", 5, 10)]);
+  });
+
+  it("honours explicit caret marks when reconciling typed text", () => {
+    expect(
+      reconcileMarksAfterTextChange([], "hola", "hola!", {
+        insertedMarkTypes: ["bold"],
+      }),
+    ).toEqual([mark("bold", 4, 5)]);
   });
 });
 

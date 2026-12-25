@@ -59,11 +59,13 @@ Cuentas reales, sincronización y migración de datos locales:
   (plantilla en `.env.example`). Hosting en Vercel.
 - **Formato inline en el editor** (disponible para todos los usuarios, sin
   gating): negrita, cursiva, subrayado, resaltado, código en línea y limpiar
-  formato sobre la selección, más tamaño de texto en 3 pasos
+  formato. Con selección se aplica al texto marcado; sin selección, el formato
+  queda activo para lo que se escriba después. Sin selección, «Limpiar
+  formato» limpia toda la nota. Tamaño de texto en 3 pasos
   (`sm | md | lg`) persistido en `mynotes:editor-text-size`. El cuerpo sigue
   siendo texto plano; el formato se guarda como rangos `marks` en la nota
-  (ADR 0005) y el resaltado cambia por tema (amarillo pastel en claro, menta
-  pastel en oscuro). `firestore.rules` admite `marks` (lista ≤ 2000).
+  (ADR 0005 y 0006) y el resaltado cambia por tema (amarillo pastel en claro,
+  menta pastel en oscuro). `firestore.rules` admite `marks` (lista ≤ 2000).
 
 ### Deuda conocida / candidatos a limpieza
 

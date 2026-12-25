@@ -153,9 +153,11 @@ Reglas de ubicación:
   editor intercepta pegado a `text/plain` y expón solo `text/plain` al
   copiar/cortar; «Copiar» la nota también es texto plano.
 - Las reglas de formato inline (normalizar, activar/desactivar, limpiar rango,
-  reconciliar ediciones y construir segmentos) viven en
+  marcas en el cursor, reconciliar ediciones y construir segmentos) viven en
   `src/domain/formatting.ts`, son puras y se testean en `formatting.test.ts`.
   El editor no debe construir HTML con `innerHTML` ni confiar en HTML pegado.
+  Sin selección, activar un formato deja ese estilo listo para el siguiente
+  texto; «Limpiar formato» sin selección limpia toda la nota.
 - Al eliminar una carpeta, sus notas se conservan en la raíz ("Sin carpeta").
 - Los límites de negocio viven en `NOTE_LIMITS` (`src/domain/notes.ts`):
   profundidad 5, 5 notas por carpeta, invitado 1 carpeta / 2 notas, nombre de

@@ -173,9 +173,10 @@ Claves de almacenamiento locales (no romper sin migración):
 2. **Editar contenido y formato inline:** el editor es un `contentEditable`
    controlado que renderiza el texto plano y los rangos `marks` como spans
    temáticos (`negrita`, `cursiva`, `subrayado`, `resaltado`, `código`). La
-   barra de formato aplica/desactiva marcas sobre la selección y
-   «Limpiar formato» las quita todas del rango seleccionado (también con todo
-   el texto seleccionado). La edición, el borrado y el pegado en texto plano
+   barra de formato aplica/desactiva marcas sobre la selección; sin selección,
+   activa o desactiva el formato de lo que se escriba a continuación.
+   «Limpiar formato» quita las marcas del rango seleccionado o, si no hay
+   selección, de toda la nota. La edición, el borrado y el pegado en texto plano
    reconcilian los rangos (`src/domain/formatting.ts`); el deshacer/rehacer es
    propio del editor. Actualización optimista + `repo.saveNote`; si falla y no
    hay tecleo más reciente, se revierte contenido y formato. El resaltado usa

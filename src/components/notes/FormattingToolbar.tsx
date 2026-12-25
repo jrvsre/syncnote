@@ -76,22 +76,19 @@ export function FormattingToolbar({
         >
           {FORMAT_BUTTONS.map((button) => {
             const Icon = button.icon;
-            const active = hasSelection && activeMarks.includes(button.type);
-            const title = hasSelection
-              ? `${button.label}${button.shortcut ? ` (${button.shortcut})` : ""}`
-              : "Selecciona texto para aplicar este formato";
+            const active = activeMarks.includes(button.type);
+            const title = `${button.label}${button.shortcut ? ` (${button.shortcut})` : ""}`;
             return (
               <button
                 key={button.type}
                 type="button"
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => onToggleMark(button.type)}
-                disabled={!hasSelection}
                 aria-label={button.label}
                 aria-pressed={active}
                 title={title}
                 className={cn(
-                  "focus-ring flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors disabled:cursor-not-allowed disabled:opacity-35",
+                  "focus-ring flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors",
                   active
                     ? "bg-accent-soft text-accent"
                     : "text-ink-soft hover:bg-hover hover:text-ink",
@@ -111,14 +108,13 @@ export function FormattingToolbar({
             type="button"
             onMouseDown={(event) => event.preventDefault()}
             onClick={onClearFormatting}
-            disabled={!hasSelection}
             aria-label="Limpiar formato"
             title={
               hasSelection
                 ? "Limpiar formato de la selección"
-                : "Selecciona texto para limpiar su formato"
+                : "Limpiar formato de toda la nota"
             }
-            className="focus-ring flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 text-[12px] font-medium text-ink-soft transition-colors hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-35"
+            className="focus-ring flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 text-[12px] font-medium text-ink-soft transition-colors hover:bg-hover hover:text-ink"
           >
             <RemoveFormatting
               className="size-4"
