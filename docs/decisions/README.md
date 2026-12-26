@@ -13,11 +13,14 @@ anterior (no se reescribe el historial).
 - [0005 — Formato inline como rangos sobre texto plano](0005-formato-inline-por-rangos.md)
 - [0006 — Formato en el cursor y limpiar toda la nota](0006-formato-en-el-cursor.md)
 - [0007 — Tabulación por párrafo con un punto por línea](0007-tabulacion-por-parrafo.md)
+- [0008 — Portapapeles con los formatos soportados](0008-portapapeles-con-formatos-soportados.md)
 
 > Nota: el ADR 0005 precisa la regla «sin HTML enriquecido» de los ADR
 > anteriores: el cuerpo sigue siendo texto plano y el formato se guarda como
 > rangos `marks`, nunca como HTML. El ADR 0006 añade el formato de tecleo sin
-> selección y la limpieza de toda la nota.
+> selección y la limpieza de toda la nota. El ADR 0008 reemplaza la regla de
+> portapapeles solo `text/plain` del ADR 0005: copiar y pegar conservan los
+> formatos soportados, y la nota sigue sin guardar HTML.
 
 ## Plantilla
 

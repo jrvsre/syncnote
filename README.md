@@ -68,10 +68,11 @@ Firebase; el modo invitado local sigue funcionando.
   texto tiene 3 pasos (`A−` / `A+`). El cuerpo sigue siendo texto plano y el
   formato se guarda como rangos `marks` (nunca HTML); el resaltado cambia
   con el tema (amarillo pastel en claro, menta pastel en oscuro).
-- **Pegado y copiado en texto plano**: se intercepta el pegado y solo se lee
-  `text/plain` en la posición del cursor. Al copiar o cortar solo se expone
-  `text/plain`, también en modo oscuro; el botón «Copiar» de la nota copia
-  siempre texto plano. El formato de la nota no viaja en el portapapeles.
+- **Pegado y copiado con formato compatible**: al copiar o cortar, la nota
+  lleva texto plano y el formato que ya soporta (negrita, cursiva, subrayado,
+  resaltado y código). Al pegar desde Slack u otra app, esos mismos formatos
+  se conservan. El cuerpo sigue siendo texto plano; el HTML del portapapeles
+  no se guarda.
 - **Tabulación por párrafos**: el botón de puntos, `Tab` y `Shift+Tab`
   tabulan la línea del cursor o cada párrafo de la selección. Cada párrafo
   lleva su propio `• `; dos párrafos producen dos puntos.

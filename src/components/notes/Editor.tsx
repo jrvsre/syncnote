@@ -31,6 +31,7 @@ import {
   applyMarksForEdit,
   buildTextSegments,
   clearMarksInRange,
+  normalizeMarks,
   continueParagraphTabOnEnter,
   getActiveMarkTypes,
   getMarkTypesAtOffset,
@@ -53,6 +54,11 @@ import {
   NOTE_LIMITS,
 } from "@/domain/notes";
 import type { Folder } from "@/domain/notes";
+import {
+  clipboardPayloadForRange,
+  readClipboardPayload,
+  serializeClipboardHtml,
+} from "@/lib/clipboard-formatting";
 import { cn } from "@/lib/cn";
 import { useNotesStore } from "@/store/notes-store";
 
@@ -995,7 +1001,11 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
     return true;
   }
 
-  function insertPlainText(text: string, inheritFormatting: boolean) {
+  function insertPlainText(
+    text: string,
+    inheritFormatting: boolean,
+    insertedMarks: readonly TextMark[] = [],
+  ) {
     const element = editorRef.current;
     if (!element) return;
     const range =
@@ -1007,7 +1017,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
     const previous = contentRef.current;
     const nextContent =
       previous.slice(0, range.start) + text + previous.slice(range.end);
-    const nextMarks = applyMarksForEdit(marksRef.current, {
+    const editedMarks = applyMarksForEdit(marksRef.current, {
       start: range.start,
       end: range.end,
       insertedLength: text.length,
@@ -1016,6 +1026,20 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
         ? typingMarksRef.current
         : undefined,
     });
+    const nextMarks =
+      insertedMarks.length === 0
+        ? editedMarks
+        : normalizeMarks(
+            [
+              ...editedMarks,
+              ...insertedMarks.map((mark) => ({
+                type: mark.type,
+                start: mark.start + range.start,
+                end: mark.end + range.start,
+              })),
+            ],
+            nextContent.length,
+          );
     const caret = range.start + text.length;
     rewriteState(nextContent, nextMarks, { start: caret, end: caret }, {
       historyKind: "command",
@@ -1237,75 +1261,67 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
   }
 
   /**
-   * Plain-text-only paste: cancels the browser default, reads exclusively
-   * `text/plain` and inserts it unformatted at the selection. No HTML, fonts,
-   * colours, links or bold marks from the clipboard can enter the note.
+   * Paste keeps the formats the editor supports. HTML is parsed into plain
+   * text plus marks; it is never inserted into the note. If the clipboard has
+   * no usable HTML, the plain text is inserted without formatting.
    */
   function handlePaste(event: ClipboardEvent<HTMLDivElement>) {
     event.preventDefault();
-    const raw = event.clipboardData.getData("text/plain");
-    const plainText = raw.replace(/\r\n?/g, "\n").replace(/\u0000/g, "");
+    const payload = readClipboardPayload(
+      event.clipboardData.getData("text/html"),
+      event.clipboardData.getData("text/plain"),
+    );
+    const plainText = payload.content.replace(/\u0000/g, "");
     if (!plainText) return;
-    insertPlainText(plainText, false);
+    insertPlainText(plainText, false, payload.marks);
   }
 
-  function selectedPlainText(element: HTMLDivElement): string | null {
+  function selectedRange(element: HTMLDivElement): SelectionRange | null {
     const live = getSelectionOffsets(element);
     if (live && live.end > live.start) {
-      const range = clampRange(live, contentRef.current.length);
-      return contentRef.current.slice(range.start, range.end);
+      return clampRange(live, contentRef.current.length);
     }
-
-    const selection = window.getSelection();
-    if (
-      selection &&
-      selection.rangeCount > 0 &&
-      !selection.isCollapsed &&
-      element.contains(selection.anchorNode) &&
-      element.contains(selection.focusNode)
-    ) {
-      return selection.toString().replace(/\u00a0/g, " ");
-    }
-
     if (live) return null;
-
     const stored = getStoredRange();
-    if (stored && stored.end > stored.start) {
-      return contentRef.current.slice(stored.start, stored.end);
-    }
+    if (stored && stored.end > stored.start) return stored;
     return null;
   }
 
-  function writePlainClipboard(
+  function writeFormattedClipboard(
     event: ClipboardEvent<HTMLDivElement>,
-    text: string,
+    range: SelectionRange,
   ) {
+    const payload = clipboardPayloadForRange(
+      contentRef.current,
+      marksRef.current,
+      range.start,
+      range.end,
+    );
     event.preventDefault();
     event.clipboardData.clearData();
-    event.clipboardData.setData("text/plain", text);
+    event.clipboardData.setData("text/plain", payload.content);
+    event.clipboardData.setData(
+      "text/html",
+      serializeClipboardHtml(payload.content, payload.marks),
+    );
   }
 
   /**
-   * Copy only exposes `text/plain`. Even with inline formatting and dark mode,
-   * the clipboard never carries HTML, background colours or styles.
+   * Copy writes plain text plus semantic HTML for the supported marks, so
+   * Slack and the editor can show the same bold, italic, underline, highlight
+   * and code. Theme colours are not included.
    */
   function handleCopy(event: ClipboardEvent<HTMLDivElement>) {
-    const text = selectedPlainText(event.currentTarget);
-    if (text === null) return;
-    writePlainClipboard(event, text);
+    const range = selectedRange(event.currentTarget);
+    if (!range) return;
+    writeFormattedClipboard(event, range);
   }
 
   function handleCut(event: ClipboardEvent<HTMLDivElement>) {
-    const element = event.currentTarget;
-    const text = selectedPlainText(element);
-    const live = getSelectionOffsets(element);
-    const range =
-      live && live.end > live.start
-        ? clampRange(live, contentRef.current.length)
-        : getStoredRange();
-    if (text === null || !range || range.end <= range.start) return;
+    const range = selectedRange(event.currentTarget);
+    if (!range) return;
 
-    writePlainClipboard(event, text);
+    writeFormattedClipboard(event, range);
     const previous = contentRef.current;
 
     const nextContent =
@@ -1328,8 +1344,18 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
       return;
     }
     try {
-      await navigator.clipboard.writeText(text);
-      toast.success("Texto copiado en texto plano");
+      const html = serializeClipboardHtml(text, marksRef.current);
+      if (typeof ClipboardItem !== "undefined" && navigator.clipboard.write) {
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            "text/plain": new Blob([text], { type: "text/plain" }),
+            "text/html": new Blob([html], { type: "text/html" }),
+          }),
+        ]);
+      } else {
+        await navigator.clipboard.writeText(text);
+      }
+      toast.success("Nota copiada");
     } catch {
       toast.error("No se pudo copiar al portapapeles.");
     }
@@ -1372,8 +1398,8 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
           <button
             type="button"
             onClick={() => void handleCopyAll()}
-            aria-label="Copiar nota en texto plano"
-            title="Copiar nota en texto plano"
+            aria-label="Copiar nota"
+            title="Copiar nota"
             className="focus-ring flex h-8 items-center gap-1.5 rounded-lg px-2 text-[12px] font-medium text-muted transition-colors hover:bg-hover hover:text-ink"
           >
             <Copy className="size-4" strokeWidth={1.8} aria-hidden="true" />
@@ -1451,7 +1477,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
               {words} {words === 1 ? "palabra" : "palabras"}
             </span>
             <span className="hidden sm:inline">
-              Pegar y copiar siempre en texto plano
+              Pegar y copiar conservan el formato compatible
             </span>
           </div>
         </footer>

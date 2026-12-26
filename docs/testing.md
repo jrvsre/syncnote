@@ -26,6 +26,7 @@ Los tests van **colocados junto al archivo que prueban** (misma carpeta):
 ```
 src/domain/notes.test.ts                     Reglas puras, queries y transiciones
 src/domain/formatting.test.ts                Marcas inline: normalizar, toggle, limpiar, reconciliar, segmentos
+src/lib/clipboard-formatting.test.ts         HTML del portapapeles: serializar y leer formatos soportados
 src/data/LocalGuestRepository.test.ts        Persistencia local + límites + migración
 src/data/FirebaseRepository.test.ts          Firestore fake: límites de cuenta, batch, snapshot
 src/data/MemoryFirestoreDriver.ts            Driver Firestore en memoria para tests
@@ -78,7 +79,8 @@ Notas:
 | Capa | Qué cubrir |
 | --- | --- |
 | `src/domain/notes.ts` | Límites (`NOTE_LIMITS`), validadores (`validateCreateFolder`, `validateNewNote`, `validateMoveNote`, `validateFolderName`), transiciones (`moveNoteInList`, `applyFolderDeletion`), queries (`getFolderPath`, `deriveNoteTitle`, etc.) incluyendo casos límite y entradas inválidas. |
-| `src/domain/formatting.ts` | `normalizeMarks`, `parseStoredMarks`, `toggleMark`, `clearMarksInRange`, `getActiveMarkTypes`, `getMarkTypesAtOffset`, `applyMarksForEdit` (incluida herencia explícita en el cursor), `reconcileMarksAfterTextChange`, `diffTextEdit`, `buildTextSegments`, tabulación por párrafo (`toggleParagraphTabs`, continuar/quitar el punto) y límites de `marks`, incluyendo rangos fuera de límites, solapes, splits y pegado sin herencia. |
+| `src/domain/formatting.ts` | `normalizeMarks`, `parseStoredMarks`, `toggleMark`, `clearMarksInRange`, `getActiveMarkTypes`, `getMarkTypesAtOffset`, `applyMarksForEdit` (incluida herencia explícita en el cursor), `reconcileMarksAfterTextChange`, `diffTextEdit`, `buildTextSegments`, `sliceMarks`, tabulación por párrafo (`toggleParagraphTabs`, continuar/quitar el punto) y límites de `marks`, incluyendo rangos fuera de límites, solapes, splits y pegado sin herencia. |
+| `src/lib/clipboard-formatting.ts` | Serializar marcas a HTML semántico, leer código/negrita/cursiva/subrayado/resaltado desde HTML de Slack o de la propia nota, saltos de línea, y el fallback a texto plano. |
 | `src/data/LocalGuestRepository.ts` | Persistencia entre instancias, validación duplicada de reglas con `DomainRuleError`, corrupción/ausencia de storage, notas antiguas sin `marks`, `dump` / `bulkInsert` / `clear`. Comparte la suite de contrato. |
 | `src/data/FirebaseRepository.ts` | Suite de contrato + cupo de cuenta (varios folders, >2 notas), límite de 5 notas por carpeta y 5 niveles, serialización de escrituras, rollback de batch al borrar carpeta, forma de los documentos (incluido `marks` como rangos), notas antiguas sin `marks`, `marks` corruptos, documentos corruptos e `importGuestSnapshot` (éxito atómico con `marks`, fallo sin efectos, validación previa). |
 | `src/data/MemoryFirestoreDriver.ts` | Infraestructura de tests: no se prueba en aislamiento; replica `list`/`set`/`delete`/`commit` atómico y fallos simulados. |
