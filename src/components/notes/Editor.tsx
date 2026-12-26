@@ -1545,7 +1545,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
               </>
             ) : (
               <>
-                <Check className="size-3.5 text-accent" strokeWidth={2.2} aria-hidden="true" />
+                <Check className="size-3.5 text-success" strokeWidth={2.2} aria-hidden="true" />
                 {t("saved")}
               </>
             )}

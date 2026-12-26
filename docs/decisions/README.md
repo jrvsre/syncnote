@@ -19,6 +19,7 @@ anterior (no se reescribe el historial).
 - [0011 — Papelera de notas con retención de 10 días](0011-papelera-de-notas.md)
 - [0012 — Límites de cuenta, papelera, idioma y ajustes](0012-limites-idioma-y-ajustes.md)
 - [0013 — Carpetas en la papelera](0013-carpetas-en-la-papelera.md)
+- [0014 — Paleta fría alineada con el logo](0014-paleta-fria-alineada-con-el-logo.md)
 
 > Nota: el ADR 0005 precisa la regla «sin HTML enriquecido» de los ADR
 > anteriores: el cuerpo sigue siendo texto plano y el formato se guarda como
