@@ -78,9 +78,11 @@ Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
 - El cuerpo de la nota es texto plano: no guardes HTML enriquecido. El formato
   inline (negrita, cursiva, subrayado, resaltado y código) se persiste aparte
   como rangos `marks` (`{ type, start, end }[]`, ver `src/domain/formatting.ts`)
-  sobre ese texto; nunca como HTML. Pegar/copiar/cortar expone solo
-  `text/plain`, tampoco en modo oscuro. La tabulación es por párrafo: cada
-  línea afectada recibe su propio prefijo `• ` en el texto plano.
+  sobre ese texto; nunca como HTML. Copiar y cortar escriben `text/plain` y
+  HTML semántico de los formatos soportados; pegar lee ese HTML y lo convierte
+  otra vez en `marks`. El HTML del portapapeles no se guarda ni se inserta en
+  la nota. La tabulación es por párrafo: cada línea afectada recibe su propio
+  prefijo `• ` en el texto plano.
 - El formato inline está disponible para todos los usuarios (invitado y
   cuentas) sin gating; el tamaño de texto del editor tiene 3 pasos
   (`sm | md | lg`) y se guarda como preferencia UI en

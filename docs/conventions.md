@@ -16,7 +16,7 @@ Si algo no encaja en la tabla, probablemente estés mezclando capas: consulta
 | Componentes de la feature de notas | `src/components/notes/` | `NotesApp.tsx`, `Sidebar.tsx`, `Editor.tsx`, `FormattingToolbar.tsx`, `DragProvider.tsx` |
 | Componentes de autenticación | `src/components/auth/` | `AuthDialog.tsx` |
 | Componentes reutilizables sin lógica de negocio | `src/components/ui/` | `Modal.tsx`, `ConfirmDialog.tsx` |
-| Utilidades genéricas | `src/lib/` | `src/lib/cn.ts` |
+| Utilidades genéricas | `src/lib/` | `src/lib/cn.ts`, `src/lib/clipboard-formatting.ts` |
 | Rutas, layout, metadata, estilos globales | `src/app/` | `layout.tsx`, `page.tsx`, `globals.css` |
 | Tests unitarios | Junto al archivo fuente | `src/domain/notes.test.ts` |
 | Tests de integración | Junto al módulo o en `src/data/` / `src/store/` | `src/store/notes-store.test.ts` |
@@ -150,14 +150,15 @@ Reglas de ubicación:
 - El cuerpo de la nota es texto plano: no persistas HTML enriquecido. El
   formato inline se guarda aparte como `marks` (`{ type, start, end }[]` sobre
   `content`); la UI lo renderiza con spans y reconcilia rangos al editar. El
-  editor intercepta pegado a `text/plain` y expón solo `text/plain` al
-  copiar/cortar; «Copiar» la nota también es texto plano. La tabulación
-  escribe un `• ` por párrafo en ese mismo texto.
+  editor copia y pega los formatos soportados mediante HTML semántico en el
+  portapapeles, y convierte ese HTML a `marks` al pegar. El HTML no se
+  persiste. La tabulación escribe un `• ` por párrafo en el texto plano.
 - Las reglas de formato inline (normalizar, activar/desactivar, limpiar rango,
   marcas en el cursor, reconciliar ediciones, construir segmentos y tabular
   párrafos con un punto `• ` por línea) viven en `src/domain/formatting.ts`,
   son puras y se testean en `formatting.test.ts`.
-  El editor no debe construir HTML con `innerHTML` ni confiar en HTML pegado.
+  El editor no debe construir el DOM de la nota con `innerHTML`. El HTML del
+  portapapeles se parsea a texto y `marks`; no se inserta en la nota.
   Sin selección, activar un formato deja ese estilo listo para el siguiente
   texto; «Limpiar formato» sin selección limpia toda la nota.
 - Al eliminar una carpeta, sus notas se conservan en la raíz ("Sin carpeta").

@@ -178,7 +178,7 @@ Claves de almacenamiento locales (no romper sin migración):
    «Limpiar formato» quita las marcas del rango seleccionado o, si no hay
    selección, de toda la nota. La tabulación actúa por párrafo: cada línea
    afectada recibe o pierde su propio prefijo `• ` en el texto plano. La
-   edición, el borrado y el pegado en texto plano reconcilian los rangos
+   edición, el borrado y el pegado reconcilian los rangos
    (`src/domain/formatting.ts`); el deshacer/rehacer es propio del editor. Actualización optimista + `repo.saveNote`; si falla y no
    hay tecleo más reciente, se revierte contenido y formato. El resaltado usa
    tokens por tema (amarillo pastel en claro, menta pastel con tinta oscura en
@@ -201,7 +201,8 @@ Claves de almacenamiento locales (no romper sin migración):
 
 - El cuerpo de la nota es siempre texto plano: no se guarda ni se expone HTML
   enriquecido. El formato inline se modela como rangos `marks` separados del
-  texto y el portapapeles solo usa `text/plain`.
+  texto. El portapapeles lleva `text/plain` y HTML semántico de los formatos
+  soportados; al pegar, ese HTML se convierte en `marks` y no se guarda.
 - Las reglas de negocio puras viven en `src/domain/` (`notes.ts` y
   `formatting.ts`); las transiciones reciben `now` cuando necesitan fecha para
   poder testearlas y reutilizarlas en Expo. Las reglas inline están disponibles

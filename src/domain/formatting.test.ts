@@ -16,6 +16,7 @@ import {
   paragraphTabsActive,
   removeParagraphTabOnBackspace,
   toggleMark,
+  sliceMarks,
   toggleParagraphTabs,
 } from "./formatting";
 import type { TextMark } from "./formatting";
@@ -420,6 +421,13 @@ describe("paragraph tabulation", () => {
     expect(result?.content).toBe("hola");
     expect(result?.start).toBe(0);
     expect(removeParagraphTabOnBackspace("• hola", [], 3)).toBeNull();
+  });
+
+  it("slices marks to the copied range", () => {
+    expect(sliceMarks([mark("code", 2, 8), mark("bold", 0, 3)], 2, 6)).toEqual([
+      mark("bold", 0, 1),
+      mark("code", 0, 4),
+    ]);
   });
 
   it("does not treat a tab-only draft as substantive text", () => {

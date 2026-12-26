@@ -486,6 +486,29 @@ export function buildTextSegments(
   return segments;
 }
 
+/** Marks that overlap `[start, end)`, shifted so the slice starts at 0. */
+export function sliceMarks(
+  marks: readonly TextMark[],
+  start: number,
+  end: number,
+): TextMark[] {
+  const rangeStart = Math.max(0, Math.floor(start));
+  const rangeEnd = Math.max(rangeStart, Math.floor(end));
+  const sliced: TextMark[] = [];
+  for (const mark of marks) {
+    if (!isTextMarkType(mark.type)) continue;
+    const nextStart = Math.max(mark.start, rangeStart);
+    const nextEnd = Math.min(mark.end, rangeEnd);
+    if (nextEnd <= nextStart) continue;
+    sliced.push({
+      type: mark.type,
+      start: nextStart - rangeStart,
+      end: nextEnd - rangeStart,
+    });
+  }
+  return normalizeMarks(sliced, rangeEnd - rangeStart);
+}
+
 /* -------------------------------------------------------------------------- */
 /*                         Paragraph tabulation dots                          */
 /* -------------------------------------------------------------------------- */
