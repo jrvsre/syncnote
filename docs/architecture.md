@@ -235,3 +235,4 @@ Claves de almacenamiento locales (no romper sin migración):
 - `docs/testing.md` — ubicación y estrategia de tests.
 - `docs/decisions/` — ADRs con las decisiones de arquitectura.
 - `docs/roadmap.md` — estado y dirección del proyecto.
+- `docs/todo.md` — backlog de pendientes.
