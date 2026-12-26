@@ -31,11 +31,16 @@ import {
   applyMarksForEdit,
   buildTextSegments,
   clearMarksInRange,
+  continueParagraphTabOnEnter,
   getActiveMarkTypes,
   getMarkTypesAtOffset,
+  paragraphTabsActive,
   reconcileMarksAfterTextChange,
+  removeParagraphTabOnBackspace,
+  setParagraphTabs,
   TEXT_MARK_TYPES,
   toggleMark,
+  toggleParagraphTabs,
 } from "@/domain/formatting";
 import type {
   EditorTextSize,
@@ -859,8 +864,8 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
 
   function editorCaretRange(): SelectionRange {
     return (
-      getStoredRange() ??
-      getDomRange() ?? {
+      getDomRange() ??
+      getStoredRange() ?? {
         start: contentRef.current.length,
         end: contentRef.current.length,
       }
@@ -893,6 +898,28 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
       applySelectionState(applied, selectionRef, setSelection);
     }
     recordHistory("command");
+  }
+
+  function applyParagraphTabAction(action: "toggle" | "indent" | "outdent") {
+    const range = editorCaretRange();
+    const content = contentRef.current;
+    const result =
+      action === "toggle"
+        ? toggleParagraphTabs(content, marksRef.current, range.start, range.end)
+        : setParagraphTabs(
+            content,
+            marksRef.current,
+            range.start,
+            range.end,
+            action === "indent",
+          );
+    if (result.content === content) return;
+    rewriteState(
+      result.content,
+      result.marks,
+      { start: result.start, end: result.end },
+      { historyKind: "command" },
+    );
   }
 
   function clearFormatting() {
@@ -928,6 +955,45 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
   }
 
   /* ------------------------------- editing ------------------------------- */
+
+  function insertParagraphBreak() {
+    const range = editorCaretRange();
+    if (range.start === range.end) {
+      const continued = continueParagraphTabOnEnter(
+        contentRef.current,
+        marksRef.current,
+        range.start,
+      );
+      if (continued) {
+        rewriteState(
+          continued.content,
+          continued.marks,
+          { start: continued.start, end: continued.end },
+          { historyKind: "command" },
+        );
+        return;
+      }
+    }
+    insertPlainText("\n", true);
+  }
+
+  function removeTabBeforeCaret(): boolean {
+    const range = editorCaretRange();
+    if (range.start !== range.end) return false;
+    const removed = removeParagraphTabOnBackspace(
+      contentRef.current,
+      marksRef.current,
+      range.start,
+    );
+    if (!removed) return false;
+    rewriteState(
+      removed.content,
+      removed.marks,
+      { start: removed.start, end: removed.end },
+      { historyKind: "command" },
+    );
+    return true;
+  }
 
   function insertPlainText(text: string, inheritFormatting: boolean) {
     const element = editorRef.current;
@@ -1089,7 +1155,16 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
       !composingRef.current
     ) {
       event.preventDefault();
-      insertPlainText("\n", true);
+      insertParagraphBreak();
+      return;
+    }
+    if (
+      event.inputType === "deleteContentBackward" &&
+      !event.isComposing &&
+      !composingRef.current &&
+      removeTabBeforeCaret()
+    ) {
+      event.preventDefault();
       return;
     }
 
@@ -1138,7 +1213,18 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
 
     if (event.key === "Enter") {
       event.preventDefault();
-      insertPlainText("\n", true);
+      insertParagraphBreak();
+      return;
+    }
+
+    if (event.key === "Tab") {
+      event.preventDefault();
+      applyParagraphTabAction(event.shiftKey ? "outdent" : "indent");
+      return;
+    }
+
+    if (event.key === "Backspace" && removeTabBeforeCaret()) {
+      event.preventDefault();
     }
   }
 
@@ -1163,41 +1249,64 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
     insertPlainText(plainText, false);
   }
 
+  function selectedPlainText(element: HTMLDivElement): string | null {
+    const live = getSelectionOffsets(element);
+    if (live && live.end > live.start) {
+      const range = clampRange(live, contentRef.current.length);
+      return contentRef.current.slice(range.start, range.end);
+    }
+
+    const selection = window.getSelection();
+    if (
+      selection &&
+      selection.rangeCount > 0 &&
+      !selection.isCollapsed &&
+      element.contains(selection.anchorNode) &&
+      element.contains(selection.focusNode)
+    ) {
+      return selection.toString().replace(/\u00a0/g, " ");
+    }
+
+    if (live) return null;
+
+    const stored = getStoredRange();
+    if (stored && stored.end > stored.start) {
+      return contentRef.current.slice(stored.start, stored.end);
+    }
+    return null;
+  }
+
+  function writePlainClipboard(
+    event: ClipboardEvent<HTMLDivElement>,
+    text: string,
+  ) {
+    event.preventDefault();
+    event.clipboardData.clearData();
+    event.clipboardData.setData("text/plain", text);
+  }
+
   /**
    * Copy only exposes `text/plain`. Even with inline formatting and dark mode,
    * the clipboard never carries HTML, background colours or styles.
    */
   function handleCopy(event: ClipboardEvent<HTMLDivElement>) {
-    const element = event.currentTarget;
-    const live = getSelectionOffsets(element);
-    const range =
-      live && live.end > live.start
-        ? clampRange(live, contentRef.current.length)
-        : getStoredRange();
-    if (!range || range.end <= range.start) return;
-
-    event.preventDefault();
-    event.clipboardData.setData(
-      "text/plain",
-      contentRef.current.slice(range.start, range.end),
-    );
+    const text = selectedPlainText(event.currentTarget);
+    if (text === null) return;
+    writePlainClipboard(event, text);
   }
 
   function handleCut(event: ClipboardEvent<HTMLDivElement>) {
     const element = event.currentTarget;
+    const text = selectedPlainText(element);
     const live = getSelectionOffsets(element);
     const range =
       live && live.end > live.start
         ? clampRange(live, contentRef.current.length)
         : getStoredRange();
-    if (!range || range.end <= range.start) return;
+    if (text === null || !range || range.end <= range.start) return;
 
-    event.preventDefault();
+    writePlainClipboard(event, text);
     const previous = contentRef.current;
-    event.clipboardData.setData(
-      "text/plain",
-      previous.slice(range.start, range.end),
-    );
 
     const nextContent =
       previous.slice(0, range.start) + previous.slice(range.end);
@@ -1288,6 +1397,12 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
         activeMarks={activeMarks}
         onToggleMark={toggleFormat}
         onClearFormatting={clearFormatting}
+        paragraphTabsActive={paragraphTabsActive(
+          content,
+          selection?.start ?? content.length,
+          selection?.end ?? content.length,
+        )}
+        onToggleParagraphTabs={() => applyParagraphTabAction("toggle")}
       />
 
       <div className="flex min-h-0 flex-1 flex-col">

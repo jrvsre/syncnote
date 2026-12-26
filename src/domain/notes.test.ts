@@ -298,6 +298,7 @@ describe("title and tree helpers", () => {
       "Comprar pan",
     );
     expect(deriveNoteTitle("   \n\n")).toBe("Nota sin título");
+    expect(deriveNoteTitle("• \n• Comprar pan")).toBe("Comprar pan");
   });
 
   it("caps titles at 120 characters with an ellipsis", () => {

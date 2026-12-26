@@ -6,6 +6,7 @@
  * every repository implementation (local guest, Firebase Firestore).
  */
 
+import { stripParagraphTab } from "./formatting";
 import type { TextMark } from "./formatting";
 
 export type { TextMark, TextMarkType } from "./formatting";
@@ -126,7 +127,7 @@ export function nextNotePosition(
 export function deriveNoteTitle(content: string): string {
   const firstLine = content
     .split(/\r?\n/)
-    .map((line) => line.trim())
+    .map((line) => stripParagraphTab(line).trim())
     .find((line) => line.length > 0);
 
   if (!firstLine) return "Nota sin título";
@@ -138,7 +139,11 @@ export function deriveNoteTitle(content: string): string {
 }
 
 export function countWords(content: string): number {
-  const trimmed = content.trim();
+  const withoutTabs = content
+    .split(/\r?\n/)
+    .map((line) => stripParagraphTab(line))
+    .join("\n");
+  const trimmed = withoutTabs.trim();
   if (!trimmed) return 0;
   return trimmed.split(/\s+/).length;
 }

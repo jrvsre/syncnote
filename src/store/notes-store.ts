@@ -9,6 +9,7 @@ import type { NotesBackend } from "@/data/backend";
 import type { GuestSnapshot, NotesRepository } from "@/data/notes-repository";
 import {
   EDITOR_TEXT_SIZES,
+  hasSubstantiveNoteText,
   normalizeMarks,
   reconcileMarksAfterTextChange,
 } from "@/domain/formatting";
@@ -538,7 +539,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
 
     archiveEmptyDraft: () => {
       const { draft } = get();
-      if (draft && draft.content.trim().length === 0) {
+      if (draft && !hasSubstantiveNoteText(draft.content)) {
         set({ draft: null });
       }
     },
@@ -550,7 +551,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       }
       // Blank draft is discarded before navigating anywhere else.
       const draft =
-        state.draft && state.draft.content.trim().length > 0
+        state.draft && hasSubstantiveNoteText(state.draft.content)
           ? state.draft
           : null;
       set({
@@ -572,7 +573,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       if (!note) return;
 
       const draft =
-        state.draft && state.draft.content.trim().length > 0
+        state.draft && hasSubstantiveNoteText(state.draft.content)
           ? state.draft
           : null;
 
@@ -596,7 +597,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       const state = get();
 
       // Clicking "+" with a blank draft already open just focuses that buffer.
-      if (state.draft && state.draft.content.trim().length === 0) {
+      if (state.draft && !hasSubstantiveNoteText(state.draft.content)) {
         set({
           selectedNoteId: null,
           renamingFolderId: null,
@@ -661,7 +662,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       };
 
       // Keep the buffer in memory while there is no real text yet.
-      if (content.trim().length === 0) {
+      if (!hasSubstantiveNoteText(content)) {
         set({ draft: nextDraft });
         return;
       }
@@ -892,7 +893,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         selectedFolderId: state.selectedFolderId,
         selectedNoteId: state.selectedNoteId,
         draft:
-          state.draft && state.draft.content.trim().length > 0
+          state.draft && hasSubstantiveNoteText(state.draft.content)
             ? state.draft
             : null,
         expandedFolderIds: state.expandedFolderIds,

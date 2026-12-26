@@ -151,10 +151,12 @@ Reglas de ubicación:
   formato inline se guarda aparte como `marks` (`{ type, start, end }[]` sobre
   `content`); la UI lo renderiza con spans y reconcilia rangos al editar. El
   editor intercepta pegado a `text/plain` y expón solo `text/plain` al
-  copiar/cortar; «Copiar» la nota también es texto plano.
+  copiar/cortar; «Copiar» la nota también es texto plano. La tabulación
+  escribe un `• ` por párrafo en ese mismo texto.
 - Las reglas de formato inline (normalizar, activar/desactivar, limpiar rango,
-  marcas en el cursor, reconciliar ediciones y construir segmentos) viven en
-  `src/domain/formatting.ts`, son puras y se testean en `formatting.test.ts`.
+  marcas en el cursor, reconciliar ediciones, construir segmentos y tabular
+  párrafos con un punto `• ` por línea) viven en `src/domain/formatting.ts`,
+  son puras y se testean en `formatting.test.ts`.
   El editor no debe construir HTML con `innerHTML` ni confiar en HTML pegado.
   Sin selección, activar un formato deja ese estilo listo para el siguiente
   texto; «Limpiar formato» sin selección limpia toda la nota.

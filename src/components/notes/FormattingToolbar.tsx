@@ -5,6 +5,7 @@ import {
   Code,
   Highlighter,
   Italic,
+  List,
   Minus,
   Plus,
   RemoveFormatting,
@@ -43,6 +44,8 @@ interface FormattingToolbarProps {
   activeMarks: readonly TextMarkType[];
   onToggleMark: (type: TextMarkType) => void;
   onClearFormatting: () => void;
+  paragraphTabsActive: boolean;
+  onToggleParagraphTabs: () => void;
 }
 
 export function FormattingToolbar({
@@ -50,6 +53,8 @@ export function FormattingToolbar({
   activeMarks,
   onToggleMark,
   onClearFormatting,
+  paragraphTabsActive,
+  onToggleParagraphTabs,
 }: FormattingToolbarProps) {
   const textSize = useNotesStore((state) => state.editorTextSize);
   const setEditorTextSize = useNotesStore((state) => state.setEditorTextSize);
@@ -98,6 +103,28 @@ export function FormattingToolbar({
               </button>
             );
           })}
+
+          <span
+            aria-hidden="true"
+            className="mx-1 h-5 w-px shrink-0 bg-line"
+          />
+
+          <button
+            type="button"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={onToggleParagraphTabs}
+            aria-label="Tabular párrafos"
+            aria-pressed={paragraphTabsActive}
+            title="Tabular párrafos (Tab)"
+            className={cn(
+              "focus-ring flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors",
+              paragraphTabsActive
+                ? "bg-accent-soft text-accent"
+                : "text-ink-soft hover:bg-hover hover:text-ink",
+            )}
+          >
+            <List className="size-4" strokeWidth={2} aria-hidden="true" />
+          </button>
 
           <span
             aria-hidden="true"

@@ -79,7 +79,8 @@ Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
   inline (negrita, cursiva, subrayado, resaltado y código) se persiste aparte
   como rangos `marks` (`{ type, start, end }[]`, ver `src/domain/formatting.ts`)
   sobre ese texto; nunca como HTML. Pegar/copiar/cortar expone solo
-  `text/plain`, tampoco en modo oscuro.
+  `text/plain`, tampoco en modo oscuro. La tabulación es por párrafo: cada
+  línea afectada recibe su propio prefijo `• ` en el texto plano.
 - El formato inline está disponible para todos los usuarios (invitado y
   cuentas) sin gating; el tamaño de texto del editor tiene 3 pasos
   (`sm | md | lg`) y se guarda como preferencia UI en
