@@ -87,7 +87,10 @@ Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
   cuentas) sin gating; el tamaño de texto del editor tiene 3 pasos
   (`sm | md | lg`) y se guarda como preferencia UI en
   `mynotes:editor-text-size` (no en la nota).
-- Al eliminar una carpeta, sus notas se conservan en la raíz ("Sin carpeta").
+- Al eliminar una carpeta sin notas, se borra de forma indefinida. Si tiene
+  notas, la carpeta y esas notas van a la papelera (`deletedAt`) durante 10
+  días. Restaurar o borrar respeta los cupos de notas y carpetas, dentro y
+  fuera de la papelera.
 - Al eliminar una nota, va a la papelera (`deletedAt`) durante 10 días. Se
   puede restaurar o vaciar la papelera; pasado el plazo se borra sola. Las
   notas en la papelera no cuentan para el cupo de invitado.

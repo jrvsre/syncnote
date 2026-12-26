@@ -20,7 +20,7 @@ import {
 } from "@/data/LocalGuestRepository";
 import { MemoryFirestoreDriver } from "@/data/MemoryFirestoreDriver";
 import { getNotesInFolder } from "@/domain/notes";
-import type { Note } from "@/domain/notes";
+import type { Folder, Note } from "@/domain/notes";
 import {
   configureNotesBackend,
   EDITOR_TEXT_SIZE_STORAGE_KEY,
@@ -74,9 +74,9 @@ function installBrowserStubs() {
   });
 }
 
-function readSnapshot(): { folders: unknown[]; notes: Note[] } | null {
+function readSnapshot(): { folders: Folder[]; notes: Note[] } | null {
   const raw = storage.getItem(GUEST_STORAGE_KEY);
-  return raw ? (JSON.parse(raw) as { folders: unknown[]; notes: Note[] }) : null;
+  return raw ? (JSON.parse(raw) as { folders: Folder[]; notes: Note[] }) : null;
 }
 
 function createFakeAuth() {
@@ -447,7 +447,7 @@ describe("folders and drag & drop moves", () => {
     expect(state.selectedFolderId).toBeNull();
   });
 
-  it("deleting a folder removes it and preserves its notes at the root", async () => {
+  it("deleting a folder with notes moves both to the trash", async () => {
     const folderId = (await useNotesStore
       .getState()
       .createFolder(null, "Temporal")) as string;
@@ -463,16 +463,33 @@ describe("folders and drag & drop moves", () => {
 
     const state = useNotesStore.getState();
     expect(state.folders).toHaveLength(0);
-    expect(state.notes).toHaveLength(2);
-    expect(state.selectedNoteId).toBe(insideNote.id);
+    expect(state.notes.map((note) => note.id)).toEqual([rootNote.id]);
+    expect(state.trashedFolders.map((folder) => folder.id)).toEqual([folderId]);
+    expect(state.trashedNotes.map((note) => note.id)).toEqual([insideNote.id]);
+    expect(state.selectedNoteId).toBeNull();
     expect(state.selectedFolderId).toBeNull();
 
-    const rootNotes = getNotesInFolder(state.notes, null);
-    expect(rootNotes.map((n) => n.id)).toEqual([rootNote.id, insideNote.id]);
-
     await Promise.resolve();
-    expect(readSnapshot()?.folders).toEqual([]);
-    expect(readSnapshot()?.notes.every((n) => n.folderId === null)).toBe(true);
+    expect(readSnapshot()?.folders[0]?.deletedAt).toBeTruthy();
+  });
+
+  it("shows the trash limit popup when a folder's notes would overflow it", async () => {
+    const first = typeNewNote("Suelta");
+    await useNotesStore.getState().deleteNote(first.id);
+    const folderId = (await useNotesStore
+      .getState()
+      .createFolder(null, "Llena")) as string;
+    useNotesStore.getState().setRenamingFolderId(null);
+    useNotesStore.getState().selectFolder(folderId);
+    typeNewNote("Uno");
+    typeNewNote("Dos");
+
+    await useNotesStore.getState().deleteFolder(folderId);
+
+    const state = useNotesStore.getState();
+    expect(state.upgradeModal).toEqual({ reason: "trash" });
+    expect(state.folders).toHaveLength(1);
+    expect(state.trashedNotes).toHaveLength(1);
   });
 
   it("deleting the selected note selects the next sibling or the folder view", async () => {

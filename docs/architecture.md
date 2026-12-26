@@ -75,7 +75,7 @@ invitado como Firebase se inicializan de forma perezosa para no tocar
 - `getFolders`, `getNotes` (solo notas activas; devuelven copias, no referencias mutables).
 - `createFolder`, `renameFolder`, `deleteFolder`, `moveFolder`.
 - `saveNote` (inserta o actualiza según `id`), `deleteNote` (mueve a la papelera).
-- `getTrashedNotes`, `restoreNote`, `deleteNoteForever`, `emptyTrash`, `purgeExpiredTrash`.
+- `getTrashedNotes`, `getTrashedFolders`, `restoreNote`, `restoreFolder`, `deleteNoteForever`, `deleteFolderForever`, `emptyTrash`, `purgeExpiredTrash`.
 - `Note` incluye `content` (texto plano) y `marks` (rangos de formato inline,
   nunca HTML). Los documentos/notas antiguos sin `marks` se leen como `[]`; al
   guardar solo texto sin `marks`, los rangos existentes se reconcilian con el
@@ -95,7 +95,7 @@ Implementaciones:
   - Datos por usuario en `users/{uid}/folders/{folderId}` y
     `users/{uid}/notes/{noteId}`; el id del documento es el id de la entidad y
     no se duplica en los campos.
-  - `folders`: `name`, `parentId`, `depth`, `createdAt`.
+  - `folders`: `name`, `parentId`, `depth`, `createdAt` y, si está en la papelera, `deletedAt`.
   - `notes`: `folderId`, `content`, `marks`, `position`, `createdAt`, `updatedAt` y, si está en la papelera, `deletedAt`.
     `content` es texto plano; `marks` es una lista acotada (≤ 2000) de rangos
     `{ type, start, end }` sobre `content`, nunca HTML. Las notas antiguas sin
@@ -103,8 +103,8 @@ Implementaciones:
     corruptos o fuera del texto.
   - Revalida las reglas de dominio con `isGuest: false`: 3 carpetas, 3 notas
     por carpeta, 5 notas en papelera, profundidad máxima 5 y nombre ≤ 80.
-  - `deleteFolder` aplica `applyFolderDeletion` y guarda borrados + notas
-    reubicadas en un único `writeBatch` atómico.
+  - `deleteFolder` aplica `applyFolderDeletion`: una carpeta vacía se borra;
+    una carpeta con notas pasa a la papelera con esas notas, en un batch.
   - Serializa mutaciones en orden (cola interna) para que ediciones rápidas del
     editor lleguen a Firestore en orden y gane la última.
   - Implementa `CloudNotesRepository.importGuestSnapshot()`: valida el
@@ -191,14 +191,16 @@ Claves de almacenamiento locales (no romper sin migración):
    recalcula posiciones) → guardado solo de las notas cambiadas. Las carpetas
    usan `validateMoveFolder` → `applyFolderMove`. Si el repositorio rechaza,
    rollback al estado anterior y toast.
-4. **Eliminar carpeta:** `applyFolderDeletion` borra el subárbol de carpetas y
-   mueve sus notas a la raíz ("Sin carpeta"); las notas nunca se eliminan en
-   cascada. En Firestore se aplica en un batch atómico.
+4. **Eliminar carpeta:** si el subárbol no tiene notas, `applyFolderDeletion`
+   lo borra de forma indefinida. Si tiene notas, la carpeta y esas notas van a
+   la papelera. Si las notas no caben en el cupo de papelera, no se borra y se
+   muestra el diálogo de límite. En Firestore se aplica en un batch atómico.
 5. **Papelera:** `deleteNote` guarda `deletedAt` y saca la nota de las listas
-   activas. Se puede restaurar o vaciar la papelera; a los 10 días
-   `purgeExpiredTrash` la borra de forma indefinida. Las notas en la papelera
-   no cuentan para el cupo de invitado ni para las 3 notas por carpeta. El
-   invitado puede tener 2 notas en la papelera; una cuenta, 5.
+   activas. Las carpetas con notas también pueden estar en la papelera. Se
+   puede restaurar o vaciar; a los 10 días `purgeExpiredTrash` borra lo
+   vencido. Restaurar una nota o una carpeta falla si el total activo de notas
+   o carpetas superaría el cupo. El invitado puede tener 2 notas en la
+   papelera; una cuenta, 5.
 6. **Límites:** invitado 1 carpeta / 2 notas / 2 en papelera. El dominio
    devuelve `GUEST_FOLDER_LIMIT`, `GUEST_NOTE_LIMIT` o `GUEST_TRASH_LIMIT`; el
    store lo traduce a `upgradeModal`. Las cuentas autenticadas tienen 3

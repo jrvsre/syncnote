@@ -31,15 +31,20 @@ const en = {
   days: "days",
   restore: "Restore",
   restoreNote: "Restore note: {title}",
+  restoreFolder: "Restore folder: {name}",
   deleteForever: "Delete forever",
   deleteForeverNote: "Delete forever: {title}",
+  deleteForeverFolder: "Delete folder forever: {name}",
   emptyTrash: "Empty trash",
   emptyTrashTitle: "Empty the trash?",
   emptyTrashBody:
-    "Notes in the trash will be deleted permanently. This cannot be undone.",
+    "Folders and notes in the trash will be deleted permanently. This cannot be undone.",
   deleteForeverTitle: "Delete this note forever?",
   deleteForeverBody:
     "The note will be deleted permanently. This cannot be undone.",
+  deleteForeverFolderTitle: "Delete this folder forever?",
+  deleteForeverFolderBody:
+    "The folder and the notes inside it will be deleted permanently. This cannot be undone.",
   collapseTrash: "Collapse trash",
   expandTrash: "Expand trash",
   guestMode: "Guest mode",
@@ -76,7 +81,9 @@ const en = {
   emptyFolder: "Empty folder",
   deleteFolderTitle: "Delete the folder “{name}”?",
   deleteFolderBody:
-    "Its notes will be kept in “No folder”. Subfolders will also be deleted. This cannot be undone.",
+    "The folder and its notes will stay in the trash for 10 days. Subfolders go with it.",
+  deleteFolderBodyEmpty:
+    "This folder has no notes, so it will be deleted permanently. Subfolders will also be deleted.",
   deleteFolderConfirm: "Delete folder",
   folderName: "Folder name",
   defaultFolderName: "New folder",
@@ -186,6 +193,7 @@ const en = {
     "Could not save the change. The last saved version was restored.",
   toastDeleteNote: "Could not delete the note. Try again.",
   toastRestoreNote: "Could not restore the note. Try again.",
+  toastRestoreFolder: "Could not restore the folder. Try again.",
   toastEmptyTrash: "Could not empty the trash. Try again.",
   toastCreateFolder: "Could not create the folder. Try again.",
   toastRenameFolder: "Could not rename the folder. Try again.",
@@ -263,15 +271,20 @@ const es: Record<MessageKey, string> = {
   days: "días",
   restore: "Restaurar",
   restoreNote: "Restaurar nota: {title}",
+  restoreFolder: "Restaurar carpeta: {name}",
   deleteForever: "Eliminar definitivamente",
   deleteForeverNote: "Eliminar definitivamente: {title}",
+  deleteForeverFolder: "Eliminar carpeta definitivamente: {name}",
   emptyTrash: "Vaciar papelera",
   emptyTrashTitle: "¿Vaciar la papelera?",
   emptyTrashBody:
-    "Las notas de la papelera se eliminarán de forma indefinida. Esta acción no se puede deshacer.",
+    "Las carpetas y notas de la papelera se eliminarán de forma indefinida. Esta acción no se puede deshacer.",
   deleteForeverTitle: "¿Eliminar esta nota para siempre?",
   deleteForeverBody:
     "La nota se eliminará de forma indefinida. Esta acción no se puede deshacer.",
+  deleteForeverFolderTitle: "¿Eliminar esta carpeta para siempre?",
+  deleteForeverFolderBody:
+    "La carpeta y las notas que contiene se eliminarán de forma indefinida. Esta acción no se puede deshacer.",
   collapseTrash: "Contraer papelera",
   expandTrash: "Expandir papelera",
   guestMode: "Modo invitado",
@@ -308,7 +321,9 @@ const es: Record<MessageKey, string> = {
   emptyFolder: "Carpeta vacía",
   deleteFolderTitle: "¿Eliminar la carpeta «{name}»?",
   deleteFolderBody:
-    "Las notas que contiene se conservarán en «Sin carpeta». Las subcarpetas también se eliminarán. Esta acción no se puede deshacer.",
+    "La carpeta y sus notas permanecerán en la papelera durante 10 días. Las subcarpetas irán con ella.",
+  deleteFolderBodyEmpty:
+    "Esta carpeta no tiene notas, así que se eliminará de forma indefinida. Las subcarpetas también se eliminarán.",
   deleteFolderConfirm: "Eliminar carpeta",
   folderName: "Nombre de la carpeta",
   defaultFolderName: "Nueva carpeta",
@@ -420,6 +435,7 @@ const es: Record<MessageKey, string> = {
     "No se pudo guardar el cambio. Se restauró la última versión guardada.",
   toastDeleteNote: "No se pudo eliminar la nota. Inténtalo de nuevo.",
   toastRestoreNote: "No se pudo restaurar la nota. Inténtalo de nuevo.",
+  toastRestoreFolder: "No se pudo restaurar la carpeta. Inténtalo de nuevo.",
   toastEmptyTrash: "No se pudo vaciar la papelera. Inténtalo de nuevo.",
   toastCreateFolder: "No se pudo crear la carpeta. Inténtalo de nuevo.",
   toastRenameFolder: "No se pudo renombrar la carpeta. Inténtalo de nuevo.",

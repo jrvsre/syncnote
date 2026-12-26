@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Feather,
   FileText,
+  Folder,
   FolderPlus,
   LoaderCircle,
   LogIn,
@@ -26,6 +27,8 @@ import {
   getChildFolders,
   getNotesInFolder,
   NOTE_LIMITS,
+  folderSubtreeIds,
+  trashRootFolders,
 } from "@/domain/notes";
 import { cn } from "@/lib/cn";
 import { useI18n } from "@/lib/use-i18n";
@@ -46,18 +49,28 @@ function trashDaysLeft(deletedAt: string): number {
 function TrashSection() {
   const { t } = useI18n();
   const trash = useNotesStore((state) => state.trashedNotes);
+  const trashedFolderList = useNotesStore((state) => state.trashedFolders);
   const restoreNote = useNotesStore((state) => state.restoreNote);
+  const restoreFolder = useNotesStore((state) => state.restoreFolder);
   const deleteNoteForever = useNotesStore((state) => state.deleteNoteForever);
+  const deleteFolderForever = useNotesStore((state) => state.deleteFolderForever);
   const emptyTrash = useNotesStore((state) => state.emptyTrash);
-  const [open, setOpen] = useState(trash.length > 0);
+  const trashRoots = trashRootFolders(trashedFolderList);
+  const trashedFolderIds = new Set(trashedFolderList.map((folder) => folder.id));
+  const looseNotes = trash.filter(
+    (note) => note.folderId === null || !trashedFolderIds.has(note.folderId),
+  );
+  const trashCount = trash.length;
+  const [open, setOpen] = useState(trashCount > 0);
   const [confirmEmpty, setConfirmEmpty] = useState(false);
   const [foreverId, setForeverId] = useState<string | null>(null);
-  const previousCount = useRef(trash.length);
+  const [foreverFolderId, setForeverFolderId] = useState<string | null>(null);
+  const previousCount = useRef(trashCount);
 
   useEffect(() => {
-    if (trash.length > previousCount.current) setOpen(true);
-    previousCount.current = trash.length;
-  }, [trash.length]);
+    if (trashCount > previousCount.current) setOpen(true);
+    previousCount.current = trashCount;
+  }, [trashCount]);
 
   return (
     <div className="mt-3 border-t border-line pt-2">
@@ -76,19 +89,74 @@ function TrashSection() {
         <Trash2 className="size-3" strokeWidth={2} aria-hidden="true" />
         <span>{t("trash")}</span>
         <span className="ml-auto text-[10px] font-medium tabular-nums tracking-normal">
-          {trash.length}
+          {trashCount}
         </span>
       </button>
 
       {open && (
         <div className="mt-1 space-y-0.5">
-          {trash.length === 0 ? (
+          {trashCount === 0 ? (
             <p className="px-3 py-1 text-[11px] italic text-muted/70">
               {t("trashEmpty")}
             </p>
           ) : (
             <>
-              {trash.map((note) => {
+              {trashRoots.map((folder) => {
+                const days = folder.deletedAt
+                  ? trashDaysLeft(folder.deletedAt)
+                  : NOTE_LIMITS.TRASH_RETENTION_DAYS;
+                const subtree = new Set(
+                  folderSubtreeIds(trashedFolderList, folder.id),
+                );
+                const folderNotes = trash.filter(
+                  (note) => note.folderId !== null && subtree.has(note.folderId),
+                );
+                return (
+                  <div key={folder.id} className="mx-1 rounded-lg px-2 py-1 text-ink-soft">
+                    <div className="flex items-center gap-1">
+                      <Folder className="size-3.5 shrink-0 text-muted" strokeWidth={1.9} aria-hidden="true" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[13px] leading-5">{folder.name}</p>
+                        <p className="text-[10px] text-muted">
+                          {days === 0
+                            ? t("trashDeletesToday")
+                            : t("trashDays", {
+                                count: days,
+                                unit: days === 1 ? t("day") : t("days"),
+                              })}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void restoreFolder(folder.id)}
+                        aria-label={t("restoreFolder", { name: folder.name })}
+                        title={t("restore")}
+                        className="focus-ring flex size-6 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-ink"
+                      >
+                        <RotateCcw className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setForeverFolderId(folder.id)}
+                        aria-label={t("deleteForeverFolder", { name: folder.name })}
+                        title={t("deleteForever")}
+                        className="focus-ring flex size-6 items-center justify-center rounded-md text-muted hover:bg-danger-soft hover:text-danger"
+                      >
+                        <Trash2 className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
+                      </button>
+                    </div>
+                    {folderNotes.map((note) => (
+                      <p
+                        key={note.id}
+                        className="truncate pl-5 text-[12px] leading-5 text-muted"
+                      >
+                        {deriveNoteTitle(note.content, t("untitledNote"))}
+                      </p>
+                    ))}
+                  </div>
+                );
+              })}
+              {looseNotes.map((note) => {
                 const title = deriveNoteTitle(note.content, t("untitledNote"));
                 const days = note.deletedAt
                   ? trashDaysLeft(note.deletedAt)
@@ -165,6 +233,19 @@ function TrashSection() {
           const id = foreverId;
           setForeverId(null);
           if (id) void deleteNoteForever(id);
+        }}
+      />
+      <ConfirmDialog
+        open={foreverFolderId !== null}
+        title={t("deleteForeverFolderTitle")}
+        description={t("deleteForeverFolderBody")}
+        confirmLabel={t("deleteForever")}
+        tone="danger"
+        onClose={() => setForeverFolderId(null)}
+        onConfirm={() => {
+          const id = foreverFolderId;
+          setForeverFolderId(null);
+          if (id) void deleteFolderForever(id);
         }}
       />
     </div>

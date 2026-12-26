@@ -18,6 +18,7 @@ import {
   activeNotes,
   applyFolderDeletion,
   applyFolderMove,
+  applyFolderRestore,
   createClientId,
   getFolderPath,
   getNotesInFolder,
@@ -25,12 +26,16 @@ import {
   moveNoteInList,
   nextNotePosition,
   NOTE_LIMITS,
+  trashedFolders,
   trashedNotes,
   validateCreateFolder,
+  validateDeleteFolder,
   validateFolderName,
   validateMoveFolder,
   validateMoveNote,
   validateNewNote,
+  validateRestoreFolder,
+  validateRestoreNote,
   validateTrashNote,
 } from "@/domain/notes";
 import type {
@@ -63,6 +68,7 @@ export interface NotesState {
   folders: Folder[];
   notes: Note[];
   trashedNotes: Note[];
+  trashedFolders: Folder[];
   selectedNoteId: string | null;
   selectedFolderId: string | null;
   draft: EphemeralDraft | null;
@@ -101,7 +107,9 @@ export interface NotesState {
   updateNoteContent: (noteId: string, content: string, marks?: TextMark[]) => void;
   deleteNote: (noteId: string) => Promise<void>;
   restoreNote: (noteId: string) => Promise<void>;
+  restoreFolder: (folderId: string) => Promise<void>;
   deleteNoteForever: (noteId: string) => Promise<void>;
+  deleteFolderForever: (folderId: string) => Promise<void>;
   emptyTrash: () => Promise<void>;
 
   createFolder: (parentId: string | null, name?: string) => Promise<string | null>;
@@ -302,13 +310,15 @@ function loadedState(
   auth: { user: AuthUser | null; authStatus: AuthStatus },
   initial: boolean,
 ): Partial<NotesState> {
+  const liveFolders = folders.filter((folder) => !folder.deletedAt);
   const expandedFolderIds: Record<string, boolean> = {};
-  for (const folder of folders) expandedFolderIds[folder.id] = true;
+  for (const folder of liveFolders) expandedFolderIds[folder.id] = true;
 
   const next: Partial<NotesState> = {
-    folders,
+    folders: liveFolders,
     notes: activeNotes(notes),
     trashedNotes: trashedNotes(notes),
+    trashedFolders: trashedFolders(folders),
     selectedNoteId: null,
     selectedFolderId: null,
     draft: null,
@@ -352,15 +362,16 @@ export const useNotesStore = create<NotesState>()((set, get) => {
 
     try {
       await guestRepo.purgeExpiredTrash();
-      const [folders, notes, trash] = await Promise.all([
+      const [folders, trashedFolderList, notes, trash] = await Promise.all([
         guestRepo.getFolders(),
+        guestRepo.getTrashedFolders(),
         guestRepo.getNotes(),
         guestRepo.getTrashedNotes(),
       ]);
       if (epoch !== sessionEpoch) return;
       set({
         ...loadedState(
-          folders,
+          [...folders, ...trashedFolderList],
           [...notes, ...trash],
           { user: null, authStatus: "guest" },
           initial,
@@ -396,12 +407,14 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     activeRepository = cloudRepo;
 
     let cloudFolders: Folder[];
+    let cloudTrashedFolders: Folder[];
     let cloudNotes: Note[];
     let cloudTrash: Note[];
     try {
       await cloudRepo.purgeExpiredTrash();
-      [cloudFolders, cloudNotes, cloudTrash] = await Promise.all([
+      [cloudFolders, cloudTrashedFolders, cloudNotes, cloudTrash] = await Promise.all([
         cloudRepo.getFolders(),
+        cloudRepo.getTrashedFolders(),
         cloudRepo.getNotes(),
         cloudRepo.getTrashedNotes(),
       ]);
@@ -418,6 +431,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
             get().authStatus === "initializing",
           ),
           trashedNotes: [],
+          trashedFolders: [],
         },
       );
       return;
@@ -438,6 +452,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       (guestSnapshot.folders.length > 0 || guestSnapshot.notes.length > 0);
     const cloudEmpty =
       cloudFolders.length === 0 &&
+      cloudTrashedFolders.length === 0 &&
       cloudNotes.length === 0 &&
       cloudTrash.length === 0;
 
@@ -462,6 +477,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
             console.error("No se pudo limpiar el almacenamiento local.", error);
           }
           cloudFolders = guestSnapshot.folders.map((folder) => ({ ...folder }));
+          cloudTrashedFolders = [];
           cloudNotes = guestSnapshot.notes.map((note) => ({ ...note }));
           cloudTrash = [];
           if (epoch === sessionEpoch) {
@@ -476,7 +492,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     if (epoch !== sessionEpoch) return;
     set(
       loadedState(
-        cloudFolders,
+        [...cloudFolders, ...cloudTrashedFolders],
         [...cloudNotes, ...cloudTrash],
         { user: authUser, authStatus: "authenticated" },
         get().authStatus === "initializing",
@@ -502,6 +518,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     folders: [],
     notes: [],
     trashedNotes: [],
+    trashedFolders: [],
     selectedNoteId: null,
     selectedFolderId: null,
     draft: null,
@@ -963,14 +980,19 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       if (!note) return;
       const repo = requireRepository();
 
-      const rule = validateNewNote({
-        folders: state.folders,
-        notes: state.notes,
-        folderId: note.folderId,
+      const rule = validateRestoreNote({
+        folders: [...state.folders, ...state.trashedFolders],
+        notes: [...state.notes, ...state.trashedNotes],
+        noteId,
         isGuest: isGuestSession(state),
       });
-      if (!rule.ok && rule.code === "GUEST_NOTE_LIMIT") {
-        set({ upgradeModal: { reason: "notes" } });
+      if (!rule.ok) {
+        const ui = ruleFailureToUi(rule.code, state.language);
+        if (ui.upgradeReason) {
+          set({ upgradeModal: { reason: ui.upgradeReason } });
+        } else if (ui.toastMessage) {
+          toast.error(ui.toastMessage);
+        }
         return;
       }
 
@@ -991,10 +1013,6 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         });
       } catch (error: unknown) {
         set(previous);
-        if (isDomainRuleError(error) && error.code === "GUEST_NOTE_LIMIT") {
-          set({ upgradeModal: { reason: "notes" } });
-          return;
-        }
         if (isDomainRuleError(error)) {
           const ui = ruleFailureToUi(error.code, get().language);
           if (ui.upgradeReason) {
@@ -1006,28 +1024,143 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       }
     },
 
+    restoreFolder: async (folderId) => {
+      const state = get();
+      if (!state.trashedFolders.some((folder) => folder.id === folderId)) return;
+      const repo = requireRepository();
+      const allFolders = [...state.folders, ...state.trashedFolders];
+      const allNotes = [...state.notes, ...state.trashedNotes];
+      const rule = validateRestoreFolder({
+        folders: allFolders,
+        notes: allNotes,
+        folderId,
+        isGuest: isGuestSession(state),
+      });
+      if (!rule.ok) {
+        const ui = ruleFailureToUi(rule.code, state.language);
+        if (ui.upgradeReason) {
+          set({ upgradeModal: { reason: ui.upgradeReason } });
+        } else if (ui.toastMessage) {
+          toast.error(ui.toastMessage);
+        }
+        return;
+      }
+
+      const result = applyFolderRestore(allFolders, allNotes, folderId);
+      const previous = {
+        folders: state.folders,
+        notes: state.notes,
+        trashedFolders: state.trashedFolders,
+        trashedNotes: state.trashedNotes,
+        expandedFolderIds: state.expandedFolderIds,
+      };
+      const expandedFolderIds = { ...state.expandedFolderIds };
+      for (const id of result.restoredFolderIds) expandedFolderIds[id] = true;
+      set({
+        folders: result.folders.filter((folder) => !folder.deletedAt),
+        trashedFolders: trashedFolders(result.folders),
+        notes: activeNotes(result.notes),
+        trashedNotes: trashedNotes(result.notes),
+        expandedFolderIds,
+      });
+      try {
+        await repo.restoreFolder(folderId);
+      } catch (error: unknown) {
+        set(previous);
+        if (isDomainRuleError(error)) {
+          const ui = ruleFailureToUi(error.code, get().language);
+          if (ui.upgradeReason) {
+            set({ upgradeModal: { reason: ui.upgradeReason } });
+            return;
+          }
+        }
+        toast.error(t(get().language, "toastRestoreFolder"));
+      }
+    },
+
     deleteNoteForever: async (noteId) => {
       const state = get();
       if (!state.trashedNotes.some((item) => item.id === noteId)) return;
       const repo = requireRepository();
-      const previous = { trashedNotes: state.trashedNotes };
+      const previous = {
+        trashedNotes: state.trashedNotes,
+        trashedFolders: state.trashedFolders,
+      };
+      const nextTrashedNotes = state.trashedNotes.filter((item) => item.id !== noteId);
+      const remainingFolderIds = new Set(
+        nextTrashedNotes
+          .map((note) => note.folderId)
+          .filter((id): id is string => id !== null),
+      );
       set({
-        trashedNotes: state.trashedNotes.filter((item) => item.id !== noteId),
+        trashedNotes: nextTrashedNotes,
+        trashedFolders: state.trashedFolders.filter((folder) => {
+          const subtree = [
+            folder.id,
+            ...state.trashedFolders
+              .filter((item) => item.parentId === folder.id)
+              .map((item) => item.id),
+          ];
+          return subtree.some((id) => remainingFolderIds.has(id));
+        }),
       });
       try {
         await repo.deleteNoteForever(noteId);
+        const [folders, notes] = await Promise.all([
+          repo.getTrashedFolders(),
+          repo.getTrashedNotes(),
+        ]);
+        set({ trashedFolders: folders, trashedNotes: notes });
       } catch {
         set(previous);
         toast.error(t(get().language, "toastDeleteNote"));
       }
     },
 
+    deleteFolderForever: async (folderId) => {
+      const state = get();
+      if (!state.trashedFolders.some((folder) => folder.id === folderId)) return;
+      const repo = requireRepository();
+      const removed = new Set<string>();
+      const queue = [folderId];
+      while (queue.length > 0) {
+        const current = queue.shift() as string;
+        removed.add(current);
+        for (const folder of state.trashedFolders) {
+          if (folder.parentId === current && !removed.has(folder.id)) {
+            queue.push(folder.id);
+          }
+        }
+      }
+      const previous = {
+        trashedFolders: state.trashedFolders,
+        trashedNotes: state.trashedNotes,
+      };
+      set({
+        trashedFolders: state.trashedFolders.filter((folder) => !removed.has(folder.id)),
+        trashedNotes: state.trashedNotes.filter(
+          (note) => note.folderId === null || !removed.has(note.folderId),
+        ),
+      });
+      try {
+        await repo.deleteFolderForever(folderId);
+      } catch {
+        set(previous);
+        toast.error(t(get().language, "toastDeleteFolder"));
+      }
+    },
+
     emptyTrash: async () => {
       const state = get();
-      if (state.trashedNotes.length === 0) return;
+      if (state.trashedNotes.length === 0 && state.trashedFolders.length === 0) {
+        return;
+      }
       const repo = requireRepository();
-      const previous = { trashedNotes: state.trashedNotes };
-      set({ trashedNotes: [] });
+      const previous = {
+        trashedNotes: state.trashedNotes,
+        trashedFolders: state.trashedFolders,
+      };
+      set({ trashedNotes: [], trashedFolders: [] });
       try {
         await repo.emptyTrash();
       } catch {
@@ -1170,18 +1303,34 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       if (!existing) return;
       const repo = requireRepository();
 
-      const now = new Date().toISOString();
-      const result = applyFolderDeletion(
-        state.folders,
-        [...state.notes, ...state.trashedNotes],
+      const allFolders = [...state.folders, ...state.trashedFolders];
+      const allNotes = [...state.notes, ...state.trashedNotes];
+      const rule = validateDeleteFolder({
+        folders: allFolders,
+        notes: allNotes,
         folderId,
-        now,
-      );
+        isGuest: isGuestSession(state),
+      });
+      if (!rule.ok) {
+        const ui = ruleFailureToUi(rule.code, state.language);
+        if (ui.upgradeReason) {
+          set({ upgradeModal: { reason: ui.upgradeReason } });
+        } else if (ui.toastMessage) {
+          toast.error(ui.toastMessage);
+        }
+        return;
+      }
+
+      const now = new Date().toISOString();
+      const result = applyFolderDeletion(allFolders, allNotes, folderId, now);
       const removed = new Set(result.deletedFolderIds);
 
-      // Notes are never deleted with a folder (they move to the root), so the
-      // selected note stays selected; only the selected folder may disappear.
-      const nextSelectedNoteId = state.selectedNoteId;
+      const selectedWasTrashed =
+        state.selectedNoteId !== null &&
+        result.notes.some(
+          (note) => note.id === state.selectedNoteId && Boolean(note.deletedAt),
+        );
+      const nextSelectedNoteId = selectedWasTrashed ? null : state.selectedNoteId;
       let nextSelectedFolderId = state.selectedFolderId;
       if (nextSelectedFolderId !== null && removed.has(nextSelectedFolderId)) {
         nextSelectedFolderId = null;
@@ -1201,6 +1350,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         folders: state.folders,
         notes: state.notes,
         trashedNotes: state.trashedNotes,
+        trashedFolders: state.trashedFolders,
         selectedNoteId: state.selectedNoteId,
         selectedFolderId: state.selectedFolderId,
         draft: state.draft,
@@ -1209,9 +1359,10 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       };
 
       set({
-        folders: result.folders,
+        folders: result.folders.filter((folder) => !folder.deletedAt),
         notes: activeNotes(result.notes),
         trashedNotes: trashedNotes(result.notes),
+        trashedFolders: trashedFolders(result.folders),
         selectedNoteId: nextSelectedNoteId,
         selectedFolderId: nextSelectedFolderId,
         draft: nextDraft,
@@ -1224,8 +1375,15 @@ export const useNotesStore = create<NotesState>()((set, get) => {
 
       try {
         await repo.deleteFolder(folderId);
-      } catch {
+      } catch (error: unknown) {
         set(previous);
+        if (isDomainRuleError(error)) {
+          const ui = ruleFailureToUi(error.code, get().language);
+          if (ui.upgradeReason) {
+            set({ upgradeModal: { reason: ui.upgradeReason } });
+            return;
+          }
+        }
         toast.error(t(get().language, "toastDeleteFolder"));
       }
     },

@@ -14,6 +14,7 @@ import { useMemo, useState } from "react";
 
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import {
+  activeNotesInFolderSubtree,
   getChildFolders,
   getNotesInFolder,
   NOTE_LIMITS,
@@ -246,7 +247,11 @@ export function FolderNode({ folder, folders, notes }: FolderNodeProps) {
       <ConfirmDialog
         open={confirmDelete}
         title={t("deleteFolderTitle", { name: folder.name })}
-        description={t("deleteFolderBody")}
+        description={
+          activeNotesInFolderSubtree(folders, notes, folder.id).length === 0
+            ? t("deleteFolderBodyEmpty")
+            : t("deleteFolderBody")
+        }
         confirmLabel={t("deleteFolderConfirm")}
         tone="danger"
         onClose={() => setConfirmDelete(false)}

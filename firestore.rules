@@ -11,7 +11,7 @@ service cloud.firestore {
     }
 
     function isValidFolder(data) {
-      return data.keys().hasOnly(['name', 'parentId', 'depth', 'createdAt'])
+      return data.keys().hasOnly(['name', 'parentId', 'depth', 'createdAt', 'deletedAt'])
         && data.keys().hasAll(['name', 'parentId', 'depth', 'createdAt'])
         && data.name is string
         && data.name.size() > 0
@@ -21,7 +21,10 @@ service cloud.firestore {
         && data.depth is int
         && data.depth >= 1
         && data.depth <= 5
-        && isValidTimestamp(data.createdAt);
+        && isValidTimestamp(data.createdAt)
+        && (!data.keys().hasAny(['deletedAt'])
+          || data.deletedAt == null
+          || isValidTimestamp(data.deletedAt));
     }
 
     function isValidNote(data) {

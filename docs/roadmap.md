@@ -48,8 +48,8 @@ Cuentas reales, sincronización y migración de datos locales:
   escribe todo en un único batch atómico con los ids originales y solo
   entonces se limpia lo local. Si falla, se conservan los datos locales. Si la
   nube ya tiene datos, no se sobrescribe ni duplica; se avisa al usuario.
-- `deleteFolder` en Firestore borra el subárbol y reubica notas en un batch
-  atómico; las mutaciones del repositorio se serializan para ediciones rápidas.
+- `deleteFolder` en Firestore borra una carpeta vacía o mueve a la papelera
+  una carpeta con notas, en un batch atómico; las mutaciones se serializan.
 - Security Rules versionadas en `firestore.rules` (+ `firebase.json`):
   propiedad por `request.auth.uid`, campos permitidos, tipos, longitudes,
   `depth` 1–5 y `createdAt` inmutable en updates. Sin `exists()` ni conteos.

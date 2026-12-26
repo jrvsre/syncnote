@@ -40,6 +40,8 @@ export interface Folder {
   /** 1-based depth. Root folders have depth 1; the hard limit is 5. */
   depth: number;
   createdAt: string;
+  /** ISO timestamp when the folder was moved to the trash; null while active. */
+  deletedAt?: string | null;
 }
 
 export interface Note {
@@ -111,6 +113,30 @@ export function isDomainRuleError(error: unknown): error is DomainRuleError {
 
 export function isNoteTrashed(note: Pick<Note, "deletedAt">): boolean {
   return typeof note.deletedAt === "string" && note.deletedAt.length > 0;
+}
+
+export function isFolderTrashed(folder: Pick<Folder, "deletedAt">): boolean {
+  return typeof folder.deletedAt === "string" && folder.deletedAt.length > 0;
+}
+
+export function activeFolders(folders: readonly Folder[]): Folder[] {
+  return folders.filter((folder) => !isFolderTrashed(folder));
+}
+
+export function trashedFolders(folders: readonly Folder[]): Folder[] {
+  return folders
+    .filter((folder) => isFolderTrashed(folder))
+    .sort((a, b) => (b.deletedAt ?? "").localeCompare(a.deletedAt ?? ""));
+}
+
+/** Trashed folders whose parent is missing or still active. */
+export function trashRootFolders(folders: readonly Folder[]): Folder[] {
+  const byId = new Map(folders.map((folder) => [folder.id, folder]));
+  return trashedFolders(folders).filter((folder) => {
+    if (!folder.parentId) return true;
+    const parent = byId.get(folder.parentId);
+    return !parent || !isFolderTrashed(parent);
+  });
 }
 
 export function isTrashExpired(
@@ -269,14 +295,15 @@ export function validateCreateFolder({
   const nameCheck = validateFolderName(name);
   if (!nameCheck.ok) return nameCheck;
 
-  if (isGuest && folders.length >= NOTE_LIMITS.GUEST_MAX_FOLDERS) {
+  const liveFolders = activeFolders(folders);
+  if (isGuest && liveFolders.length >= NOTE_LIMITS.GUEST_MAX_FOLDERS) {
     return ruleFail(
       "GUEST_FOLDER_LIMIT",
       "El modo invitado permite guardar hasta 1 carpeta.",
     );
   }
 
-  if (!isGuest && folders.length >= NOTE_LIMITS.ACCOUNT_MAX_FOLDERS) {
+  if (!isGuest && liveFolders.length >= NOTE_LIMITS.ACCOUNT_MAX_FOLDERS) {
     return ruleFail(
       "ACCOUNT_FOLDER_LIMIT",
       `Una cuenta permite guardar hasta ${NOTE_LIMITS.ACCOUNT_MAX_FOLDERS} carpetas.`,
@@ -285,7 +312,7 @@ export function validateCreateFolder({
 
   let depth = 1;
   if (parentId) {
-    const parent = folders.find((folder) => folder.id === parentId);
+    const parent = liveFolders.find((folder) => folder.id === parentId);
     if (!parent) {
       return ruleFail("FOLDER_NOT_FOUND", "La carpeta destino no existe.");
     }
@@ -316,7 +343,9 @@ export function validateNewNote({
   isGuest,
 }: NewNoteInput): RuleResult {
   if (folderId !== null) {
-    const folder = folders.find((item) => item.id === folderId);
+    const folder = folders.find(
+      (item) => item.id === folderId && !isFolderTrashed(item),
+    );
     if (!folder) {
       return ruleFail("FOLDER_NOT_FOUND", "La carpeta destino no existe.");
     }
@@ -355,8 +384,16 @@ export function validateTrashNote({
   notes,
   isGuest,
 }: TrashNoteInput): RuleResult {
+  return validateTrashNotes({ notes, isGuest, incomingCount: 1 });
+}
+
+export function validateTrashNotes({
+  notes,
+  isGuest,
+  incomingCount,
+}: TrashNoteInput & { incomingCount: number }): RuleResult {
   const limit = trashLimitFor(isGuest);
-  if (trashedNotes(notes).length >= limit) {
+  if (trashedNotes(notes).length + incomingCount > limit) {
     return ruleFail(
       isGuest ? "GUEST_TRASH_LIMIT" : "ACCOUNT_TRASH_LIMIT",
       isGuest
@@ -365,6 +402,55 @@ export function validateTrashNote({
     );
   }
   return ruleOk();
+}
+
+export function folderLimitFor(isGuest: boolean): number {
+  return isGuest ? NOTE_LIMITS.GUEST_MAX_FOLDERS : NOTE_LIMITS.ACCOUNT_MAX_FOLDERS;
+}
+
+export function folderSubtreeIds(
+  folders: readonly Folder[],
+  folderId: string,
+): string[] {
+  return [folderId, ...getDescendantFolderIds(folders, folderId)];
+}
+
+export function activeNotesInFolderSubtree(
+  folders: readonly Folder[],
+  notes: readonly Note[],
+  folderId: string,
+): Note[] {
+  const ids = new Set(folderSubtreeIds(folders, folderId));
+  return notes.filter(
+    (note) =>
+      note.folderId !== null && ids.has(note.folderId) && !isNoteTrashed(note),
+  );
+}
+
+export interface DeleteFolderInput {
+  folders: readonly Folder[];
+  notes: readonly Note[];
+  folderId: string;
+  isGuest: boolean;
+}
+
+export function validateDeleteFolder({
+  folders,
+  notes,
+  folderId,
+  isGuest,
+}: DeleteFolderInput): RuleResult {
+  const folder = folders.find((item) => item.id === folderId);
+  if (!folder || isFolderTrashed(folder)) {
+    return ruleFail("FOLDER_NOT_FOUND", "La carpeta no existe.");
+  }
+  const incoming = activeNotesInFolderSubtree(folders, notes, folderId);
+  if (incoming.length === 0) return ruleOk();
+  return validateTrashNotes({
+    notes,
+    isGuest,
+    incomingCount: incoming.length,
+  });
 }
 
 export interface MoveNoteInput {
@@ -386,7 +472,9 @@ export function validateMoveNote({
   }
 
   if (targetFolderId !== null) {
-    const target = folders.find((folder) => folder.id === targetFolderId);
+    const target = folders.find(
+      (folder) => folder.id === targetFolderId && !isFolderTrashed(folder),
+    );
     if (!target) {
       return ruleFail("FOLDER_NOT_FOUND", "La carpeta destino no existe.");
     }
@@ -472,11 +560,13 @@ export interface DeleteFolderResult {
   folders: Folder[];
   notes: Note[];
   deletedFolderIds: string[];
+  /** `purge` when the folder had no notes; `trash` when notes went with it. */
+  mode: "purge" | "trash";
 }
 
 /**
- * Deleting a folder removes its whole subtree (folders cascade) while its
- * notes are preserved at the root as "Sin carpeta" (folder_id ON DELETE SET NULL).
+ * Empty folders are removed permanently. A folder that still holds notes goes
+ * to the trash together with those notes, keeping the tree so it can be restored.
  */
 export function applyFolderDeletion(
   folders: readonly Folder[],
@@ -484,57 +574,295 @@ export function applyFolderDeletion(
   folderId: string,
   now: string = new Date().toISOString(),
 ): DeleteFolderResult {
-  const deletedFolderIds = new Set([
-    folderId,
-    ...getDescendantFolderIds(folders, folderId),
-  ]);
+  const deletedFolderIds = folderSubtreeIds(folders, folderId);
+  const deleted = new Set(deletedFolderIds);
+  const notesToTrash = activeNotesInFolderSubtree(folders, notes, folderId);
 
-  const nextFolders = folders.filter(
-    (folder) => !deletedFolderIds.has(folder.id),
+  if (notesToTrash.length === 0) {
+    return {
+      folders: folders.filter((folder) => !deleted.has(folder.id)),
+      notes: notes.map((note) =>
+        note.folderId !== null && deleted.has(note.folderId)
+          ? { ...note, folderId: null, updatedAt: now }
+          : note,
+      ),
+      deletedFolderIds,
+      mode: "purge",
+    };
+  }
+
+  const trashIds = new Set(notesToTrash.map((note) => note.id));
+  return {
+    folders: folders.map((folder) =>
+      deleted.has(folder.id) ? { ...folder, deletedAt: now } : folder,
+    ),
+    notes: notes.map((note) =>
+      trashIds.has(note.id)
+        ? { ...note, deletedAt: now, updatedAt: now }
+        : note,
+    ),
+    deletedFolderIds,
+    mode: "trash",
+  };
+}
+
+export interface RestoreFolderInput {
+  folders: readonly Folder[];
+  notes: readonly Note[];
+  folderId: string;
+  isGuest: boolean;
+}
+
+export function validateRestoreFolder({
+  folders,
+  notes,
+  folderId,
+  isGuest,
+}: RestoreFolderInput): RuleResult {
+  const folder = folders.find((item) => item.id === folderId);
+  if (!folder || !isFolderTrashed(folder)) {
+    return ruleFail("FOLDER_NOT_FOUND", "La carpeta ya no está en la papelera.");
+  }
+
+  const subtree = new Set(folderSubtreeIds(folders, folderId));
+  const restoringFolders = folders.filter(
+    (item) => subtree.has(item.id) && isFolderTrashed(item),
   );
-
-  const rootNotes = getNotesInFolder(notes, null);
-  const orphanedNotes = notes
-    .filter(
-      (note) =>
-        note.folderId !== null &&
-        deletedFolderIds.has(note.folderId) &&
-        !isNoteTrashed(note),
-    )
-    .sort(
-      (a, b) =>
-        a.position - b.position ||
-        a.createdAt.localeCompare(b.createdAt) ||
-        a.id.localeCompare(b.id),
+  const folderLimit = folderLimitFor(isGuest);
+  if (activeFolders(folders).length + restoringFolders.length > folderLimit) {
+    return ruleFail(
+      isGuest ? "GUEST_FOLDER_LIMIT" : "ACCOUNT_FOLDER_LIMIT",
+      isGuest
+        ? "El modo invitado permite guardar hasta 1 carpeta."
+        : `Una cuenta permite guardar hasta ${folderLimit} carpetas.`,
     );
+  }
 
-  const nextRootOrder = [...rootNotes, ...orphanedNotes];
-  const positions = new Map<string, number>();
-  nextRootOrder.forEach((note, index) => positions.set(note.id, index));
+  const restoringNotes = notes.filter(
+    (note) =>
+      note.folderId !== null &&
+      subtree.has(note.folderId) &&
+      isNoteTrashed(note),
+  );
+  if (
+    isGuest &&
+    activeNotes(notes).length + restoringNotes.length > NOTE_LIMITS.GUEST_MAX_NOTES
+  ) {
+    return ruleFail(
+      "GUEST_NOTE_LIMIT",
+      `El modo invitado permite crear hasta ${NOTE_LIMITS.GUEST_MAX_NOTES} notas.`,
+    );
+  }
 
+  for (const item of restoringFolders) {
+    const count = restoringNotes.filter((note) => note.folderId === item.id).length;
+    if (count > NOTE_LIMITS.MAX_NOTES_PER_FOLDER) {
+      return ruleFail(
+        "FOLDER_CAPACITY_LIMIT",
+        `Una carpeta admite como máximo ${NOTE_LIMITS.MAX_NOTES_PER_FOLDER} notas.`,
+      );
+    }
+  }
+
+  return ruleOk();
+}
+
+export interface RestoreFolderResult {
+  folders: Folder[];
+  notes: Note[];
+  restoredFolderIds: string[];
+  restoredNoteIds: string[];
+}
+
+export function applyFolderRestore(
+  folders: readonly Folder[],
+  notes: readonly Note[],
+  folderId: string,
+): RestoreFolderResult {
+  const folder = folders.find((item) => item.id === folderId);
+  if (!folder) {
+    return {
+      folders: folders.map((item) => ({ ...item })),
+      notes: notes.map((item) => ({ ...item })),
+      restoredFolderIds: [],
+      restoredNoteIds: [],
+    };
+  }
+
+  const subtree = new Set(folderSubtreeIds(folders, folderId));
+  const parent = folder.parentId
+    ? folders.find((item) => item.id === folder.parentId)
+    : null;
+  const parentActive = Boolean(parent && !isFolderTrashed(parent));
+  const nextParentId = parentActive ? folder.parentId : null;
+  const nextDepth = parentActive && parent ? parent.depth + 1 : 1;
+  const depthDelta = nextDepth - folder.depth;
+
+  const restoredFolderIds = folders
+    .filter((item) => subtree.has(item.id) && isFolderTrashed(item))
+    .map((item) => item.id);
+  const restoredFolders = new Set(restoredFolderIds);
+
+  const nextFolders = folders.map((item) => {
+    if (!restoredFolders.has(item.id)) return { ...item };
+    const restored: Folder = {
+      ...item,
+      parentId: item.id === folderId ? nextParentId : item.parentId,
+      depth: item.depth + depthDelta,
+    };
+    delete restored.deletedAt;
+    return restored;
+  });
+
+  const restoredNoteIds: string[] = [];
   const nextNotes = notes.map((note) => {
     if (
-      isNoteTrashed(note) &&
-      note.folderId !== null &&
-      deletedFolderIds.has(note.folderId)
+      note.folderId === null ||
+      !subtree.has(note.folderId) ||
+      !isNoteTrashed(note)
     ) {
-      return { ...note, folderId: null, updatedAt: now };
+      return { ...note };
     }
-    const position = positions.get(note.id);
-    if (position === undefined) return note;
-    return {
-      ...note,
-      folderId: null,
-      position,
-      updatedAt: now,
-    };
+    restoredNoteIds.push(note.id);
+    const restored: Note = { ...note };
+    delete restored.deletedAt;
+    return restored;
   });
 
   return {
     folders: nextFolders,
     notes: nextNotes,
-    deletedFolderIds: [...deletedFolderIds],
+    restoredFolderIds,
+    restoredNoteIds,
   };
+}
+
+export interface RestoreNoteInput {
+  folders: readonly Folder[];
+  notes: readonly Note[];
+  noteId: string;
+  isGuest: boolean;
+}
+
+export function validateRestoreNote({
+  folders,
+  notes,
+  noteId,
+  isGuest,
+}: RestoreNoteInput): RuleResult {
+  const note = notes.find((item) => item.id === noteId);
+  if (!note || !isNoteTrashed(note)) {
+    return ruleFail("NOTE_NOT_FOUND", "La nota ya no está en la papelera.");
+  }
+  if (isGuest && activeNotes(notes).length >= NOTE_LIMITS.GUEST_MAX_NOTES) {
+    return ruleFail(
+      "GUEST_NOTE_LIMIT",
+      `El modo invitado permite crear hasta ${NOTE_LIMITS.GUEST_MAX_NOTES} notas.`,
+    );
+  }
+
+  const folder =
+    note.folderId === null
+      ? null
+      : folders.find((item) => item.id === note.folderId);
+  if (!folder || isFolderTrashed(folder)) return ruleOk();
+
+  if (
+    getNotesInFolder(notes, folder.id).length >= NOTE_LIMITS.MAX_NOTES_PER_FOLDER
+  ) {
+    return ruleFail(
+      "FOLDER_CAPACITY_LIMIT",
+      `La carpeta destino ya tiene ${NOTE_LIMITS.MAX_NOTES_PER_FOLDER} notas.`,
+    );
+  }
+  return ruleOk();
+}
+
+/** Folder a trashed note returns to. Missing or trashed folders fall back to root. */
+export function restoreNoteFolderId(
+  folders: readonly Folder[],
+  note: Pick<Note, "folderId">,
+): string | null {
+  if (note.folderId === null) return null;
+  const folder = folders.find((item) => item.id === note.folderId);
+  if (!folder || isFolderTrashed(folder)) return null;
+  return note.folderId;
+}
+
+/**
+ * Drops expired trash and any trashed folder whose subtree no longer holds notes.
+ * Notes that belonged to a purged folder stay in the trash at the root.
+ */
+export function purgeTrashSnapshot(
+  folders: readonly Folder[],
+  notes: readonly Note[],
+  now: string,
+): { folders: Folder[]; notes: Note[] } {
+  const expiredFolderIds = new Set(
+    folders
+      .filter(
+        (folder) =>
+          isFolderTrashed(folder) &&
+          folder.deletedAt &&
+          isTrashExpired(folder.deletedAt, now),
+      )
+      .map((folder) => folder.id),
+  );
+
+  let nextNotes = notes.filter(
+    (note) =>
+      !(
+        isNoteTrashed(note) &&
+        note.deletedAt &&
+        isTrashExpired(note.deletedAt, now)
+      ),
+  );
+
+  if (expiredFolderIds.size > 0) {
+    const expiredSubtree = new Set<string>();
+    for (const id of expiredFolderIds) {
+      for (const item of folderSubtreeIds(folders, id)) expiredSubtree.add(item);
+    }
+    nextNotes = nextNotes
+      .filter(
+        (note) =>
+          !(
+            note.folderId !== null &&
+            expiredSubtree.has(note.folderId) &&
+            isNoteTrashed(note)
+          ),
+      )
+      .map((note) =>
+        note.folderId !== null && expiredSubtree.has(note.folderId)
+          ? { ...note, folderId: null }
+          : note,
+      );
+  }
+
+  let nextFolders = folders.filter((folder) => {
+    if (!isFolderTrashed(folder)) return true;
+    if (expiredFolderIds.has(folder.id)) return false;
+    const parentExpired =
+      folder.parentId !== null && expiredFolderIds.has(folder.parentId);
+    return !parentExpired;
+  });
+
+  // A trashed folder with no remaining notes is removed permanently.
+  const emptyTrashed = new Set<string>();
+  for (const folder of nextFolders) {
+    if (!isFolderTrashed(folder)) continue;
+    const subtree = new Set(folderSubtreeIds(nextFolders, folder.id));
+    const hasNotes = nextNotes.some(
+      (note) => note.folderId !== null && subtree.has(note.folderId),
+    );
+    if (!hasNotes) emptyTrashed.add(folder.id);
+  }
+
+  if (emptyTrashed.size > 0) {
+    nextFolders = nextFolders.filter((folder) => !emptyTrashed.has(folder.id));
+  }
+
+  return { folders: nextFolders, notes: nextNotes };
 }
 
 export interface MoveFolderInput {
@@ -548,7 +876,9 @@ export function validateMoveFolder({
   folderId,
   parentId,
 }: MoveFolderInput): RuleResult {
-  const folder = folders.find((item) => item.id === folderId);
+  const folder = folders.find(
+    (item) => item.id === folderId && !isFolderTrashed(item),
+  );
   if (!folder) {
     return ruleFail("FOLDER_NOT_FOUND", "La carpeta no existe.");
   }
@@ -561,7 +891,9 @@ export function validateMoveFolder({
 
   let nextDepth = 1;
   if (parentId) {
-    const parent = folders.find((item) => item.id === parentId);
+    const parent = folders.find(
+      (item) => item.id === parentId && !isFolderTrashed(item),
+    );
     if (!parent) {
       return ruleFail("FOLDER_NOT_FOUND", "La carpeta destino no existe.");
     }

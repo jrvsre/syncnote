@@ -106,7 +106,7 @@ Reglas de ubicación:
 - **Actualizaciones optimistas con rollback:** guarda el estado previo, aplica
   el cambio, llama al repositorio y, si rechaza, restaura y muestra un toast
   (`moveNote`, `moveFolder`, `renameFolder`, `deleteFolder`, `deleteNote`,
-  `restoreNote`, `emptyTrash`).
+  `restoreNote`, `restoreFolder`, `emptyTrash`).
 - Feedback al usuario:
   - éxito/error genérico → `toast` de Sonner (`toast.error`, `toast.success`,
     `toast.info`);
