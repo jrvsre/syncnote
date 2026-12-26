@@ -140,7 +140,7 @@ function TrashSection() {
                         onClick={() => setForeverFolderId(folder.id)}
                         aria-label={t("deleteForeverFolder", { name: folder.name })}
                         title={t("deleteForever")}
-                        className="focus-ring flex size-6 items-center justify-center rounded-md text-muted hover:bg-danger-soft hover:text-danger"
+                        className="focus-ring flex size-6 items-center justify-center rounded-md text-danger hover:bg-danger-soft"
                       >
                         <Trash2 className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
                       </button>
@@ -191,7 +191,7 @@ function TrashSection() {
                       onClick={() => setForeverId(note.id)}
                       aria-label={t("deleteForeverNote", { title })}
                       title={t("deleteForever")}
-                      className="focus-ring flex size-6 items-center justify-center rounded-md text-muted hover:bg-danger-soft hover:text-danger"
+                      className="focus-ring flex size-6 items-center justify-center rounded-md text-danger hover:bg-danger-soft"
                     >
                       <Trash2 className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
                     </button>

@@ -210,7 +210,7 @@ export function FolderNode({ folder, folders, notes }: FolderNodeProps) {
                 title={t("delete")}
                 className={cn(
                   actionButtonClasses,
-                  "hover:bg-danger-soft hover:text-danger",
+                  "text-danger hover:bg-danger-soft hover:text-danger",
                 )}
               >
                 <Trash2 className="size-3.5" strokeWidth={1.9} aria-hidden="true" />

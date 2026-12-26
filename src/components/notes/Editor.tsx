@@ -1594,7 +1594,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
             onClick={handleDelete}
             aria-label={mode === "draft" ? t("discardDraft") : t("deleteNote")}
             title={mode === "draft" ? t("discardDraft") : t("deleteNote")}
-            className="focus-ring flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-danger-soft hover:text-danger"
+            className="focus-ring flex size-8 items-center justify-center rounded-lg text-danger transition-colors hover:bg-danger-soft"
           >
             <Trash2 className="size-4" strokeWidth={1.8} aria-hidden="true" />
           </button>
