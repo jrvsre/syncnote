@@ -18,6 +18,7 @@ export const NOTE_LIMITS = {
   GUEST_MAX_NOTES: 2,
   MAX_FOLDER_NAME_LENGTH: 80,
   MAX_NOTE_TITLE_LENGTH: 120,
+  TRASH_RETENTION_DAYS: 10,
 } as const;
 
 export type Theme = "light" | "dark";
@@ -44,6 +45,8 @@ export interface Note {
   position: number;
   createdAt: string;
   updatedAt: string;
+  /** ISO timestamp when the note was moved to the trash; null while active. */
+  deletedAt?: string | null;
 }
 
 /** In-memory blank note buffer. Never written to storage while empty. */
@@ -62,6 +65,7 @@ export type RuleErrorCode =
   | "FOLDER_NAME_TOO_LONG"
   | "FOLDER_NOT_FOUND"
   | "NOTE_NOT_FOUND"
+  | "FOLDER_MOVE_CYCLE"
   | "INVALID_SAVE";
 
 export type RuleResult =
@@ -94,12 +98,37 @@ export function isDomainRuleError(error: unknown): error is DomainRuleError {
 /*                                   Queries                                  */
 /* -------------------------------------------------------------------------- */
 
+export function isNoteTrashed(note: Pick<Note, "deletedAt">): boolean {
+  return typeof note.deletedAt === "string" && note.deletedAt.length > 0;
+}
+
+export function isTrashExpired(
+  deletedAt: string,
+  now: string,
+  retentionDays: number = NOTE_LIMITS.TRASH_RETENTION_DAYS,
+): boolean {
+  const deleted = Date.parse(deletedAt);
+  const current = Date.parse(now);
+  if (!Number.isFinite(deleted) || !Number.isFinite(current)) return false;
+  return current - deleted >= retentionDays * 24 * 60 * 60 * 1000;
+}
+
+export function activeNotes(notes: readonly Note[]): Note[] {
+  return notes.filter((note) => !isNoteTrashed(note));
+}
+
+export function trashedNotes(notes: readonly Note[]): Note[] {
+  return notes
+    .filter((note) => isNoteTrashed(note))
+    .sort((a, b) => (b.deletedAt ?? "").localeCompare(a.deletedAt ?? ""));
+}
+
 export function getNotesInFolder(
   notes: readonly Note[],
   folderId: string | null,
 ): Note[] {
   return notes
-    .filter((note) => note.folderId === folderId)
+    .filter((note) => note.folderId === folderId && !isNoteTrashed(note))
     .sort(
       (a, b) =>
         a.position - b.position ||
@@ -272,7 +301,7 @@ export function validateNewNote({
     }
   }
 
-  if (isGuest && notes.length >= NOTE_LIMITS.GUEST_MAX_NOTES) {
+  if (isGuest && activeNotes(notes).length >= NOTE_LIMITS.GUEST_MAX_NOTES) {
     return ruleFail(
       "GUEST_NOTE_LIMIT",
       `El modo invitado permite crear hasta ${NOTE_LIMITS.GUEST_MAX_NOTES} notas.`,
@@ -319,7 +348,10 @@ export function validateMoveNote({
 
   if (targetFolderId !== note.folderId) {
     const occupancy = notes.filter(
-      (item) => item.folderId === targetFolderId && item.id !== noteId,
+      (item) =>
+        item.folderId === targetFolderId &&
+        item.id !== noteId &&
+        !isNoteTrashed(item),
     ).length;
     if (occupancy >= NOTE_LIMITS.MAX_NOTES_PER_FOLDER) {
       return ruleFail(
@@ -418,7 +450,10 @@ export function applyFolderDeletion(
   const rootNotes = getNotesInFolder(notes, null);
   const orphanedNotes = notes
     .filter(
-      (note) => note.folderId !== null && deletedFolderIds.has(note.folderId),
+      (note) =>
+        note.folderId !== null &&
+        deletedFolderIds.has(note.folderId) &&
+        !isNoteTrashed(note),
     )
     .sort(
       (a, b) =>
@@ -432,6 +467,13 @@ export function applyFolderDeletion(
   nextRootOrder.forEach((note, index) => positions.set(note.id, index));
 
   const nextNotes = notes.map((note) => {
+    if (
+      isNoteTrashed(note) &&
+      note.folderId !== null &&
+      deletedFolderIds.has(note.folderId)
+    ) {
+      return { ...note, folderId: null, updatedAt: now };
+    }
     const position = positions.get(note.id);
     if (position === undefined) return note;
     return {
@@ -447,6 +489,90 @@ export function applyFolderDeletion(
     notes: nextNotes,
     deletedFolderIds: [...deletedFolderIds],
   };
+}
+
+export interface MoveFolderInput {
+  folders: readonly Folder[];
+  folderId: string;
+  parentId: string | null;
+}
+
+export function validateMoveFolder({
+  folders,
+  folderId,
+  parentId,
+}: MoveFolderInput): RuleResult {
+  const folder = folders.find((item) => item.id === folderId);
+  if (!folder) {
+    return ruleFail("FOLDER_NOT_FOUND", "La carpeta no existe.");
+  }
+  if (parentId === folderId) {
+    return ruleFail(
+      "FOLDER_MOVE_CYCLE",
+      "Una carpeta no puede moverse dentro de sí misma.",
+    );
+  }
+
+  let nextDepth = 1;
+  if (parentId) {
+    const parent = folders.find((item) => item.id === parentId);
+    if (!parent) {
+      return ruleFail("FOLDER_NOT_FOUND", "La carpeta destino no existe.");
+    }
+    if (getDescendantFolderIds(folders, folderId).includes(parentId)) {
+      return ruleFail(
+        "FOLDER_MOVE_CYCLE",
+        "Una carpeta no puede moverse dentro de una de sus subcarpetas.",
+      );
+    }
+    nextDepth = parent.depth + 1;
+  }
+
+  const depthDelta = nextDepth - folder.depth;
+  const subtreeDepths = [
+    folder.depth,
+    ...getDescendantFolderIds(folders, folderId).map((id) => {
+      return folders.find((item) => item.id === id)?.depth ?? folder.depth;
+    }),
+  ];
+  const deepest = Math.max(...subtreeDepths) + depthDelta;
+  if (deepest > NOTE_LIMITS.MAX_FOLDER_DEPTH) {
+    return ruleFail(
+      "FOLDER_DEPTH_LIMIT",
+      `Solo se permiten hasta ${NOTE_LIMITS.MAX_FOLDER_DEPTH} niveles de carpetas.`,
+    );
+  }
+
+  return ruleOk();
+}
+
+/** Moves a folder and keeps descendant depths aligned with the new parent. */
+export function applyFolderMove(
+  folders: readonly Folder[],
+  folderId: string,
+  parentId: string | null,
+): Folder[] {
+  const folder = folders.find((item) => item.id === folderId);
+  if (!folder) return folders.map((item) => ({ ...item }));
+
+  const parent = parentId
+    ? folders.find((item) => item.id === parentId)
+    : null;
+  const nextDepth = parent ? parent.depth + 1 : 1;
+  const depthDelta = nextDepth - folder.depth;
+  const movedIds = new Set([
+    folderId,
+    ...getDescendantFolderIds(folders, folderId),
+  ]);
+
+  return folders.map((item) => {
+    if (!movedIds.has(item.id)) return { ...item };
+    return {
+      ...item,
+      parentId: item.id === folderId ? parentId : item.parentId,
+      depth: item.depth + depthDelta,
+    };
+  });
 }
 
 export function createClientId(): string {

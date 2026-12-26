@@ -4,13 +4,19 @@ import {
   reconcileMarksAfterTextChange,
 } from "@/domain/formatting";
 import {
+  activeNotes,
   applyFolderDeletion,
+  applyFolderMove,
   createClientId,
   DomainRuleError,
+  isNoteTrashed,
+  isTrashExpired,
   NOTE_LIMITS,
   nextNotePosition,
+  trashedNotes,
   validateCreateFolder,
   validateFolderName,
+  validateMoveFolder,
   validateMoveNote,
   validateNewNote,
 } from "@/domain/notes";
@@ -34,7 +40,7 @@ function toFolderData(folder: Folder): StoredRecord {
 }
 
 function toNoteData(note: Note): StoredRecord {
-  return {
+  const data: StoredRecord = {
     folderId: note.folderId,
     content: note.content,
     marks: note.marks.map((mark) => ({
@@ -46,6 +52,8 @@ function toNoteData(note: Note): StoredRecord {
     createdAt: note.createdAt,
     updatedAt: note.updatedAt,
   };
+  if (note.deletedAt) data.deletedAt = note.deletedAt;
+  return data;
 }
 
 function isTimestamp(value: unknown): value is string {
@@ -89,6 +97,9 @@ function parseNote(doc: FirestoreDoc): Note {
   if (marks === null) {
     throw new Error(`Documento de nota inválido: ${doc.id}`);
   }
+  if (data.deletedAt != null && !isTimestamp(data.deletedAt)) {
+    throw new Error(`Documento de nota inválido: ${doc.id}`);
+  }
   return {
     id: doc.id,
     folderId: data.folderId as string | null,
@@ -97,6 +108,7 @@ function parseNote(doc: FirestoreDoc): Note {
     position: data.position,
     createdAt: data.createdAt,
     updatedAt: data.updatedAt,
+    ...(typeof data.deletedAt === "string" ? { deletedAt: data.deletedAt } : {}),
   };
 }
 
@@ -150,11 +162,39 @@ export class FirebaseRepository implements CloudNotesRepository {
     return docs.map(parseFolder);
   }
 
-  async getNotes(folderId?: string | null): Promise<Note[]> {
+  private async listAllNotes(): Promise<Note[]> {
     const docs = await this.driver.list(this.notesPath);
-    const notes = docs.map(parseNote);
+    return docs.map(parseNote);
+  }
+
+  async purgeExpiredTrash(now = this.now()): Promise<void> {
+    const notes = await this.listAllNotes();
+    const expired = notes.filter(
+      (note) =>
+        isNoteTrashed(note) &&
+        note.deletedAt &&
+        isTrashExpired(note.deletedAt, now),
+    );
+    if (expired.length === 0) return;
+    await this.driver.commit(
+      expired.map((note) => ({
+        type: "delete" as const,
+        path: this.notesPath,
+        id: note.id,
+      })),
+    );
+  }
+
+  async getNotes(folderId?: string | null): Promise<Note[]> {
+    await this.purgeExpiredTrash();
+    const notes = activeNotes(await this.listAllNotes());
     if (folderId === undefined) return notes;
     return notes.filter((note) => note.folderId === folderId);
+  }
+
+  async getTrashedNotes(): Promise<Note[]> {
+    await this.purgeExpiredTrash();
+    return trashedNotes(await this.listAllNotes());
   }
 
   /* ------------------------------- folders ------------------------------- */
@@ -220,7 +260,7 @@ export class FirebaseRepository implements CloudNotesRepository {
     return this.enqueue(async () => {
       const [folders, notes] = await Promise.all([
         this.getFolders(),
-        this.getNotes(),
+        this.listAllNotes(),
       ]);
       if (!folders.some((folder) => folder.id === id)) return;
 
@@ -254,17 +294,59 @@ export class FirebaseRepository implements CloudNotesRepository {
     });
   }
 
+  async moveFolder(id: string, parentId: string | null): Promise<Folder[]> {
+    return this.enqueue(async () => {
+      const folders = await this.getFolders();
+      const rule = validateMoveFolder({
+        folders,
+        folderId: id,
+        parentId,
+      });
+      if (!rule.ok) throw new DomainRuleError(rule.code, rule.message);
+
+      const next = applyFolderMove(folders, id, parentId);
+      const before = new Map(folders.map((folder) => [folder.id, folder]));
+      const writes: FirestoreWrite[] = [];
+      for (const folder of next) {
+        const old = before.get(folder.id);
+        if (
+          old &&
+          old.parentId === folder.parentId &&
+          old.depth === folder.depth
+        ) {
+          continue;
+        }
+        writes.push({
+          type: "set",
+          path: this.foldersPath,
+          id: folder.id,
+          data: toFolderData(folder),
+        });
+      }
+      if (writes.length > 0) await this.driver.commit(writes);
+      return next.map((folder) => ({ ...folder }));
+    });
+  }
+
   /* -------------------------------- notes -------------------------------- */
 
   async saveNote(input: Partial<Note>): Promise<Note> {
     return this.enqueue(async () => {
-      const [folders, notes] = await Promise.all([
+      await this.purgeExpiredTrash();
+      const [folders, allNotes] = await Promise.all([
         this.getFolders(),
-        this.getNotes(),
+        this.listAllNotes(),
       ]);
+      const notes = activeNotes(allNotes);
       const existing = input.id
-        ? notes.find((note) => note.id === input.id)
+        ? allNotes.find((note) => note.id === input.id)
         : undefined;
+      if (existing && isNoteTrashed(existing)) {
+        throw new DomainRuleError(
+          "NOTE_NOT_FOUND",
+          "La nota está en la papelera.",
+        );
+      }
       const timestamp = this.now();
 
       if (existing) {
@@ -349,7 +431,81 @@ export class FirebaseRepository implements CloudNotesRepository {
 
   async deleteNote(id: string): Promise<void> {
     return this.enqueue(async () => {
+      const notes = await this.listAllNotes();
+      const existing = notes.find((note) => note.id === id);
+      if (!existing || isNoteTrashed(existing)) return;
+      const timestamp = this.now();
+      await this.driver.set(
+        this.notesPath,
+        id,
+        toNoteData({ ...existing, deletedAt: timestamp, updatedAt: timestamp }),
+      );
+    });
+  }
+
+  async restoreNote(id: string): Promise<Note> {
+    return this.enqueue(async () => {
+      await this.purgeExpiredTrash();
+      const [folders, notes] = await Promise.all([
+        this.getFolders(),
+        this.listAllNotes(),
+      ]);
+      const existing = notes.find((note) => note.id === id);
+      if (!existing || !isNoteTrashed(existing)) {
+        throw new DomainRuleError(
+          "NOTE_NOT_FOUND",
+          "La nota ya no está en la papelera.",
+        );
+      }
+
+      let folderId = existing.folderId;
+      if (
+        folderId !== null &&
+        !folders.some((folder) => folder.id === folderId)
+      ) {
+        folderId = null;
+      }
+      if (
+        folderId !== null &&
+        activeNotes(notes).filter((note) => note.folderId === folderId).length >=
+          NOTE_LIMITS.MAX_NOTES_PER_FOLDER
+      ) {
+        folderId = null;
+      }
+
+      const timestamp = this.now();
+      const restored: Note = {
+        ...existing,
+        folderId,
+        position:
+          folderId === existing.folderId
+            ? existing.position
+            : nextNotePosition(activeNotes(notes), folderId),
+        updatedAt: timestamp,
+      };
+      delete restored.deletedAt;
+      await this.driver.set(this.notesPath, id, toNoteData(restored));
+      return { ...restored };
+    });
+  }
+
+  async deleteNoteForever(id: string): Promise<void> {
+    return this.enqueue(async () => {
       await this.driver.delete(this.notesPath, id);
+    });
+  }
+
+  async emptyTrash(): Promise<void> {
+    return this.enqueue(async () => {
+      const trashed = trashedNotes(await this.listAllNotes());
+      if (trashed.length === 0) return;
+      await this.driver.commit(
+        trashed.map((note) => ({
+          type: "delete" as const,
+          path: this.notesPath,
+          id: note.id,
+        })),
+      );
     });
   }
 
@@ -454,8 +610,14 @@ export class FirebaseRepository implements CloudNotesRepository {
         }
         normalizedMarks.set(note.id, marks);
 
-        const count = (occupancy.get(note.folderId) ?? 0) + 1;
-        if (note.folderId !== null && count > NOTE_LIMITS.MAX_NOTES_PER_FOLDER) {
+        const count = isNoteTrashed(note)
+          ? (occupancy.get(note.folderId) ?? 0)
+          : (occupancy.get(note.folderId) ?? 0) + 1;
+        if (
+          !isNoteTrashed(note) &&
+          note.folderId !== null &&
+          count > NOTE_LIMITS.MAX_NOTES_PER_FOLDER
+        ) {
           throw new DomainRuleError(
             "FOLDER_CAPACITY_LIMIT",
             `Una carpeta admite como máximo ${NOTE_LIMITS.MAX_NOTES_PER_FOLDER} notas.`,

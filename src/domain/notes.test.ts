@@ -2,14 +2,17 @@ import { describe, expect, it } from "vitest";
 
 import {
   applyFolderDeletion,
+  applyFolderMove,
   deriveNoteTitle,
   getDescendantFolderIds,
   getFolderPath,
   getNotesInFolder,
+  isTrashExpired,
   moveNoteInList,
   NOTE_LIMITS,
   validateCreateFolder,
   validateFolderName,
+  validateMoveFolder,
   validateMoveNote,
   validateNewNote,
 } from "./notes";
@@ -152,6 +155,21 @@ describe("note validators", () => {
     ).toMatchObject({ ok: false, code: "GUEST_NOTE_LIMIT" });
   });
 
+  it("does not count trashed notes toward the guest quota", () => {
+    const notes = [
+      makeNote("n1", null, 0),
+      { ...makeNote("n2", null, 1), deletedAt: NOW },
+    ];
+    expect(
+      validateNewNote({
+        folders: [],
+        notes,
+        folderId: null,
+        isGuest: true,
+      }),
+    ).toEqual({ ok: true });
+  });
+
   it("enforces max 5 notes per folder, even for unfiled notes", () => {
     const folders = [makeFolder("f1", null, 1), makeFolder("f2", null, 1)];
     const folderNotes = Array.from({ length: 5 }, (_, index) =>
@@ -289,6 +307,38 @@ describe("applyFolderDeletion", () => {
     expect(getNotesInFolder(result.notes, "keep").map((n) => n.id)).toEqual([
       "n3",
     ]);
+  });
+});
+
+describe("trash and folder move", () => {
+  it("expires trash after 10 days", () => {
+    expect(isTrashExpired("2026-01-01T00:00:00.000Z", "2026-01-10T23:59:59.000Z")).toBe(
+      false,
+    );
+    expect(isTrashExpired("2026-01-01T00:00:00.000Z", "2026-01-11T00:00:00.000Z")).toBe(
+      true,
+    );
+  });
+
+  it("moves a folder and updates descendant depths", () => {
+    const folders = [
+      makeFolder("a", null, 1),
+      makeFolder("b", "a", 2),
+      makeFolder("c", null, 1),
+    ];
+    expect(
+      validateMoveFolder({ folders, folderId: "a", parentId: "b" }),
+    ).toMatchObject({ ok: false, code: "FOLDER_MOVE_CYCLE" });
+
+    const moved = applyFolderMove(folders, "a", "c");
+    expect(moved.find((folder) => folder.id === "a")).toMatchObject({
+      parentId: "c",
+      depth: 2,
+    });
+    expect(moved.find((folder) => folder.id === "b")).toMatchObject({
+      parentId: "a",
+      depth: 3,
+    });
   });
 });
 

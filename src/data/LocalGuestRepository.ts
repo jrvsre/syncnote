@@ -1,11 +1,17 @@
 import { normalizeMarks, reconcileMarksAfterTextChange } from "@/domain/formatting";
 import {
+  activeNotes,
   applyFolderDeletion,
+  applyFolderMove,
   DomainRuleError,
+  isNoteTrashed,
+  isTrashExpired,
   nextNotePosition,
   NOTE_LIMITS,
+  trashedNotes,
   validateCreateFolder,
   validateFolderName,
+  validateMoveFolder,
 } from "@/domain/notes";
 import type { Folder, Note } from "@/domain/notes";
 import type { GuestRepository, GuestSnapshot } from "./notes-repository";
@@ -121,16 +127,43 @@ export class LocalGuestRepository implements GuestRepository {
     this.storage.setItem(this.key, JSON.stringify(snapshot));
   }
 
+  private purgeExpired(snapshot: StoredSnapshot, now = this.now()): StoredSnapshot {
+    const notes = snapshot.notes.filter(
+      (note) =>
+        !(
+          isNoteTrashed(note) &&
+          note.deletedAt &&
+          isTrashExpired(note.deletedAt, now)
+        ),
+    );
+    if (notes.length === snapshot.notes.length) return snapshot;
+    const next = { ...snapshot, notes };
+    this.write(next);
+    return next;
+  }
+
+  private liveSnapshot(): StoredSnapshot {
+    return this.purgeExpired(this.read());
+  }
+
   /* ------------------------------- queries ------------------------------- */
 
   async getFolders(): Promise<Folder[]> {
-    return cloneFolders(this.read().folders);
+    return cloneFolders(this.liveSnapshot().folders);
   }
 
   async getNotes(folderId?: string | null): Promise<Note[]> {
-    const notes = this.read().notes;
+    const notes = activeNotes(this.liveSnapshot().notes);
     if (folderId === undefined) return cloneNotes(notes);
     return cloneNotes(notes.filter((note) => note.folderId === folderId));
+  }
+
+  async getTrashedNotes(): Promise<Note[]> {
+    return cloneNotes(trashedNotes(this.liveSnapshot().notes));
+  }
+
+  async purgeExpiredTrash(now = this.now()): Promise<void> {
+    this.purgeExpired(this.read(), now);
   }
 
   /* ------------------------------- folders ------------------------------- */
@@ -140,7 +173,7 @@ export class LocalGuestRepository implements GuestRepository {
     parentId: string | null = null,
     id?: string,
   ): Promise<Folder> {
-    const snapshot = this.read();
+    const snapshot = this.liveSnapshot();
     const parent = parentId ?? null;
 
     const rule = validateCreateFolder({
@@ -176,7 +209,7 @@ export class LocalGuestRepository implements GuestRepository {
   }
 
   async renameFolder(id: string, name: string): Promise<Folder> {
-    const snapshot = this.read();
+    const snapshot = this.liveSnapshot();
     const nameCheck = validateFolderName(name);
     if (!nameCheck.ok) throw new DomainRuleError(nameCheck.code, nameCheck.message);
 
@@ -196,7 +229,7 @@ export class LocalGuestRepository implements GuestRepository {
   }
 
   async deleteFolder(id: string): Promise<void> {
-    const snapshot = this.read();
+    const snapshot = this.liveSnapshot();
     if (!snapshot.folders.some((folder) => folder.id === id)) return;
 
     const result = applyFolderDeletion(
@@ -208,16 +241,36 @@ export class LocalGuestRepository implements GuestRepository {
     this.write({ ...snapshot, folders: result.folders, notes: result.notes });
   }
 
+  async moveFolder(id: string, parentId: string | null): Promise<Folder[]> {
+    const snapshot = this.liveSnapshot();
+    const rule = validateMoveFolder({
+      folders: snapshot.folders,
+      folderId: id,
+      parentId,
+    });
+    if (!rule.ok) throw new DomainRuleError(rule.code, rule.message);
+
+    const folders = applyFolderMove(snapshot.folders, id, parentId);
+    this.write({ ...snapshot, folders });
+    return cloneFolders(folders);
+  }
+
   /* -------------------------------- notes -------------------------------- */
 
   async saveNote(input: Partial<Note>): Promise<Note> {
-    const snapshot = this.read();
+    const snapshot = this.liveSnapshot();
     const existing = input.id
       ? snapshot.notes.find((note) => note.id === input.id)
       : undefined;
     const timestamp = this.now();
 
     if (existing) {
+      if (isNoteTrashed(existing)) {
+        throw new DomainRuleError(
+          "NOTE_NOT_FOUND",
+          "La nota está en la papelera.",
+        );
+      }
       const nextFolderId =
         input.folderId !== undefined ? input.folderId : existing.folderId;
 
@@ -232,7 +285,10 @@ export class LocalGuestRepository implements GuestRepository {
           );
         }
         const occupancy = snapshot.notes.filter(
-          (note) => note.folderId === nextFolderId && note.id !== existing.id,
+          (note) =>
+            note.folderId === nextFolderId &&
+            note.id !== existing.id &&
+            !isNoteTrashed(note),
         ).length;
         if (nextFolderId !== null && occupancy >= NOTE_LIMITS.MAX_NOTES_PER_FOLDER) {
           throw new DomainRuleError(
@@ -292,7 +348,7 @@ export class LocalGuestRepository implements GuestRepository {
       );
     }
 
-    if (snapshot.notes.length >= NOTE_LIMITS.GUEST_MAX_NOTES) {
+    if (activeNotes(snapshot.notes).length >= NOTE_LIMITS.GUEST_MAX_NOTES) {
       throw new DomainRuleError(
         "GUEST_NOTE_LIMIT",
         `El modo invitado permite crear hasta ${NOTE_LIMITS.GUEST_MAX_NOTES} notas.`,
@@ -301,8 +357,9 @@ export class LocalGuestRepository implements GuestRepository {
 
     if (
       folderId !== null &&
-      snapshot.notes.filter((note) => note.folderId === folderId).length >=
-        NOTE_LIMITS.MAX_NOTES_PER_FOLDER
+      snapshot.notes.filter(
+        (note) => note.folderId === folderId && !isNoteTrashed(note),
+      ).length >= NOTE_LIMITS.MAX_NOTES_PER_FOLDER
     ) {
       throw new DomainRuleError(
         "FOLDER_CAPACITY_LIMIT",
@@ -337,7 +394,69 @@ export class LocalGuestRepository implements GuestRepository {
   }
 
   async deleteNote(id: string): Promise<void> {
-    const snapshot = this.read();
+    const snapshot = this.liveSnapshot();
+    const existing = snapshot.notes.find((note) => note.id === id);
+    if (!existing || isNoteTrashed(existing)) return;
+    const timestamp = this.now();
+    this.write({
+      ...snapshot,
+      notes: snapshot.notes.map((note) =>
+        note.id === id
+          ? { ...note, deletedAt: timestamp, updatedAt: timestamp }
+          : note,
+      ),
+    });
+  }
+
+  async restoreNote(id: string): Promise<Note> {
+    const snapshot = this.liveSnapshot();
+    const existing = snapshot.notes.find((note) => note.id === id);
+    if (!existing || !isNoteTrashed(existing)) {
+      throw new DomainRuleError("NOTE_NOT_FOUND", "La nota ya no está en la papelera.");
+    }
+    if (activeNotes(snapshot.notes).length >= NOTE_LIMITS.GUEST_MAX_NOTES) {
+      throw new DomainRuleError(
+        "GUEST_NOTE_LIMIT",
+        `El modo invitado permite crear hasta ${NOTE_LIMITS.GUEST_MAX_NOTES} notas.`,
+      );
+    }
+
+    let folderId = existing.folderId;
+    if (
+      folderId !== null &&
+      !snapshot.folders.some((folder) => folder.id === folderId)
+    ) {
+      folderId = null;
+    }
+    if (
+      folderId !== null &&
+      snapshot.notes.filter(
+        (note) => note.folderId === folderId && !isNoteTrashed(note),
+      ).length >= NOTE_LIMITS.MAX_NOTES_PER_FOLDER
+    ) {
+      folderId = null;
+    }
+
+    const timestamp = this.now();
+    const restored: Note = {
+      ...existing,
+      folderId,
+      position:
+        folderId === existing.folderId
+          ? existing.position
+          : nextNotePosition(activeNotes(snapshot.notes), folderId),
+      updatedAt: timestamp,
+    };
+    delete restored.deletedAt;
+    this.write({
+      ...snapshot,
+      notes: snapshot.notes.map((note) => (note.id === id ? restored : note)),
+    });
+    return cloneNote(restored);
+  }
+
+  async deleteNoteForever(id: string): Promise<void> {
+    const snapshot = this.liveSnapshot();
     if (!snapshot.notes.some((note) => note.id === id)) return;
     this.write({
       ...snapshot,
@@ -345,11 +464,19 @@ export class LocalGuestRepository implements GuestRepository {
     });
   }
 
+  async emptyTrash(): Promise<void> {
+    const snapshot = this.liveSnapshot();
+    this.write({
+      ...snapshot,
+      notes: activeNotes(snapshot.notes),
+    });
+  }
+
   /* ------------------- migration helpers (Phase 2 ready) ------------------ */
 
   /** Extracts all local guest data for atomic migration after sign-up. */
   async dump(): Promise<GuestSnapshot> {
-    const snapshot = this.read();
+    const snapshot = this.liveSnapshot();
     return {
       folders: cloneFolders(snapshot.folders),
       notes: cloneNotes(snapshot.notes),

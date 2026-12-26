@@ -15,7 +15,9 @@ import {
 } from "@/domain/formatting";
 import type { EditorTextSize } from "@/domain/formatting";
 import {
+  activeNotes,
   applyFolderDeletion,
+  applyFolderMove,
   createClientId,
   getFolderPath,
   getNotesInFolder,
@@ -23,8 +25,10 @@ import {
   moveNoteInList,
   nextNotePosition,
   NOTE_LIMITS,
+  trashedNotes,
   validateCreateFolder,
   validateFolderName,
+  validateMoveFolder,
   validateMoveNote,
   validateNewNote,
 } from "@/domain/notes";
@@ -49,6 +53,7 @@ export interface NotesState {
   hydrated: boolean;
   folders: Folder[];
   notes: Note[];
+  trashedNotes: Note[];
   selectedNoteId: string | null;
   selectedFolderId: string | null;
   draft: EphemeralDraft | null;
@@ -84,6 +89,9 @@ export interface NotesState {
   updateDraftContent: (content: string, marks?: TextMark[]) => void;
   updateNoteContent: (noteId: string, content: string, marks?: TextMark[]) => void;
   deleteNote: (noteId: string) => Promise<void>;
+  restoreNote: (noteId: string) => Promise<void>;
+  deleteNoteForever: (noteId: string) => Promise<void>;
+  emptyTrash: () => Promise<void>;
 
   createFolder: (parentId: string | null, name?: string) => Promise<string | null>;
   renameFolder: (folderId: string, name: string) => Promise<boolean>;
@@ -95,6 +103,7 @@ export interface NotesState {
     targetFolderId: string | null,
     targetNoteId?: string | null,
   ) => Promise<void>;
+  moveFolder: (folderId: string, parentId: string | null) => Promise<void>;
 
   archiveEmptyDraft: () => void;
   openUpgradeModal: (reason?: UpgradeReason) => void;
@@ -249,7 +258,8 @@ function loadedState(
 
   const next: Partial<NotesState> = {
     folders,
-    notes,
+    notes: activeNotes(notes),
+    trashedNotes: trashedNotes(notes),
     selectedNoteId: null,
     selectedFolderId: null,
     draft: null,
@@ -290,15 +300,17 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     };
 
     try {
-      const [folders, notes] = await Promise.all([
+      await guestRepo.purgeExpiredTrash();
+      const [folders, notes, trash] = await Promise.all([
         guestRepo.getFolders(),
         guestRepo.getNotes(),
+        guestRepo.getTrashedNotes(),
       ]);
       if (epoch !== sessionEpoch) return;
       set({
         ...loadedState(
           folders,
-          notes,
+          [...notes, ...trash],
           { user: null, authStatus: "guest" },
           initial,
         ),
@@ -334,22 +346,28 @@ export const useNotesStore = create<NotesState>()((set, get) => {
 
     let cloudFolders: Folder[];
     let cloudNotes: Note[];
+    let cloudTrash: Note[];
     try {
-      [cloudFolders, cloudNotes] = await Promise.all([
+      await cloudRepo.purgeExpiredTrash();
+      [cloudFolders, cloudNotes, cloudTrash] = await Promise.all([
         cloudRepo.getFolders(),
         cloudRepo.getNotes(),
+        cloudRepo.getTrashedNotes(),
       ]);
     } catch (error) {
       if (epoch !== sessionEpoch) return;
       console.error("No se pudieron cargar las notas de la cuenta.", error);
       toast.error("No se pudieron cargar las notas de tu cuenta.");
       set(
-        loadedState(
-          [],
-          [],
-          { user: authUser, authStatus: "authenticated" },
-          get().authStatus === "initializing",
-        ),
+        {
+          ...loadedState(
+            [],
+            [],
+            { user: authUser, authStatus: "authenticated" },
+            get().authStatus === "initializing",
+          ),
+          trashedNotes: [],
+        },
       );
       return;
     }
@@ -367,7 +385,10 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     const hasGuestData =
       guestSnapshot !== null &&
       (guestSnapshot.folders.length > 0 || guestSnapshot.notes.length > 0);
-    const cloudEmpty = cloudFolders.length === 0 && cloudNotes.length === 0;
+    const cloudEmpty =
+      cloudFolders.length === 0 &&
+      cloudNotes.length === 0 &&
+      cloudTrash.length === 0;
 
     if (hasGuestData && guestSnapshot) {
       if (cloudEmpty) {
@@ -393,6 +414,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
           }
           cloudFolders = guestSnapshot.folders.map((folder) => ({ ...folder }));
           cloudNotes = guestSnapshot.notes.map((note) => ({ ...note }));
+          cloudTrash = [];
           if (epoch === sessionEpoch) {
             toast.success("Tus notas locales ya están sincronizadas con tu cuenta.");
           }
@@ -408,7 +430,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     set(
       loadedState(
         cloudFolders,
-        cloudNotes,
+        [...cloudNotes, ...cloudTrash],
         { user: authUser, authStatus: "authenticated" },
         get().authStatus === "initializing",
       ),
@@ -432,6 +454,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     hydrated: false,
     folders: [],
     notes: [],
+    trashedNotes: [],
     selectedNoteId: null,
     selectedFolderId: null,
     draft: null,
@@ -826,14 +849,23 @@ export const useNotesStore = create<NotesState>()((set, get) => {
           ? note.folderId
           : state.selectedFolderId;
 
+      const timestamp = new Date().toISOString();
+      const trashed: Note = {
+        ...note,
+        deletedAt: timestamp,
+        updatedAt: timestamp,
+      };
+
       const previous = {
         notes: state.notes,
+        trashedNotes: state.trashedNotes,
         selectedNoteId: state.selectedNoteId,
         selectedFolderId: state.selectedFolderId,
       };
 
       set({
         notes: state.notes.filter((item) => item.id !== noteId),
+        trashedNotes: [trashed, ...state.trashedNotes],
         selectedNoteId: nextSelected,
         selectedFolderId: nextFolderId,
         draft: state.draft,
@@ -844,6 +876,82 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       } catch {
         set(previous);
         toast.error("No se pudo eliminar la nota. Inténtalo de nuevo.");
+      }
+    },
+
+    restoreNote: async (noteId) => {
+      const state = get();
+      const note = state.trashedNotes.find((item) => item.id === noteId);
+      if (!note) return;
+      const repo = requireRepository();
+
+      const rule = validateNewNote({
+        folders: state.folders,
+        notes: state.notes,
+        folderId: note.folderId,
+        isGuest: isGuestSession(state),
+      });
+      if (!rule.ok && rule.code === "GUEST_NOTE_LIMIT") {
+        set({ upgradeModal: { reason: "notes" } });
+        return;
+      }
+
+      const previous = {
+        notes: state.notes,
+        trashedNotes: state.trashedNotes,
+        selectedNoteId: state.selectedNoteId,
+        selectedFolderId: state.selectedFolderId,
+      };
+
+      try {
+        const restored = await repo.restoreNote(noteId);
+        set({
+          notes: [...get().notes, restored],
+          trashedNotes: get().trashedNotes.filter((item) => item.id !== noteId),
+          selectedNoteId: restored.id,
+          selectedFolderId: restored.folderId,
+        });
+      } catch (error: unknown) {
+        set(previous);
+        if (isDomainRuleError(error) && error.code === "GUEST_NOTE_LIMIT") {
+          set({ upgradeModal: { reason: "notes" } });
+          return;
+        }
+        toast.error(
+          isDomainRuleError(error)
+            ? error.message
+            : "No se pudo restaurar la nota. Inténtalo de nuevo.",
+        );
+      }
+    },
+
+    deleteNoteForever: async (noteId) => {
+      const state = get();
+      if (!state.trashedNotes.some((item) => item.id === noteId)) return;
+      const repo = requireRepository();
+      const previous = { trashedNotes: state.trashedNotes };
+      set({
+        trashedNotes: state.trashedNotes.filter((item) => item.id !== noteId),
+      });
+      try {
+        await repo.deleteNoteForever(noteId);
+      } catch {
+        set(previous);
+        toast.error("No se pudo eliminar la nota. Inténtalo de nuevo.");
+      }
+    },
+
+    emptyTrash: async () => {
+      const state = get();
+      if (state.trashedNotes.length === 0) return;
+      const repo = requireRepository();
+      const previous = { trashedNotes: state.trashedNotes };
+      set({ trashedNotes: [] });
+      try {
+        await repo.emptyTrash();
+      } catch {
+        set(previous);
+        toast.error("No se pudo vaciar la papelera. Inténtalo de nuevo.");
       }
     },
 
@@ -980,7 +1088,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       const now = new Date().toISOString();
       const result = applyFolderDeletion(
         state.folders,
-        state.notes,
+        [...state.notes, ...state.trashedNotes],
         folderId,
         now,
       );
@@ -1007,6 +1115,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       const previous = {
         folders: state.folders,
         notes: state.notes,
+        trashedNotes: state.trashedNotes,
         selectedNoteId: state.selectedNoteId,
         selectedFolderId: state.selectedFolderId,
         draft: state.draft,
@@ -1016,7 +1125,8 @@ export const useNotesStore = create<NotesState>()((set, get) => {
 
       set({
         folders: result.folders,
-        notes: result.notes,
+        notes: activeNotes(result.notes),
+        trashedNotes: trashedNotes(result.notes),
         selectedNoteId: nextSelectedNoteId,
         selectedFolderId: nextSelectedFolderId,
         draft: nextDraft,
@@ -1120,6 +1230,50 @@ export const useNotesStore = create<NotesState>()((set, get) => {
           isDomainRuleError(error)
             ? error.message
             : "No se pudo mover la nota. Se restauró su ubicación anterior.",
+        );
+      }
+    },
+
+    moveFolder: async (folderId, parentId) => {
+      const state = get();
+      const folder = state.folders.find((item) => item.id === folderId);
+      if (!folder) return;
+      if (folder.parentId === parentId) return;
+      const repo = requireRepository();
+
+      const rule = validateMoveFolder({
+        folders: state.folders,
+        folderId,
+        parentId,
+      });
+      if (!rule.ok) {
+        toast.error(rule.message);
+        return;
+      }
+
+      const nextFolders = applyFolderMove(state.folders, folderId, parentId);
+      const previous = {
+        folders: state.folders,
+        expandedFolderIds: state.expandedFolderIds,
+        selectedFolderId: state.selectedFolderId,
+      };
+
+      set({
+        folders: nextFolders,
+        expandedFolderIds:
+          parentId !== null
+            ? expandAncestors(state.expandedFolderIds, parentId, nextFolders)
+            : state.expandedFolderIds,
+      });
+
+      try {
+        await repo.moveFolder(folderId, parentId);
+      } catch (error: unknown) {
+        set(previous);
+        toast.error(
+          isDomainRuleError(error)
+            ? error.message
+            : "No se pudo mover la carpeta. Se restauró su ubicación anterior.",
         );
       }
     },

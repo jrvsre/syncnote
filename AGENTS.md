@@ -88,6 +88,9 @@ Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
   (`sm | md | lg`) y se guarda como preferencia UI en
   `mynotes:editor-text-size` (no en la nota).
 - Al eliminar una carpeta, sus notas se conservan en la raíz ("Sin carpeta").
+- Al eliminar una nota, va a la papelera (`deletedAt`) durante 10 días. Se
+  puede restaurar o vaciar la papelera; pasado el plazo se borra sola. Las
+  notas en la papelera no cuentan para el cupo de invitado.
 - No expongas ninguna clave privada ni service account al cliente: la
   configuración pública de Firebase va en `NEXT_PUBLIC_FIREBASE_*`
   (`.env.local`, plantilla en `.env.example`); nunca commitees `.env.local`.

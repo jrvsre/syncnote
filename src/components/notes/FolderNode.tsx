@@ -1,6 +1,6 @@
 "use client";
 
-import { useDroppable } from "@dnd-kit/core";
+import { useDraggable, useDroppable } from "@dnd-kit/core";
 import {
   ChevronDown,
   ChevronRight,
@@ -56,9 +56,21 @@ export function FolderNode({ folder, folders, notes }: FolderNodeProps) {
 
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const { setNodeRef, isOver } = useDroppable({
+  const {
+    attributes,
+    listeners,
+    setNodeRef: setDragRef,
+    isDragging,
+  } = useDraggable({
+    id: `folder-drag:${folder.id}`,
+    data: { kind: "folder", folderId: folder.id },
+    disabled: isRenaming,
+  });
+
+  const { setNodeRef: setDropRef, isOver } = useDroppable({
     id: `folder-drop:${folder.id}`,
     data: { kind: "folder", folderId: folder.id },
+    disabled: isDragging,
   });
 
   const childFolders = useMemo(
@@ -82,21 +94,31 @@ export function FolderNode({ folder, folders, notes }: FolderNodeProps) {
   return (
     <div className="relative">
       <div
-        ref={setNodeRef}
+        ref={(node) => {
+          setDropRef(node);
+          setDragRef(node);
+        }}
         style={{ paddingLeft: indent }}
+        {...(isRenaming ? {} : listeners)}
+        {...(isRenaming ? {} : attributes)}
+        role={undefined}
+        tabIndex={undefined}
         className={cn(
           "group flex items-center gap-0.5 rounded-lg pr-1 transition-colors",
+          !isRenaming && "cursor-grab active:cursor-grabbing",
           isOver
             ? "bg-accent-soft ring-1 ring-inset ring-accent/40"
             : isSelectedView
               ? "bg-active"
               : "hover:bg-hover",
+          isDragging && "opacity-35",
         )}
       >
         <button
           type="button"
           aria-label={expanded ? "Contraer carpeta" : "Expandir carpeta"}
           aria-expanded={expanded}
+          onPointerDown={(event) => event.stopPropagation()}
           onClick={() => toggleFolderExpanded(folder.id)}
           className="focus-ring flex size-6 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:text-ink"
         >
@@ -152,7 +174,10 @@ export function FolderNode({ folder, folders, notes }: FolderNodeProps) {
               )}
             </button>
 
-            <div className="flex shrink-0 items-center opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+            <div
+              className="flex shrink-0 items-center opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+              onPointerDown={(event) => event.stopPropagation()}
+            >
               <button
                 type="button"
                 onClick={() => void createFolder(folder.id)}

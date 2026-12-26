@@ -10,13 +10,17 @@ import {
   LogOut,
   Moon,
   PanelLeftClose,
+  RotateCcw,
   Sparkles,
   StickyNote,
   Sun,
+  Trash2,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import {
+  deriveNoteTitle,
   getChildFolders,
   getNotesInFolder,
   NOTE_LIMITS,
@@ -26,6 +30,131 @@ import { useNotesStore } from "@/store/notes-store";
 
 import { FolderNode } from "./FolderNode";
 import { NoteRow } from "./NoteRow";
+
+function trashDaysLeft(deletedAt: string): number {
+  const elapsed = Date.now() - Date.parse(deletedAt);
+  if (!Number.isFinite(elapsed)) return NOTE_LIMITS.TRASH_RETENTION_DAYS;
+  const remaining =
+    NOTE_LIMITS.TRASH_RETENTION_DAYS - Math.floor(elapsed / 86_400_000);
+  return Math.max(0, remaining);
+}
+
+function TrashSection() {
+  const trash = useNotesStore((state) => state.trashedNotes);
+  const restoreNote = useNotesStore((state) => state.restoreNote);
+  const deleteNoteForever = useNotesStore((state) => state.deleteNoteForever);
+  const emptyTrash = useNotesStore((state) => state.emptyTrash);
+  const [open, setOpen] = useState(trash.length > 0);
+  const [confirmEmpty, setConfirmEmpty] = useState(false);
+  const [foreverId, setForeverId] = useState<string | null>(null);
+  const previousCount = useRef(trash.length);
+
+  useEffect(() => {
+    if (trash.length > previousCount.current) setOpen(true);
+    previousCount.current = trash.length;
+  }, [trash.length]);
+
+  return (
+    <div className="mt-3 border-t border-line pt-2">
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        className="focus-ring mx-1 flex w-[calc(100%-0.5rem)] items-center gap-1.5 rounded-lg px-2 py-1.5 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted transition-colors hover:bg-hover hover:text-ink"
+      >
+        <Trash2 className="size-3" strokeWidth={2} aria-hidden="true" />
+        <span>Papelera</span>
+        <span className="ml-auto text-[10px] font-medium tabular-nums tracking-normal">
+          {trash.length}
+        </span>
+      </button>
+
+      {open && (
+        <div className="mt-1 space-y-0.5">
+          {trash.length === 0 ? (
+            <p className="px-3 py-1 text-[11px] italic text-muted/70">
+              La papelera está vacía
+            </p>
+          ) : (
+            <>
+              {trash.map((note) => {
+                const title = deriveNoteTitle(note.content);
+                const days = note.deletedAt
+                  ? trashDaysLeft(note.deletedAt)
+                  : NOTE_LIMITS.TRASH_RETENTION_DAYS;
+                return (
+                  <div
+                    key={note.id}
+                    className="mx-1 flex items-center gap-1 rounded-lg px-2 py-1 text-ink-soft"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13px] leading-5">{title}</p>
+                      <p className="text-[10px] text-muted">
+                        {days === 0
+                          ? "Se elimina hoy"
+                          : `${days} ${days === 1 ? "día" : "días"}`}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void restoreNote(note.id)}
+                      aria-label={`Restaurar nota: ${title}`}
+                      title="Restaurar"
+                      className="focus-ring flex size-6 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-ink"
+                    >
+                      <RotateCcw className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setForeverId(note.id)}
+                      aria-label={`Eliminar definitivamente: ${title}`}
+                      title="Eliminar definitivamente"
+                      className="focus-ring flex size-6 items-center justify-center rounded-md text-muted hover:bg-danger-soft hover:text-danger"
+                    >
+                      <Trash2 className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
+                    </button>
+                  </div>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => setConfirmEmpty(true)}
+                className="focus-ring mx-1 mt-1 flex h-8 w-[calc(100%-0.5rem)] items-center justify-center rounded-lg text-[12px] font-medium text-danger hover:bg-danger-soft"
+              >
+                Vaciar papelera
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={confirmEmpty}
+        title="¿Vaciar la papelera?"
+        description="Las notas de la papelera se eliminarán de forma indefinida. Esta acción no se puede deshacer."
+        confirmLabel="Vaciar papelera"
+        tone="danger"
+        onClose={() => setConfirmEmpty(false)}
+        onConfirm={() => {
+          setConfirmEmpty(false);
+          void emptyTrash();
+        }}
+      />
+      <ConfirmDialog
+        open={foreverId !== null}
+        title="¿Eliminar esta nota para siempre?"
+        description="La nota se eliminará de forma indefinida. Esta acción no se puede deshacer."
+        confirmLabel="Eliminar definitivamente"
+        tone="danger"
+        onClose={() => setForeverId(null)}
+        onConfirm={() => {
+          const id = foreverId;
+          setForeverId(null);
+          if (id) void deleteNoteForever(id);
+        }}
+      />
+    </div>
+  );
+}
 
 function getInitials(label: string): string {
   const clean = label.trim();
@@ -273,6 +402,8 @@ export function Sidebar() {
               notes={notes}
             />
           ))}
+
+          <TrashSection />
 
           {isEmpty && !dragging && (
             <div className="mx-1 mt-5 rounded-2xl border border-dashed border-line px-4 py-6 text-center">

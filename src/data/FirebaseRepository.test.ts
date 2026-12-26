@@ -62,6 +62,18 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
     resetBackend();
   });
 
+  it("moves a folder under another folder and updates depths", async () => {
+    const repo = createRepo();
+    const parent = await repo.createFolder("Padre");
+    const child = await repo.createFolder("Hija");
+
+    const moved = await repo.moveFolder(child.id, parent.id);
+    expect(moved.find((folder) => folder.id === child.id)).toMatchObject({
+      parentId: parent.id,
+      depth: 2,
+    });
+  });
+
   it("allows multiple folders and more than two notes for authenticated users", async () => {
     const repo = createRepo();
     await repo.createFolder("Uno");

@@ -67,7 +67,13 @@ Cuentas reales, sincronización y migración de datos locales:
   (ADR 0005 y 0006) y el resaltado cambia por tema (amarillo pastel en claro,
   menta pastel en oscuro). `firestore.rules` admite `marks` (lista ≤ 2000).
   Copiar y pegar conservan negrita, cursiva, subrayado, resaltado y código
-  en ambos sentidos, también al traer texto desde Slack (ADR 0008 y 0009).
+  en ambos sentidos, también al traer texto desde Slack (ADR 0008, 0009 y 0010).
+  Si Slack en iPhone copia el código entre acentos graves, el pegado quita
+  esos acentos y aplica la marca `code`.
+- Arrastrar notas y carpetas desde cualquier parte de la fila del panel
+  lateral. Las carpetas se pueden soltar en otra carpeta o en la raíz.
+- Papelera: al eliminar una nota se conserva 10 días, se puede restaurar o
+  vaciar en cualquier momento, y pasado ese plazo se borra sola.
   La tabulación es por párrafo: el botón de puntos, `Tab` y `Shift+Tab`
   añaden o quitan un `• ` al inicio de cada párrafo afectado. Dos párrafos
   seleccionados reciben dos puntos.

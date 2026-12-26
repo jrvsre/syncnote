@@ -176,6 +176,17 @@ describe("LocalGuestRepository", () => {
     await repository.deleteNote(note.id);
     await repository.deleteNote("missing");
     expect(await repository.getNotes()).toEqual([]);
+    expect(await repository.getTrashedNotes()).toHaveLength(1);
+  });
+
+  it("lets a guest create a note after moving one to the trash", async () => {
+    const { repository } = makeRepository();
+    const first = await repository.saveNote({ content: "Uno" });
+    await repository.saveNote({ content: "Dos" });
+    await repository.deleteNote(first.id);
+    await expect(repository.saveNote({ content: "Tres" })).resolves.toMatchObject({
+      content: "Tres",
+    });
   });
 
   it("moves a note between folders and keeps positions consistent", async () => {
@@ -265,6 +276,21 @@ describe("LocalGuestRepository", () => {
       { type: "bold", start: 0, end: 4 },
       { type: "highlight", start: 5, end: 10 },
     ]);
+  });
+
+  it("purges trash older than 10 days", async () => {
+    const storage = new MemoryStorage();
+    let now = "2026-01-01T10:00:00.000Z";
+    const repository = new LocalGuestRepository(storage, {
+      now: () => now,
+      newId: () => "note-1",
+    });
+    await repository.saveNote({ content: "Vieja" });
+    await repository.deleteNote("note-1");
+    now = "2026-01-11T10:00:00.000Z";
+    await repository.purgeExpiredTrash();
+    expect(await repository.getNotes()).toEqual([]);
+    expect(await repository.getTrashedNotes()).toEqual([]);
   });
 });
 

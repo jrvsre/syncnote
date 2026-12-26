@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   parseClipboardHtml,
   parseClipboardMarkdown,
+  parsePlainTextCodeMarkers,
   readClipboardPayload,
   serializeClipboardHtml,
 } from "./clipboard-formatting";
@@ -92,6 +93,21 @@ describe("clipboard formatting", () => {
       content: "solo texto",
       marks: [],
     });
+  });
+
+  it("turns Slack iPhone plain text backticks into a code mark", () => {
+    const plain =
+      'open card also says answers are saved in Progress "so you can look back". Evidence: `ec6-test-member-home-card-available-cta.png`';
+    const parsed = parsePlainTextCodeMarkers(plain);
+    const content =
+      'open card also says answers are saved in Progress "so you can look back". Evidence: ec6-test-member-home-card-available-cta.png';
+    const start = content.indexOf("ec6-test");
+    expect(parsed).toEqual({
+      content,
+      marks: [{ type: "code", start, end: content.length }],
+    });
+    expect(readClipboardPayload("", plain)).toEqual(parsed);
+    expect(readClipboardPayload(plain, plain)).toEqual(parsed);
   });
 
   it("turns Slack markdown markers into marks", () => {

@@ -72,9 +72,10 @@ invitado como Firebase se inicializan de forma perezosa para no tocar
 
 `NotesRepository` es el único contrato que el store usa para persistir:
 
-- `getFolders`, `getNotes` (devuelven copias, no referencias mutables).
-- `createFolder`, `renameFolder`, `deleteFolder`.
-- `saveNote` (inserta o actualiza según `id`), `deleteNote`.
+- `getFolders`, `getNotes` (solo notas activas; devuelven copias, no referencias mutables).
+- `createFolder`, `renameFolder`, `deleteFolder`, `moveFolder`.
+- `saveNote` (inserta o actualiza según `id`), `deleteNote` (mueve a la papelera).
+- `getTrashedNotes`, `restoreNote`, `deleteNoteForever`, `emptyTrash`, `purgeExpiredTrash`.
 - `Note` incluye `content` (texto plano) y `marks` (rangos de formato inline,
   nunca HTML). Los documentos/notas antiguos sin `marks` se leen como `[]`; al
   guardar solo texto sin `marks`, los rangos existentes se reconcilian con el
@@ -95,7 +96,7 @@ Implementaciones:
     `users/{uid}/notes/{noteId}`; el id del documento es el id de la entidad y
     no se duplica en los campos.
   - `folders`: `name`, `parentId`, `depth`, `createdAt`.
-  - `notes`: `folderId`, `content`, `marks`, `position`, `createdAt`, `updatedAt`.
+  - `notes`: `folderId`, `content`, `marks`, `position`, `createdAt`, `updatedAt` y, si está en la papelera, `deletedAt`.
     `content` es texto plano; `marks` es una lista acotada (≤ 2000) de rangos
     `{ type, start, end }` sobre `content`, nunca HTML. Las notas antiguas sin
     `marks` se leen con `marks: []`; `parseStoredMarks` rechaza rangos
@@ -184,13 +185,19 @@ Claves de almacenamiento locales (no romper sin migración):
    tokens por tema (amarillo pastel en claro, menta pastel con tinta oscura en
    oscuro). El tamaño de texto (`sm | md | lg`) es una preferencia global de la
    UI persistida en `mynotes:editor-text-size`.
-3. **Drag & drop:** `validateMoveNote` → `moveNoteInList` (transición pura que
-   recalcula posiciones) → guardado solo de las notas cambiadas. Si el
-   repositorio rechaza, rollback al estado anterior y toast.
+3. **Drag & drop:** las notas y carpetas se arrastran desde cualquier parte de
+   la fila. `validateMoveNote` → `moveNoteInList` (transición pura que
+   recalcula posiciones) → guardado solo de las notas cambiadas. Las carpetas
+   usan `validateMoveFolder` → `applyFolderMove`. Si el repositorio rechaza,
+   rollback al estado anterior y toast.
 4. **Eliminar carpeta:** `applyFolderDeletion` borra el subárbol de carpetas y
    mueve sus notas a la raíz ("Sin carpeta"); las notas nunca se eliminan en
    cascada. En Firestore se aplica en un batch atómico.
-5. **Límites:** invitado 1 carpeta / 2 notas. El dominio devuelve
+5. **Papelera:** `deleteNote` guarda `deletedAt` y saca la nota de las listas
+   activas. Se puede restaurar o vaciar la papelera; a los 10 días
+   `purgeExpiredTrash` la borra de forma indefinida. Las notas en la papelera
+   no cuentan para el cupo de invitado ni para las 5 notas por carpeta.
+6. **Límites:** invitado 1 carpeta / 2 notas. El dominio devuelve
    `GUEST_FOLDER_LIMIT` o `GUEST_NOTE_LIMIT`; el store lo traduce a
    `upgradeModal` con motivo `"folders"` o `"notes"` y el CTA abre
    `AuthDialog`. Las cuentas autenticadas no tienen cupo de invitado, pero
@@ -203,7 +210,9 @@ Claves de almacenamiento locales (no romper sin migración):
   enriquecido. El formato inline se modela como rangos `marks` separados del
   texto. El portapapeles lleva `text/plain` y HTML semántico de los formatos
   soportados; al pegar, ese HTML, las marcas de Slack o el markdown del
-  portapapeles se convierten en `marks` y no se guardan.
+  portapapeles se convierten en `marks` y no se guardan. Si Slack copia el
+  código como texto plano entre acentos graves, el pegado quita esos acentos y
+  aplica la marca `code`.
 - Las reglas de negocio puras viven en `src/domain/` (`notes.ts` y
   `formatting.ts`); las transiciones reciben `now` cuando necesitan fecha para
   poder testearlas y reutilizarlas en Expo. Las reglas inline están disponibles
