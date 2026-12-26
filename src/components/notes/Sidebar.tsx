@@ -4,7 +4,6 @@ import { useDndMonitor, useDroppable } from "@dnd-kit/core";
 import {
   ChevronDown,
   ChevronRight,
-  Feather,
   FileText,
   Folder,
   FolderPlus,
@@ -21,6 +20,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { AppLogo } from "@/components/ui/AppLogo";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import {
   deriveNoteTitle,
@@ -511,9 +511,7 @@ export function Sidebar() {
       <div className="flex h-full w-[min(86vw,320px)] shrink-0 flex-col md:w-[304px]">
         <header className="flex h-14 shrink-0 items-center gap-2 px-3.5">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
-            <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
-              <Feather className="size-4.5" strokeWidth={1.9} aria-hidden="true" />
-            </div>
+            <AppLogo className="size-8" />
             <div className="min-w-0">
               <p className="truncate text-[14px] font-semibold tracking-tight text-ink">
                 {t("appName")}

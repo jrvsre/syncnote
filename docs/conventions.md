@@ -15,7 +15,7 @@ Si algo no encaja en la tabla, probablemente estés mezclando capas: consulta
 | Estado global, sesión, hidratación, acciones, DnD optimista, tema, toasts | `src/store/` | `src/store/notes-store.ts` |
 | Componentes de la feature de notas | `src/components/notes/` | `NotesApp.tsx`, `Sidebar.tsx`, `Editor.tsx`, `FormattingToolbar.tsx`, `DragProvider.tsx` |
 | Componentes de autenticación | `src/components/auth/` | `AuthDialog.tsx` |
-| Componentes reutilizables sin lógica de negocio | `src/components/ui/` | `Modal.tsx`, `ConfirmDialog.tsx` |
+| Componentes reutilizables sin lógica de negocio | `src/components/ui/` | `Modal.tsx`, `ConfirmDialog.tsx`, `AppLogo.tsx` |
 | Utilidades genéricas | `src/lib/` | `src/lib/cn.ts`, `src/lib/clipboard-formatting.ts` |
 | Rutas, layout, metadata, estilos globales | `src/app/` | `layout.tsx`, `page.tsx`, `globals.css` |
 | Tests unitarios | Junto al archivo fuente | `src/domain/notes.test.ts` |

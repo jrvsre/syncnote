@@ -1,9 +1,9 @@
 "use client";
 
-import { Feather } from "lucide-react";
 import { useEffect } from "react";
 
 import { AuthDialog } from "@/components/auth/AuthDialog";
+import { AppLogo } from "@/components/ui/AppLogo";
 import { readLanguagePreference, t } from "@/lib/i18n";
 import { useI18n } from "@/lib/use-i18n";
 import { useNotesStore } from "@/store/notes-store";
@@ -19,9 +19,7 @@ function AppLoading() {
   return (
     <div className="flex h-dvh items-center justify-center bg-canvas text-ink">
       <div className="flex flex-col items-center gap-3">
-        <div className="animate-soft-pulse flex size-11 items-center justify-center rounded-2xl bg-accent-soft text-accent">
-          <Feather className="size-5" strokeWidth={1.9} aria-hidden="true" />
-        </div>
+        <AppLogo className="animate-soft-pulse size-11" />
         <p className="text-xs text-muted">
           {t(readLanguagePreference(), "loadingNotes")}
         </p>
