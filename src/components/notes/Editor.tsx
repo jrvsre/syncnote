@@ -3,7 +3,6 @@
 import {
   Check,
   Copy,
-  Feather,
   FolderOpen,
   PanelLeftOpen,
   Plus,
@@ -27,6 +26,7 @@ import type {
 } from "react";
 import { toast } from "sonner";
 
+import { AppLogo } from "@/components/ui/AppLogo";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { modalButtonClasses } from "@/components/ui/Modal";
 import {
@@ -1751,7 +1751,7 @@ function EmptyState() {
     <>
       <EditorTopBar>
         <div className="flex min-w-0 flex-1 items-center gap-2 text-[12.5px] text-muted">
-          <Feather className="size-3.5 text-accent" strokeWidth={1.9} aria-hidden="true" />
+          <AppLogo className="size-4" />
           <span>{t("home")}</span>
         </div>
       </EditorTopBar>
@@ -1761,9 +1761,7 @@ function EmptyState() {
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 opacity-60 [background-image:radial-gradient(var(--line)_1px,transparent_1px)] [background-size:22px_22px] [mask-image:radial-gradient(ellipse_at_center,black_0%,transparent_68%)]"
         />
-        <div className="relative flex size-16 items-center justify-center rounded-2xl border border-line bg-surface text-accent shadow-sm">
-          <Feather className="size-8" strokeWidth={1.6} aria-hidden="true" />
-        </div>
+        <AppLogo className="relative size-16 shadow-sm" />
         <h1 className="relative mt-5 text-balance text-2xl font-semibold tracking-tight text-ink sm:text-[28px]">
           {t("emptyHeroTitle")}
         </h1>
