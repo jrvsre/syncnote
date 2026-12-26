@@ -21,6 +21,7 @@ Si algo no encaja en la tabla, probablemente estés mezclando capas: consulta
 | Tests unitarios | Junto al archivo fuente | `src/domain/notes.test.ts` |
 | Tests de integración | Junto al módulo o en `src/data/` / `src/store/` | `src/store/notes-store.test.ts` |
 | Documentación para agentes y humanos | `docs/` y `AGENTS.md` | este archivo |
+| Pendientes y backlog | `docs/todo.md` | lista viva de cosas por hacer |
 
 Reglas de ubicación:
 

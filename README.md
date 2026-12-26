@@ -161,6 +161,7 @@ el mensaje de la regla.
 - [`docs/testing.md`](docs/testing.md): ubicación y estrategia de tests.
 - [`docs/decisions/`](docs/decisions/README.md): ADRs con las decisiones tomadas.
 - [`docs/roadmap.md`](docs/roadmap.md): estado por fases y dirección del proyecto.
+- [`docs/todo.md`](docs/todo.md): backlog de pendientes.
 
 ## Pruebas y calidad
 

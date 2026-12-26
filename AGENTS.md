@@ -43,6 +43,7 @@ Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
 | Escribir código nuevo o ubicar un archivo | `docs/conventions.md` |
 | Añadir o mover tests | `docs/testing.md` |
 | Saber en qué fase estamos y qué NO toca aún | `docs/roadmap.md` |
+| Anotar o consultar pendientes del backlog | `docs/todo.md` |
 | Conocer por qué se tomó una decisión | `docs/decisions/` |
 
 ## Reglas duras

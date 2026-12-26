@@ -131,3 +131,4 @@ Cuentas reales, sincronización y migración de datos locales:
 - Toda decisión técnica relevante se registra como ADR en `docs/decisions/`
   (contexto, decisión y consecuencias), no solo aquí.
 - Si una tarea cambia de fase o se descarta, indícalo explícitamente.
+- Los pendientes sueltos, sin fase asignada, van en `docs/todo.md`.
