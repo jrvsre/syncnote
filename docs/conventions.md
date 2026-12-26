@@ -151,8 +151,9 @@ Reglas de ubicación:
   formato inline se guarda aparte como `marks` (`{ type, start, end }[]` sobre
   `content`); la UI lo renderiza con spans y reconcilia rangos al editar. El
   editor copia y pega los formatos soportados mediante HTML semántico en el
-  portapapeles, y convierte ese HTML a `marks` al pegar. El HTML no se
-  persiste. La tabulación escribe un `• ` por párrafo en el texto plano.
+  portapapeles, y convierte ese HTML a `marks` al pegar. También lee las
+  marcas de Slack y el markdown del portapapeles. El HTML no se persiste. La
+  tabulación escribe un `• ` por párrafo en el texto plano.
 - Las reglas de formato inline (normalizar, activar/desactivar, limpiar rango,
   marcas en el cursor, reconciliar ediciones, construir segmentos y tabular
   párrafos con un punto `• ` por línea) viven en `src/domain/formatting.ts`,

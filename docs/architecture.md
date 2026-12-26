@@ -202,7 +202,8 @@ Claves de almacenamiento locales (no romper sin migración):
 - El cuerpo de la nota es siempre texto plano: no se guarda ni se expone HTML
   enriquecido. El formato inline se modela como rangos `marks` separados del
   texto. El portapapeles lleva `text/plain` y HTML semántico de los formatos
-  soportados; al pegar, ese HTML se convierte en `marks` y no se guarda.
+  soportados; al pegar, ese HTML, las marcas de Slack o el markdown del
+  portapapeles se convierten en `marks` y no se guardan.
 - Las reglas de negocio puras viven en `src/domain/` (`notes.ts` y
   `formatting.ts`); las transiciones reciben `now` cuando necesitan fecha para
   poder testearlas y reutilizarlas en Expo. Las reglas inline están disponibles

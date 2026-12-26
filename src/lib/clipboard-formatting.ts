@@ -88,6 +88,17 @@ const CLASS_MARKS: Record<string, TextMarkType> = {
   "note-underline": "underline",
   "note-highlight": "highlight",
   "note-code": "code",
+  "c-mrkdwn__code": "code",
+  "c-mrkdwn__pre": "code",
+};
+
+const STRINGIFY_MARKS: Record<string, TextMarkType> = {
+  bold: "bold",
+  italic: "italic",
+  underline: "underline",
+  code: "code",
+  pre: "code",
+  "code-block": "code",
 };
 
 function escapeHtml(text: string): string {
@@ -181,7 +192,7 @@ function isTransparent(color: string): boolean {
   );
 }
 
-function marksFromAttributes(
+export function marksFromClipboardAttributes(
   tag: string,
   attrs: Record<string, string>,
 ): TextMarkType[] {
@@ -189,6 +200,9 @@ function marksFromAttributes(
   const tagMark = MARK_TAGS[tag];
   if (tagMark) marks.add(tagMark);
   if (tag === "pre") marks.add("code");
+
+  const stringifyMark = STRINGIFY_MARKS[attrs["data-stringify-type"] ?? ""];
+  if (stringifyMark) marks.add(stringifyMark);
 
   const className = attrs.class ?? "";
   for (const token of className.split(/\s+/)) {
@@ -229,6 +243,13 @@ function marksFromAttributes(
   return [...marks];
 }
 
+export function isClipboardParagraphBreak(
+  attrs: Record<string, string>,
+): boolean {
+  if ((attrs["data-stringify-type"] ?? "") === "paragraph-break") return true;
+  return (attrs.class ?? "").split(/\s+/).includes("c-mrkdwn__br");
+}
+
 interface OpenTag {
   tag: string;
   marks: TextMarkType[];
@@ -236,15 +257,59 @@ interface OpenTag {
   block: boolean;
 }
 
+function findTagEnd(html: string, start: number): number {
+  let quote: '"' | "'" | null = null;
+  for (let index = start; index < html.length; index += 1) {
+    const char = html[index];
+    if (quote) {
+      if (char === quote) quote = null;
+      continue;
+    }
+    if (char === '"' || char === "'") {
+      quote = char;
+      continue;
+    }
+    if (char === ">") return index;
+  }
+  return -1;
+}
+
 function parseAttributes(source: string): Record<string, string> {
   const attrs: Record<string, string> = {};
-  const pattern = /([^\s=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
-  let match: RegExpExecArray | null;
-  while ((match = pattern.exec(source))) {
-    attrs[match[1].toLowerCase()] = decodeEntities(
-      match[2] ?? match[3] ?? match[4] ?? "",
-    );
+  let index = 0;
+
+  const skipSpace = () => {
+    while (index < source.length && /\s/.test(source[index] ?? "")) index += 1;
+  };
+
+  while (index < source.length) {
+    skipSpace();
+    if (index >= source.length) break;
+    const nameStart = index;
+    while (index < source.length && !/[\s=]/.test(source[index] ?? "")) index += 1;
+    const name = source.slice(nameStart, index).toLowerCase();
+    if (!name) break;
+    skipSpace();
+    if (source[index] !== "=") {
+      attrs[name] = "";
+      continue;
+    }
+    index += 1;
+    skipSpace();
+    const quote = source[index];
+    if (quote === '"' || quote === "'") {
+      index += 1;
+      const valueStart = index;
+      while (index < source.length && source[index] !== quote) index += 1;
+      attrs[name] = decodeEntities(source.slice(valueStart, index));
+      if (source[index] === quote) index += 1;
+      continue;
+    }
+    const valueStart = index;
+    while (index < source.length && !/\s/.test(source[index] ?? "")) index += 1;
+    attrs[name] = decodeEntities(source.slice(valueStart, index));
   }
+
   return attrs;
 }
 
@@ -303,7 +368,7 @@ export function parseClipboardHtml(html: string): ClipboardPayload | null {
       continue;
     }
 
-    const tagEnd = html.indexOf(">", nextTag + 1);
+    const tagEnd = findTagEnd(html, nextTag + 1);
     if (tagEnd < 0) {
       appendText(html.slice(nextTag));
       break;
@@ -334,12 +399,19 @@ export function parseClipboardHtml(html: string): ClipboardPayload | null {
 
     const attrs = parseAttributes(space < 0 ? "" : nameSource.slice(space + 1));
     const skip = SKIP_TAGS.has(tag);
+    const paragraphBreak = isClipboardParagraphBreak(attrs);
     const block = BLOCK_TAGS.has(tag);
 
-    if (tag === "br") {
+    if (tag === "br" || paragraphBreak) {
       if (skipDepth === 0) {
-        content += "\n";
-        trailingBlockBreak = false;
+        if (paragraphBreak) ensureNewline();
+        else {
+          content += "\n";
+          trailingBlockBreak = false;
+        }
+      }
+      if (paragraphBreak && !(VOID_TAGS.has(tag) || selfClosing)) {
+        stack.push({ tag, marks: [], skip: false, block: true });
       }
       continue;
     }
@@ -354,7 +426,7 @@ export function parseClipboardHtml(html: string): ClipboardPayload | null {
 
     stack.push({
       tag,
-      marks: skip ? [] : marksFromAttributes(tag, attrs),
+      marks: skip ? [] : marksFromClipboardAttributes(tag, attrs),
       skip,
       block,
     });
@@ -370,15 +442,150 @@ export function parseClipboardHtml(html: string): ClipboardPayload | null {
   };
 }
 
-/** Prefer formatted HTML when it produced text; otherwise keep plain text. */
+function normalizePlain(plain: string): string {
+  return plain.replace(/\r\n?/g, "\n").replace(/\u0000/g, "");
+}
+
+function visibleClipboardText(value: string): string {
+  return value.replace(/\u00a0/g, " ").replace(/[ \t]+\n/g, "\n").trim();
+}
+
+/**
+ * Reads Slack-style markdown into plain text plus supported marks. Markers are
+ * removed so the note stores the same words Slack showed, not the markdown.
+ */
+export function parseClipboardMarkdown(markdown: string): ClipboardPayload | null {
+  const source = normalizePlain(markdown);
+  if (!source.trim()) return null;
+
+  const marks: TextMark[] = [];
+  let content = "";
+  let index = 0;
+
+  const push = (text: string, types: readonly TextMarkType[]) => {
+    if (!text) return;
+    const start = content.length;
+    content += text;
+    for (const type of types) marks.push({ type, start, end: content.length });
+  };
+
+  while (index < source.length) {
+    if (source.startsWith("```", index)) {
+      const close = source.indexOf("```", index + 3);
+      if (close >= 0) {
+        let body = source.slice(index + 3, close);
+        if (body.startsWith("\n")) body = body.slice(1);
+        const newline = body.indexOf("\n");
+        if (newline > 0 && /^[a-z0-9_+-]+$/i.test(body.slice(0, newline))) {
+          body = body.slice(newline + 1);
+        }
+        if (body.endsWith("\n")) body = body.slice(0, -1);
+        push(body, ["code"]);
+        index = close + 3;
+        continue;
+      }
+    }
+
+    if (source[index] === "`") {
+      const close = source.indexOf("`", index + 1);
+      if (close > index + 1 && !source.slice(index + 1, close).includes("\n")) {
+        push(source.slice(index + 1, close), ["code"]);
+        index = close + 1;
+        continue;
+      }
+    }
+
+    if (source.startsWith("**", index)) {
+      const close = source.indexOf("**", index + 2);
+      if (close > index + 2) {
+        push(source.slice(index + 2, close), ["bold"]);
+        index = close + 2;
+        continue;
+      }
+    }
+
+    if (source[index] === "*" || source[index] === "_") {
+      const marker = source[index];
+      const close = source.indexOf(marker, index + 1);
+      if (
+        close > index + 1 &&
+        source[index + 1] !== marker &&
+        !source.slice(index + 1, close).includes("\n")
+      ) {
+        push(source.slice(index + 1, close), ["italic"]);
+        index = close + 1;
+        continue;
+      }
+    }
+
+    if (source[index] === "[") {
+      const labelEnd = source.indexOf("]", index + 1);
+      if (labelEnd > index + 1 && source[labelEnd + 1] === "(") {
+        const urlEnd = source.indexOf(")", labelEnd + 2);
+        if (urlEnd > labelEnd + 2) {
+          push(source.slice(index + 1, labelEnd), []);
+          index = urlEnd + 1;
+          continue;
+        }
+      }
+    }
+
+    push(source[index] ?? "", []);
+    index += 1;
+  }
+
+  if (!content) return null;
+  return { content, marks: normalizeMarks(marks, content.length) };
+}
+
+function readClipboardFlavor(data: DataTransfer, type: string): string {
+  try {
+    return data.getData(type) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Prefer HTML marks when the clipboard exposed them. If HTML has the words but
+ * not the formats, use Slack markdown when it describes the same visible text.
+ */
 export function readClipboardPayload(
   html: string,
   plain: string,
+  markdown = "",
 ): ClipboardPayload {
-  const parsed = parseClipboardHtml(html);
-  if (parsed && parsed.content) return parsed;
+  const parsedHtml = parseClipboardHtml(html);
+  if (parsedHtml?.marks.length) return parsedHtml;
+
+  const parsedMarkdown = parseClipboardMarkdown(markdown);
+  const visiblePlain = normalizePlain(plain);
+  if (parsedMarkdown?.marks.length) {
+    const visibleHtml = parsedHtml?.content ?? "";
+    const markdownMatchesPlain =
+      !visiblePlain ||
+      visibleClipboardText(parsedMarkdown.content) ===
+        visibleClipboardText(visiblePlain);
+    const markdownMatchesHtml =
+      !visibleHtml ||
+      visibleClipboardText(parsedMarkdown.content) ===
+        visibleClipboardText(visibleHtml);
+    if (markdownMatchesPlain && markdownMatchesHtml) return parsedMarkdown;
+  }
+
+  if (parsedHtml?.content) return parsedHtml;
   return {
-    content: plain.replace(/\r\n?/g, "\n").replace(/\u0000/g, ""),
+    content: visiblePlain,
     marks: [],
   };
+}
+
+/** Reads every clipboard flavor a paste event is allowed to expose. */
+export function readClipboardData(data: DataTransfer): ClipboardPayload {
+  return readClipboardPayload(
+    readClipboardFlavor(data, "text/html"),
+    readClipboardFlavor(data, "text/plain"),
+    readClipboardFlavor(data, "text/markdown") ||
+      readClipboardFlavor(data, "text/x-markdown"),
+  );
 }
