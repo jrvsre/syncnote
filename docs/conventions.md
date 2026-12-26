@@ -123,8 +123,10 @@ Reglas de ubicación:
 - No añadas estado global nuevo fuera del store sin justificarlo.
 - El tema se controla con `data-theme="light" | "dark"` en `<html>` y tokens
   semánticos definidos en `src/app/globals.css` (`bg-canvas`, `text-ink`,
-  `text-muted`, `bg-accent`, etc.). Usa esos tokens antes que colores
-  arbitrarios. El formato inline usa tokens propios (`--mark-highlight-bg`,
+  `text-muted`, `bg-accent`, `text-success`, etc.). Usa esos tokens antes que
+  colores arbitrarios. El acento es el azul del logo (`#2660EA`); el verde de
+  sincronización (`text-success`) se reserva para estados de guardado y
+  confirmación. El formato inline usa tokens propios (`--mark-highlight-bg`,
   `--mark-highlight-ink`, `--code-bg`, `--code-line`, `--code-ink`,
   `--editor-selection`) que cambian por tema: en oscuro el resaltado es menta
   pastel con tinta oscura, no el amarillo del tema claro.
