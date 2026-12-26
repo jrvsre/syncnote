@@ -5,52 +5,64 @@ import {
   FolderPlus,
   Sparkles,
   StickyNote,
+  Trash2,
 } from "lucide-react";
 import { useId } from "react";
 
 import { Modal, modalButtonClasses } from "@/components/ui/Modal";
 import type { UpgradeReason } from "@/domain/notes";
+import { useI18n } from "@/lib/use-i18n";
 import { useNotesStore } from "@/store/notes-store";
-
-const COPY: Record<
-  UpgradeReason,
-  { title: string; description: string; icon: typeof Sparkles }
-> = {
-  folders: {
-    title: "Límite de carpetas alcanzado",
-    description:
-      "El modo invitado permite guardar hasta 1 carpeta en este navegador. Crea una cuenta gratuita para organizar tus notas en más carpetas.",
-    icon: FolderPlus,
-  },
-  notes: {
-    title: "Límite de notas alcanzado",
-    description:
-      "El modo invitado permite guardar hasta 2 notas en este navegador. Crea una cuenta gratuita para escribir sin límites y tener tus notas siempre contigo.",
-    icon: StickyNote,
-  },
-  general: {
-    title: "Lleva tus notas más lejos",
-    description:
-      "Estás explorando el modo invitado: tus notas viven solo en este navegador, con espacio para 1 carpeta y 2 notas. Con una cuenta gratuita podrás guardar más y sincronizarlas.",
-    icon: Sparkles,
-  },
-};
-
-const BENEFITS = [
-  "Más espacio: sin el límite de invitado",
-  "Sincronización en la nube entre dispositivos",
-  "Acceso desde cualquier navegador con tu cuenta",
-];
 
 export function GuestUpgradeModal() {
   const reason = useNotesStore((state) => state.upgradeModal?.reason ?? null);
+  const isGuest = useNotesStore((state) => state.authStatus !== "authenticated");
   const closeUpgradeModal = useNotesStore((state) => state.closeUpgradeModal);
   const openAuthModal = useNotesStore((state) => state.openAuthModal);
+  const { t } = useI18n();
   const titleId = useId();
 
   const open = reason !== null;
-  const copy = COPY[reason ?? "general"];
+  const current: UpgradeReason = reason ?? "general";
+
+  const copy = (() => {
+    if (current === "folders") {
+      return {
+        title: t("limitFoldersTitle"),
+        description: isGuest ? t("limitFoldersGuest") : t("limitFoldersAccount"),
+        icon: FolderPlus,
+      };
+    }
+    if (current === "notes") {
+      return {
+        title: t("limitNotesTitle"),
+        description: t("limitNotesGuest"),
+        icon: StickyNote,
+      };
+    }
+    if (current === "trash") {
+      return {
+        title: t("limitTrashTitle"),
+        description: isGuest ? t("limitTrashGuest") : t("limitTrashAccount"),
+        icon: Trash2,
+      };
+    }
+    if (current === "capacity") {
+      return {
+        title: t("limitCapacityTitle"),
+        description: t("limitCapacityAccount"),
+        icon: StickyNote,
+      };
+    }
+    return {
+      title: t("limitGeneralTitle"),
+      description: t("limitGeneralGuest"),
+      icon: Sparkles,
+    };
+  })();
+
   const Icon = copy.icon;
+  const showUpgrade = isGuest && current !== "capacity";
 
   return (
     <Modal open={open} onClose={closeUpgradeModal} labelledBy={titleId}>
@@ -68,36 +80,53 @@ export function GuestUpgradeModal() {
         {copy.description}
       </p>
 
-      <ul className="mt-5 space-y-2.5 rounded-xl border border-line bg-raised/60 p-4">
-        {BENEFITS.map((benefit) => (
-          <li
-            key={benefit}
-            className="flex items-start gap-2.5 text-sm text-ink-soft"
-          >
-            <span className="mt-0.5 flex size-4.5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
-              <Check className="size-3" strokeWidth={2.6} aria-hidden="true" />
-            </span>
-            <span>{benefit}</span>
-          </li>
-        ))}
-      </ul>
+      {showUpgrade && (
+        <ul className="mt-5 space-y-2.5 rounded-xl border border-line bg-raised/60 p-4">
+          {[t("benefitMoreSpace"), t("benefitSync"), t("benefitAccess")].map(
+            (benefit) => (
+              <li
+                key={benefit}
+                className="flex items-start gap-2.5 text-sm text-ink-soft"
+              >
+                <span className="mt-0.5 flex size-4.5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
+                  <Check className="size-3" strokeWidth={2.6} aria-hidden="true" />
+                </span>
+                <span>{benefit}</span>
+              </li>
+            ),
+          )}
+        </ul>
+      )}
 
       <div className="mt-6 flex flex-col gap-2">
-        <button
-          type="button"
-          autoFocus
-          onClick={() => openAuthModal("signup")}
-          className={modalButtonClasses("primary", "h-11 w-full shrink-0")}
-        >
-          Crear cuenta gratis
-        </button>
-        <button
-          type="button"
-          onClick={closeUpgradeModal}
-          className={modalButtonClasses("secondary", "h-11 w-full shrink-0")}
-        >
-          Seguir como invitado
-        </button>
+        {showUpgrade ? (
+          <>
+            <button
+              type="button"
+              autoFocus
+              onClick={() => openAuthModal("signup")}
+              className={modalButtonClasses("primary", "h-11 w-full shrink-0")}
+            >
+              {t("createFreeAccount")}
+            </button>
+            <button
+              type="button"
+              onClick={closeUpgradeModal}
+              className={modalButtonClasses("secondary", "h-11 w-full shrink-0")}
+            >
+              {t("continueAsGuest")}
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            autoFocus
+            onClick={closeUpgradeModal}
+            className={modalButtonClasses("primary", "h-11 w-full shrink-0")}
+          >
+            {t("gotIt")}
+          </button>
+        )}
       </div>
     </Modal>
   );

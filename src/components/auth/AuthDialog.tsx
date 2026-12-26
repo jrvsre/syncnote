@@ -6,6 +6,7 @@ import type { FormEvent } from "react";
 
 import { Modal, modalButtonClasses } from "@/components/ui/Modal";
 import { cn } from "@/lib/cn";
+import { useI18n } from "@/lib/use-i18n";
 import { useNotesStore } from "@/store/notes-store";
 
 function GoogleGlyph() {
@@ -41,6 +42,7 @@ export function AuthDialog() {
   const signInWithGoogle = useNotesStore((state) => state.signInWithGoogle);
   const signInWithEmail = useNotesStore((state) => state.signInWithEmail);
   const signUpWithEmail = useNotesStore((state) => state.signUpWithEmail);
+  const { t } = useI18n();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -81,12 +83,10 @@ export function AuthDialog() {
         id={titleId}
         className="mt-4 pr-6 text-lg font-semibold tracking-tight text-ink"
       >
-        {isSignUp ? "Crea tu cuenta" : "Inicia sesión"}
+        {isSignUp ? t("signUpTitle") : t("signInTitle")}
       </h2>
       <p className="mt-2 text-sm leading-relaxed text-muted">
-        {isSignUp
-          ? "Guarda tus notas en la nube y accede a ellas desde cualquier dispositivo."
-          : "Entra para acceder a tus notas desde este y otros dispositivos."}
+        {isSignUp ? t("signUpBody") : t("signInBody")}
       </p>
 
       <div className="mt-5 grid grid-cols-2 gap-1 rounded-xl bg-raised p-1">
@@ -102,7 +102,7 @@ export function AuthDialog() {
               : "text-muted hover:text-ink",
           )}
         >
-          Iniciar sesión
+          {t("signIn")}
         </button>
         <button
           type="button"
@@ -116,7 +116,7 @@ export function AuthDialog() {
               : "text-muted hover:text-ink",
           )}
         >
-          Crear cuenta
+          {t("signUp")}
         </button>
       </div>
 
@@ -127,12 +127,12 @@ export function AuthDialog() {
         className="focus-ring mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-line bg-surface text-sm font-medium text-ink-soft transition-colors hover:bg-hover hover:text-ink disabled:pointer-events-none disabled:opacity-50"
       >
         <GoogleGlyph />
-        Continuar con Google
+        {t("continueGoogle")}
       </button>
 
       <div className="my-4 flex items-center gap-3 text-[11px] text-muted">
         <span className="h-px flex-1 bg-line" />
-        o con tu correo
+        {t("orEmail")}
         <span className="h-px flex-1 bg-line" />
       </div>
 
@@ -143,7 +143,7 @@ export function AuthDialog() {
             className="flex items-center gap-1.5 text-xs font-medium text-ink-soft"
           >
             <Mail className="size-3.5 text-muted" strokeWidth={1.9} aria-hidden="true" />
-            Correo electrónico
+            {t("email")}
           </label>
           <input
             id={emailId}
@@ -153,7 +153,7 @@ export function AuthDialog() {
             required
             value={email}
             onChange={(event) => setEmail(event.target.value)}
-            placeholder="tu@correo.com"
+            placeholder={t("emailPlaceholder")}
             disabled={busy}
             className="focus-ring h-10 w-full rounded-xl border border-line bg-raised px-3 text-sm text-ink placeholder:text-muted/70 transition-colors focus:border-accent disabled:opacity-60"
           />
@@ -165,7 +165,7 @@ export function AuthDialog() {
             className="flex items-center gap-1.5 text-xs font-medium text-ink-soft"
           >
             <Lock className="size-3.5 text-muted" strokeWidth={1.9} aria-hidden="true" />
-            Contraseña
+            {t("password")}
           </label>
           <input
             id={passwordId}
@@ -175,7 +175,7 @@ export function AuthDialog() {
             minLength={isSignUp ? 6 : undefined}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            placeholder={isSignUp ? "Mínimo 6 caracteres" : "Tu contraseña"}
+            placeholder={isSignUp ? t("passwordMin") : t("passwordPlaceholder")}
             disabled={busy}
             className="focus-ring h-10 w-full rounded-xl border border-line bg-raised px-3 text-sm text-ink placeholder:text-muted/70 transition-colors focus:border-accent disabled:opacity-60"
           />
@@ -207,25 +207,23 @@ export function AuthDialog() {
               aria-hidden="true"
             />
           )}
-          {isSignUp ? "Crear cuenta gratis" : "Entrar"}
+          {isSignUp ? t("createFreeAccount") : t("enter")}
         </button>
       </form>
 
       <p className="mt-4 text-xs leading-relaxed text-muted">
-        {isSignUp
-          ? "Si tienes notas en modo invitado en este navegador, se subirán a tu cuenta automáticamente."
-          : "Si esta cuenta aún no tiene notas, tus notas de invitado se migrarán al entrar."}
+        {isSignUp ? t("signUpMigrate") : t("signInMigrate")}
       </p>
 
       <p className="mt-3 text-center text-xs text-muted">
-        {isSignUp ? "¿Ya tienes cuenta?" : "¿Aún no tienes cuenta?"}{" "}
+        {isSignUp ? t("alreadyHaveAccountQuestion") : t("noAccountQuestion")}{" "}
         <button
           type="button"
           onClick={() => switchMode(isSignUp ? "signin" : "signup")}
           disabled={busy}
           className="focus-ring rounded font-medium text-accent underline-offset-2 hover:underline disabled:opacity-60"
         >
-          {isSignUp ? "Inicia sesión" : "Crea una gratis"}
+          {isSignUp ? t("signInTitle") : t("createOneFree")}
         </button>
       </p>
     </Modal>

@@ -12,6 +12,7 @@ import {
   validateCreateFolder,
   validateFolderName,
   validateMoveFolder,
+  validateTrashNote,
 } from "@/domain/notes";
 import type { Folder, Note } from "@/domain/notes";
 import type { GuestRepository, GuestSnapshot } from "./notes-repository";
@@ -60,9 +61,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /**
  * Guest-mode persistence backed by localStorage.
  *
- * It enforces the guest quota (1 folder / 2 notes) and the global folder
- * capacity (5 notes per folder) as a second validation layer, mirroring the
- * Firestore Security Rules that will guard Firebase in Phase 2.
+ * It enforces the guest quota (1 folder / 2 notes / 2 trash) and the global
+ * folder capacity (3 notes per folder) as a second validation layer.
  */
 export class LocalGuestRepository implements GuestRepository {
   private readonly storage: StorageLike;
@@ -397,6 +397,13 @@ export class LocalGuestRepository implements GuestRepository {
     const snapshot = this.liveSnapshot();
     const existing = snapshot.notes.find((note) => note.id === id);
     if (!existing || isNoteTrashed(existing)) return;
+    const trashRule = validateTrashNote({
+      notes: snapshot.notes,
+      isGuest: true,
+    });
+    if (!trashRule.ok) {
+      throw new DomainRuleError(trashRule.code, trashRule.message);
+    }
     const timestamp = this.now();
     this.write({
       ...snapshot,

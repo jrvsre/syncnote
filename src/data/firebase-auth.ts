@@ -10,6 +10,8 @@ import {
 } from "firebase/auth";
 import type { User } from "firebase/auth";
 
+import { readLanguagePreference, t } from "@/lib/i18n";
+
 import { authErrorMessage, getAuthErrorCode } from "./auth-errors";
 import type { AuthService, AuthUser } from "./auth-service";
 import { getFirebaseAuth } from "./firebase-client";
@@ -46,7 +48,7 @@ export class FirebaseAuthService implements AuthService {
       onError?.(
         authErrorMessage(
           error,
-          "No se pudo completar el inicio de sesión con Google.",
+          t(readLanguagePreference(), "toastGoogleSignIn"),
         ),
       );
     });
@@ -82,7 +84,7 @@ export class FirebaseAuthService implements AuthService {
       }
     } catch (error) {
       throw new Error(
-        authErrorMessage(error, "No se pudo iniciar sesión con Google."),
+        authErrorMessage(error, t(readLanguagePreference(), "toastGoogleStart")),
       );
     }
   }
@@ -92,7 +94,7 @@ export class FirebaseAuthService implements AuthService {
       await signInWithEmailAndPassword(getFirebaseAuth(), email.trim(), password);
     } catch (error) {
       throw new Error(
-        authErrorMessage(error, "No se pudo iniciar sesión. Inténtalo de nuevo."),
+        authErrorMessage(error, t(readLanguagePreference(), "toastSignIn")),
       );
     }
   }
@@ -106,7 +108,7 @@ export class FirebaseAuthService implements AuthService {
       );
     } catch (error) {
       throw new Error(
-        authErrorMessage(error, "No se pudo crear la cuenta. Inténtalo de nuevo."),
+        authErrorMessage(error, t(readLanguagePreference(), "toastSignUp")),
       );
     }
   }
@@ -116,7 +118,7 @@ export class FirebaseAuthService implements AuthService {
       await firebaseSignOut(getFirebaseAuth());
     } catch (error) {
       throw new Error(
-        authErrorMessage(error, "No se pudo cerrar la sesión. Inténtalo de nuevo."),
+        authErrorMessage(error, t(readLanguagePreference(), "toastSignOut")),
       );
     }
   }

@@ -6,6 +6,7 @@ import { GripVertical } from "lucide-react";
 import { deriveNoteTitle } from "@/domain/notes";
 import type { Note } from "@/domain/notes";
 import { cn } from "@/lib/cn";
+import { useI18n } from "@/lib/use-i18n";
 import { useNotesStore } from "@/store/notes-store";
 
 interface NoteRowProps {
@@ -19,6 +20,7 @@ export function NoteRow({ note, indent }: NoteRowProps) {
     (state) => state.selectedNoteId === note.id,
   );
   const selectNote = useNotesStore((state) => state.selectNote);
+  const { t } = useI18n();
 
   const {
     attributes,
@@ -36,7 +38,7 @@ export function NoteRow({ note, indent }: NoteRowProps) {
     disabled: isDragging,
   });
 
-  const title = deriveNoteTitle(note.content);
+  const title = deriveNoteTitle(note.content, t("untitledNote"));
 
   return (
     <div ref={setDropRef} className="relative">
@@ -71,7 +73,7 @@ export function NoteRow({ note, indent }: NoteRowProps) {
           type="button"
           onClick={() => selectNote(note.id)}
           title={title}
-          aria-label={`Nota: ${title}`}
+          aria-label={t("noteAria", { title })}
           className={cn(
             "min-w-0 flex-1 cursor-grab truncate rounded-md py-1.5 pr-1.5 text-left text-[13px] leading-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing",
             selected ? "font-medium" : "font-normal",

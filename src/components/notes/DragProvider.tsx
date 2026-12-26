@@ -15,6 +15,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 
 import { deriveNoteTitle, getDescendantFolderIds } from "@/domain/notes";
+import { useI18n } from "@/lib/use-i18n";
 import { useNotesStore } from "@/store/notes-store";
 
 interface DragProviderProps {
@@ -39,6 +40,8 @@ export function DragProvider({ children }: DragProviderProps) {
   const folders = useNotesStore((state) => state.folders);
   const moveNote = useNotesStore((state) => state.moveNote);
   const moveFolder = useNotesStore((state) => state.moveFolder);
+  const { t } = useI18n();
+  const untitledNote = t("untitledNote");
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
@@ -143,7 +146,7 @@ export function DragProvider({ children }: DragProviderProps) {
               aria-hidden="true"
             />
             <span className="truncate">
-              {deriveNoteTitle(activeNote.content)}
+              {deriveNoteTitle(activeNote.content, untitledNote)}
             </span>
           </div>
         ) : activeFolder ? (

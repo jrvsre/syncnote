@@ -356,6 +356,21 @@ describe("guest quotas", () => {
     expect(readSnapshot()?.folders).toHaveLength(1);
   });
 
+  it("opens the upgrade modal when guest trash is full", async () => {
+    const first = typeNewNote("Nota 1");
+    const second = typeNewNote("Nota 2");
+    await useNotesStore.getState().deleteNote(first.id);
+    await useNotesStore.getState().deleteNote(second.id);
+    const third = typeNewNote("Nota 3");
+
+    await useNotesStore.getState().deleteNote(third.id);
+
+    const state = useNotesStore.getState();
+    expect(state.trashedNotes).toHaveLength(2);
+    expect(state.notes).toHaveLength(1);
+    expect(state.upgradeModal).toEqual({ reason: "trash" });
+  });
+
   it("opens the general upgrade modal on demand", () => {
     useNotesStore.getState().openUpgradeModal();
     expect(useNotesStore.getState().upgradeModal).toEqual({
@@ -669,7 +684,7 @@ describe("cloud accounts and guest migration", () => {
       "Local 2",
     ]);
     expect(toast.success).toHaveBeenCalledWith(
-      "Tus notas locales ya están sincronizadas con tu cuenta.",
+      "Your local notes are now synced with your account.",
     );
   });
 
@@ -690,7 +705,7 @@ describe("cloud accounts and guest migration", () => {
     expect(readSnapshot()?.notes).toHaveLength(1);
     expect(readSnapshot()?.notes[0].content).toBe("No se debe perder");
     expect(toast.error).toHaveBeenCalledWith(
-      "No se pudieron migrar tus notas locales. Se conservaron en este navegador.",
+      "Could not migrate your local notes. They were kept in this browser.",
     );
   });
 
@@ -726,8 +741,14 @@ describe("cloud accounts and guest migration", () => {
 
     const firstFolder = await useNotesStore.getState().createFolder(null, "Uno");
     const secondFolder = await useNotesStore.getState().createFolder(null, "Dos");
+    const thirdFolder = await useNotesStore.getState().createFolder(null, "Tres");
     expect(firstFolder).toBeTruthy();
     expect(secondFolder).toBeTruthy();
+    expect(thirdFolder).toBeTruthy();
+    const fourthFolder = await useNotesStore.getState().createFolder(null, "Cuatro");
+    expect(fourthFolder).toBeNull();
+    expect(useNotesStore.getState().upgradeModal).toEqual({ reason: "folders" });
+    useNotesStore.getState().closeUpgradeModal();
     useNotesStore.getState().setRenamingFolderId(null);
     useNotesStore.getState().selectFolder(firstFolder as string);
 
@@ -738,14 +759,9 @@ describe("cloud accounts and guest migration", () => {
     expect(state.notes).toHaveLength(3);
     expect(state.upgradeModal).toBeNull();
 
-    // More than 5 notes in one folder is still rejected for accounts.
     typeNewNote("N4");
-    typeNewNote("N5");
-    useNotesStore.getState().startNewNote();
-    expect(useNotesStore.getState().draft).toBeNull();
-    expect(toast.error).toHaveBeenCalledWith(
-      "Una carpeta admite como máximo 5 notas.",
-    );
+    expect(useNotesStore.getState().notes).toHaveLength(3);
+    expect(useNotesStore.getState().upgradeModal).toEqual({ reason: "capacity" });
   });
 
   it("persists authenticated changes to the cloud repository", async () => {

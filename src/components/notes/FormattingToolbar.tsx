@@ -16,27 +16,29 @@ import type { LucideIcon } from "lucide-react";
 import { EDITOR_TEXT_SIZES } from "@/domain/formatting";
 import type { EditorTextSize, TextMarkType } from "@/domain/formatting";
 import { cn } from "@/lib/cn";
+import type { MessageKey } from "@/lib/i18n";
+import { useI18n } from "@/lib/use-i18n";
 import { useNotesStore } from "@/store/notes-store";
 
 interface FormatButton {
   type: TextMarkType;
-  label: string;
+  labelKey: MessageKey;
   shortcut?: string;
   icon: LucideIcon;
 }
 
 const FORMAT_BUTTONS: FormatButton[] = [
-  { type: "bold", label: "Negrita", shortcut: "Ctrl+B", icon: Bold },
-  { type: "italic", label: "Cursiva", shortcut: "Ctrl+I", icon: Italic },
-  { type: "underline", label: "Subrayado", shortcut: "Ctrl+U", icon: Underline },
-  { type: "highlight", label: "Resaltar", icon: Highlighter },
-  { type: "code", label: "Código en línea", icon: Code },
+  { type: "bold", labelKey: "bold", shortcut: "Ctrl+B", icon: Bold },
+  { type: "italic", labelKey: "italic", shortcut: "Ctrl+I", icon: Italic },
+  { type: "underline", labelKey: "underline", shortcut: "Ctrl+U", icon: Underline },
+  { type: "highlight", labelKey: "highlight", icon: Highlighter },
+  { type: "code", labelKey: "inlineCode", icon: Code },
 ];
 
-const TEXT_SIZE_LABELS: Record<EditorTextSize, string> = {
-  sm: "Pequeño",
-  md: "Normal",
-  lg: "Grande",
+const TEXT_SIZE_LABELS: Record<EditorTextSize, MessageKey> = {
+  sm: "sizeSmall",
+  md: "sizeNormal",
+  lg: "sizeLarge",
 };
 
 interface FormattingToolbarProps {
@@ -56,6 +58,7 @@ export function FormattingToolbar({
   paragraphTabsActive,
   onToggleParagraphTabs,
 }: FormattingToolbarProps) {
+  const { t } = useI18n();
   const textSize = useNotesStore((state) => state.editorTextSize);
   const setEditorTextSize = useNotesStore((state) => state.setEditorTextSize);
   const sizeIndex = EDITOR_TEXT_SIZES.indexOf(textSize);
@@ -76,20 +79,21 @@ export function FormattingToolbar({
       <div className="mx-auto flex w-full max-w-3xl items-center gap-1.5">
         <div
           role="toolbar"
-          aria-label="Formato del texto"
+          aria-label={t("formatToolbar")}
           className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {FORMAT_BUTTONS.map((button) => {
             const Icon = button.icon;
             const active = activeMarks.includes(button.type);
-            const title = `${button.label}${button.shortcut ? ` (${button.shortcut})` : ""}`;
+            const label = t(button.labelKey);
+            const title = `${label}${button.shortcut ? ` (${button.shortcut})` : ""}`;
             return (
               <button
                 key={button.type}
                 type="button"
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => onToggleMark(button.type)}
-                aria-label={button.label}
+                aria-label={label}
                 aria-pressed={active}
                 title={title}
                 className={cn(
@@ -113,9 +117,9 @@ export function FormattingToolbar({
             type="button"
             onMouseDown={(event) => event.preventDefault()}
             onClick={onToggleParagraphTabs}
-            aria-label="Tabular párrafos"
+            aria-label={t("tabParagraphs")}
             aria-pressed={paragraphTabsActive}
-            title="Tabular párrafos (Tab)"
+            title={t("tabParagraphsShortcut")}
             className={cn(
               "focus-ring flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors",
               paragraphTabsActive
@@ -135,11 +139,11 @@ export function FormattingToolbar({
             type="button"
             onMouseDown={(event) => event.preventDefault()}
             onClick={onClearFormatting}
-            aria-label="Limpiar formato"
+            aria-label={t("clearFormatting")}
             title={
               hasSelection
-                ? "Limpiar formato de la selección"
-                : "Limpiar formato de toda la nota"
+                ? t("clearSelectionFormatting")
+                : t("clearNoteFormatting")
             }
             className="focus-ring flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 text-[12px] font-medium text-ink-soft transition-colors hover:bg-hover hover:text-ink"
           >
@@ -148,21 +152,21 @@ export function FormattingToolbar({
               strokeWidth={1.9}
               aria-hidden="true"
             />
-            <span className="hidden lg:inline">Limpiar formato</span>
+            <span className="hidden lg:inline">{t("clearFormatting")}</span>
           </button>
         </div>
 
         <div
           role="group"
-          aria-label="Tamaño del texto"
+          aria-label={t("textSize")}
           className="flex shrink-0 items-center gap-0.5 rounded-xl border border-line bg-surface/70 p-0.5"
         >
           <button
             type="button"
             onClick={() => changeTextSize(-1)}
             disabled={!canDecrease}
-            aria-label="Reducir tamaño del texto"
-            title="Reducir tamaño del texto"
+            aria-label={t("decreaseTextSize")}
+            title={t("decreaseTextSize")}
             className="focus-ring flex h-7 items-center justify-center gap-0.5 rounded-lg px-1.5 text-muted transition-colors hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-35"
           >
             <span className="text-[10.5px] font-semibold leading-none" aria-hidden="true">
@@ -174,14 +178,14 @@ export function FormattingToolbar({
             className="hidden w-[54px] text-center text-[10.5px] font-medium text-muted sm:block"
             aria-live="polite"
           >
-            {TEXT_SIZE_LABELS[textSize]}
+            {t(TEXT_SIZE_LABELS[textSize])}
           </span>
           <button
             type="button"
             onClick={() => changeTextSize(1)}
             disabled={!canIncrease}
-            aria-label="Aumentar tamaño del texto"
-            title="Aumentar tamaño del texto"
+            aria-label={t("increaseTextSize")}
+            title={t("increaseTextSize")}
             className="focus-ring flex h-7 items-center justify-center gap-0.5 rounded-lg px-1.5 text-muted transition-colors hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-35"
           >
             <span className="text-[14px] font-semibold leading-none" aria-hidden="true">

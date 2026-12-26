@@ -15,6 +15,7 @@ import {
   validateMoveFolder,
   validateMoveNote,
   validateNewNote,
+  validateTrashNote,
 } from "./notes";
 import type { Folder, Note } from "./notes";
 
@@ -94,7 +95,7 @@ describe("folder validators", () => {
     ).toMatchObject({ ok: false, code: "GUEST_FOLDER_LIMIT" });
   });
 
-  it("allows an authenticated user to create more folders", () => {
+  it("allows an authenticated user to create more folders up to the account cap", () => {
     const folders = [makeFolder("f1", null, 1)];
     expect(
       validateCreateFolder({
@@ -106,26 +107,38 @@ describe("folder validators", () => {
     ).toEqual({ ok: true });
   });
 
-  it("enforces the hard limit of 5 nesting levels", () => {
-    const folders = fiveLevelTree();
-
-    // Child of depth 4 -> depth 5 is allowed.
+  it("limits an authenticated account to 3 folders", () => {
+    const folders = [
+      makeFolder("f1", null, 1),
+      makeFolder("f2", null, 1),
+      makeFolder("f3", null, 1),
+    ];
     expect(
       validateCreateFolder({
         folders,
-        name: "Nivel 5",
-        parentId: "f4",
+        name: "Cuarta",
+        parentId: null,
         isGuest: false,
+      }),
+    ).toMatchObject({ ok: false, code: "ACCOUNT_FOLDER_LIMIT" });
+  });
+
+  it("enforces the hard limit of 5 nesting levels", () => {
+    const folders = [...fiveLevelTree(), makeFolder("extra", null, 1)];
+
+    expect(
+      validateMoveFolder({
+        folders,
+        folderId: "extra",
+        parentId: "f4",
       }),
     ).toEqual({ ok: true });
 
-    // Child of depth 5 -> depth 6 is rejected.
     expect(
-      validateCreateFolder({
+      validateMoveFolder({
         folders,
-        name: "Nivel 6",
+        folderId: "extra",
         parentId: "f5",
-        isGuest: false,
       }),
     ).toMatchObject({ ok: false, code: "FOLDER_DEPTH_LIMIT" });
   });
@@ -170,9 +183,9 @@ describe("note validators", () => {
     ).toEqual({ ok: true });
   });
 
-  it("enforces max 5 notes per folder, even for unfiled notes", () => {
+  it("enforces max 3 notes per folder, even for unfiled notes", () => {
     const folders = [makeFolder("f1", null, 1), makeFolder("f2", null, 1)];
-    const folderNotes = Array.from({ length: 5 }, (_, index) =>
+    const folderNotes = Array.from({ length: 3 }, (_, index) =>
       makeNote(`n${index}`, "f1", index),
     );
 
@@ -196,7 +209,7 @@ describe("note validators", () => {
     ).toEqual({ ok: true });
 
     // Unfiled notes ("Sin carpeta") are not capped by the per-folder limit.
-    const rootNotes = Array.from({ length: 6 }, (_, index) =>
+    const rootNotes = Array.from({ length: 4 }, (_, index) =>
       makeNote(`r${index}`, null, index),
     );
     expect(
@@ -209,10 +222,40 @@ describe("note validators", () => {
     ).toEqual({ ok: true });
   });
 
+  it("limits guest trash to 2 notes and account trash to 5", () => {
+    const guestTrash = [
+      { ...makeNote("t1", null, 0), deletedAt: NOW },
+      { ...makeNote("t2", null, 1), deletedAt: NOW },
+    ];
+    expect(
+      validateTrashNote({ notes: guestTrash, isGuest: true }),
+    ).toMatchObject({ ok: false, code: "GUEST_TRASH_LIMIT" });
+    expect(
+      validateTrashNote({
+        notes: guestTrash.slice(0, 1),
+        isGuest: true,
+      }),
+    ).toEqual({ ok: true });
+
+    const accountTrash = Array.from({ length: 5 }, (_, index) => ({
+      ...makeNote(`a${index}`, null, index),
+      deletedAt: NOW,
+    }));
+    expect(
+      validateTrashNote({ notes: accountTrash, isGuest: false }),
+    ).toMatchObject({ ok: false, code: "ACCOUNT_TRASH_LIMIT" });
+    expect(
+      validateTrashNote({
+        notes: accountTrash.slice(0, 4),
+        isGuest: false,
+      }),
+    ).toEqual({ ok: true });
+  });
+
   it("rejects moving a note into a full folder", () => {
     const folders = [makeFolder("full", null, 1), makeFolder("empty", null, 1)];
     const notes = [
-      ...Array.from({ length: 5 }, (_, index) =>
+      ...Array.from({ length: 3 }, (_, index) =>
         makeNote(`n${index}`, "full", index),
       ),
       makeNote("moving", null, 0),

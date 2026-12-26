@@ -101,8 +101,8 @@ Implementaciones:
     `{ type, start, end }` sobre `content`, nunca HTML. Las notas antiguas sin
     `marks` se leen con `marks: []`; `parseStoredMarks` rechaza rangos
     corruptos o fuera del texto.
-  - Revalida las reglas de dominio con `isGuest: false`: sin cupo de invitado,
-    pero sí profundidad máxima 5, 5 notas por carpeta y nombre ≤ 80.
+  - Revalida las reglas de dominio con `isGuest: false`: 3 carpetas, 3 notas
+    por carpeta, 5 notas en papelera, profundidad máxima 5 y nombre ≤ 80.
   - `deleteFolder` aplica `applyFolderDeletion` y guarda borrados + notas
     reubicadas en un único `writeBatch` atómico.
   - Serializa mutaciones en orden (cola interna) para que ediciones rápidas del
@@ -162,6 +162,7 @@ Claves de almacenamiento locales (no romper sin migración):
 | `mynotes:theme` | Preferencia de tema claro/oscuro |
 | `mynotes:sidebar` | Preferencia de sidebar abierto/colapsado |
 | `mynotes:editor-text-size` | Tamaño de texto del editor (`sm` \| `md` \| `lg`) |
+| `mynotes:language` | Idioma de la interfaz (`en` \| `es`; por defecto `en`) |
 
 ## Flujos clave
 
@@ -196,13 +197,14 @@ Claves de almacenamiento locales (no romper sin migración):
 5. **Papelera:** `deleteNote` guarda `deletedAt` y saca la nota de las listas
    activas. Se puede restaurar o vaciar la papelera; a los 10 días
    `purgeExpiredTrash` la borra de forma indefinida. Las notas en la papelera
-   no cuentan para el cupo de invitado ni para las 5 notas por carpeta.
-6. **Límites:** invitado 1 carpeta / 2 notas. El dominio devuelve
-   `GUEST_FOLDER_LIMIT` o `GUEST_NOTE_LIMIT`; el store lo traduce a
-   `upgradeModal` con motivo `"folders"` o `"notes"` y el CTA abre
-   `AuthDialog`. Las cuentas autenticadas no tienen cupo de invitado, pero
-   mantienen profundidad 5 y 5 notas por carpeta (`FOLDER_DEPTH_LIMIT`,
-   `FOLDER_CAPACITY_LIMIT`).
+   no cuentan para el cupo de invitado ni para las 3 notas por carpeta. El
+   invitado puede tener 2 notas en la papelera; una cuenta, 5.
+6. **Límites:** invitado 1 carpeta / 2 notas / 2 en papelera. El dominio
+   devuelve `GUEST_FOLDER_LIMIT`, `GUEST_NOTE_LIMIT` o `GUEST_TRASH_LIMIT`; el
+   store lo traduce a `upgradeModal`. Las cuentas autenticadas tienen 3
+   carpetas, 3 notas por carpeta, 5 en papelera y profundidad 5
+   (`ACCOUNT_FOLDER_LIMIT`, `FOLDER_CAPACITY_LIMIT`, `ACCOUNT_TRASH_LIMIT`,
+   `FOLDER_DEPTH_LIMIT`).
 
 ## Principios
 

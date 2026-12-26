@@ -23,11 +23,11 @@ export const viewport: Viewport = {
  * Runs synchronously in <head> before the first paint so the saved theme is
  * applied without a flash of the wrong palette.
  */
-const themeInitScript = `(function(){try{var t=localStorage.getItem("mynotes:theme");if(t!=="dark"&&t!=="light"){t=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";}document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t;}catch(e){document.documentElement.dataset.theme="light";}})();`;
+const themeInitScript = `(function(){try{var t=localStorage.getItem("mynotes:theme");if(t!=="dark"&&t!=="light"){t=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";}document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t;var lang=localStorage.getItem("mynotes:language");if(lang!=="en"&&lang!=="es"){lang="en";}document.documentElement.lang=lang;}catch(e){document.documentElement.dataset.theme="light";document.documentElement.lang="en";}})();`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="es" data-theme="light" suppressHydrationWarning>
+    <html lang="en" data-theme="light" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>

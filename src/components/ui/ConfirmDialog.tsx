@@ -3,6 +3,8 @@
 import { TriangleAlert } from "lucide-react";
 import { useId } from "react";
 
+import { useI18n } from "@/lib/use-i18n";
+
 import { Modal, modalButtonClasses } from "./Modal";
 
 interface ConfirmDialogProps {
@@ -20,13 +22,16 @@ export function ConfirmDialog({
   open,
   title,
   description,
-  confirmLabel = "Confirmar",
-  cancelLabel = "Cancelar",
+  confirmLabel,
+  cancelLabel,
   tone = "default",
   onConfirm,
   onClose,
 }: ConfirmDialogProps) {
   const titleId = useId();
+  const { t } = useI18n();
+  const resolvedConfirm = confirmLabel ?? t("confirm");
+  const resolvedCancel = cancelLabel ?? t("cancel");
 
   return (
     <Modal open={open} onClose={onClose} labelledBy={titleId} hideCloseButton>
@@ -54,7 +59,7 @@ export function ConfirmDialog({
           onClick={onClose}
           className={modalButtonClasses("secondary", "sm:min-w-24")}
         >
-          {cancelLabel}
+          {resolvedCancel}
         </button>
         <button
           type="button"
@@ -65,7 +70,7 @@ export function ConfirmDialog({
             "sm:min-w-24",
           )}
         >
-          {confirmLabel}
+          {resolvedConfirm}
         </button>
       </div>
     </Modal>

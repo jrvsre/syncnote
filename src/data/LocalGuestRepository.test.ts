@@ -179,6 +179,21 @@ describe("LocalGuestRepository", () => {
     expect(await repository.getTrashedNotes()).toHaveLength(1);
   });
 
+  it("limits guest trash to 2 notes", async () => {
+    const { repository } = makeRepository();
+    const first = await repository.saveNote({ content: "Uno" });
+    const second = await repository.saveNote({ content: "Dos" });
+    await repository.deleteNote(first.id);
+    await repository.deleteNote(second.id);
+    const third = await repository.saveNote({ content: "Tres" });
+
+    await expect(repository.deleteNote(third.id)).rejects.toMatchObject({
+      code: "GUEST_TRASH_LIMIT",
+    });
+    expect(await repository.getTrashedNotes()).toHaveLength(2);
+    expect(await repository.getNotes()).toHaveLength(1);
+  });
+
   it("lets a guest create a note after moving one to the trash", async () => {
     const { repository } = makeRepository();
     const first = await repository.saveNote({ content: "Uno" });

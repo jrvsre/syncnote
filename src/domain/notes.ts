@@ -13,9 +13,12 @@ export type { TextMark, TextMarkType } from "./formatting";
 
 export const NOTE_LIMITS = {
   MAX_FOLDER_DEPTH: 5,
-  MAX_NOTES_PER_FOLDER: 5,
+  MAX_NOTES_PER_FOLDER: 3,
   GUEST_MAX_FOLDERS: 1,
   GUEST_MAX_NOTES: 2,
+  GUEST_MAX_TRASH: 2,
+  ACCOUNT_MAX_FOLDERS: 3,
+  ACCOUNT_MAX_TRASH: 5,
   MAX_FOLDER_NAME_LENGTH: 80,
   MAX_NOTE_TITLE_LENGTH: 120,
   TRASH_RETENTION_DAYS: 10,
@@ -23,7 +26,12 @@ export const NOTE_LIMITS = {
 
 export type Theme = "light" | "dark";
 
-export type UpgradeReason = "general" | "folders" | "notes";
+export type UpgradeReason =
+  | "general"
+  | "folders"
+  | "notes"
+  | "trash"
+  | "capacity";
 
 export interface Folder {
   id: string;
@@ -59,6 +67,9 @@ export interface EphemeralDraft {
 export type RuleErrorCode =
   | "GUEST_FOLDER_LIMIT"
   | "GUEST_NOTE_LIMIT"
+  | "GUEST_TRASH_LIMIT"
+  | "ACCOUNT_FOLDER_LIMIT"
+  | "ACCOUNT_TRASH_LIMIT"
   | "FOLDER_DEPTH_LIMIT"
   | "FOLDER_CAPACITY_LIMIT"
   | "EMPTY_FOLDER_NAME"
@@ -153,13 +164,16 @@ export function nextNotePosition(
 }
 
 /** Title shown in the sidebar: first non-empty line, capped at 120 chars. */
-export function deriveNoteTitle(content: string): string {
+export function deriveNoteTitle(
+  content: string,
+  untitled = "Nota sin título",
+): string {
   const firstLine = content
     .split(/\r?\n/)
     .map((line) => stripParagraphTab(line).trim())
     .find((line) => line.length > 0);
 
-  if (!firstLine) return "Nota sin título";
+  if (!firstLine) return untitled;
 
   const max = NOTE_LIMITS.MAX_NOTE_TITLE_LENGTH;
   return firstLine.length > max
@@ -262,6 +276,13 @@ export function validateCreateFolder({
     );
   }
 
+  if (!isGuest && folders.length >= NOTE_LIMITS.ACCOUNT_MAX_FOLDERS) {
+    return ruleFail(
+      "ACCOUNT_FOLDER_LIMIT",
+      `Una cuenta permite guardar hasta ${NOTE_LIMITS.ACCOUNT_MAX_FOLDERS} carpetas.`,
+    );
+  }
+
   let depth = 1;
   if (parentId) {
     const parent = folders.find((folder) => folder.id === parentId);
@@ -318,6 +339,31 @@ export function validateNewNote({
     );
   }
 
+  return ruleOk();
+}
+
+export interface TrashNoteInput {
+  notes: readonly Note[];
+  isGuest: boolean;
+}
+
+export function trashLimitFor(isGuest: boolean): number {
+  return isGuest ? NOTE_LIMITS.GUEST_MAX_TRASH : NOTE_LIMITS.ACCOUNT_MAX_TRASH;
+}
+
+export function validateTrashNote({
+  notes,
+  isGuest,
+}: TrashNoteInput): RuleResult {
+  const limit = trashLimitFor(isGuest);
+  if (trashedNotes(notes).length >= limit) {
+    return ruleFail(
+      isGuest ? "GUEST_TRASH_LIMIT" : "ACCOUNT_TRASH_LIMIT",
+      isGuest
+        ? `El modo invitado permite guardar hasta ${limit} notas en la papelera.`
+        : `La papelera admite como máximo ${limit} notas.`,
+    );
+  }
   return ruleOk();
 }
 

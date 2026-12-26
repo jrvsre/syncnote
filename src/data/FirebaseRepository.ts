@@ -19,6 +19,7 @@ import {
   validateMoveFolder,
   validateMoveNote,
   validateNewNote,
+  validateTrashNote,
 } from "@/domain/notes";
 import type { Folder, Note, TextMark } from "@/domain/notes";
 
@@ -434,6 +435,10 @@ export class FirebaseRepository implements CloudNotesRepository {
       const notes = await this.listAllNotes();
       const existing = notes.find((note) => note.id === id);
       if (!existing || isNoteTrashed(existing)) return;
+      const trashRule = validateTrashNote({ notes, isGuest: false });
+      if (!trashRule.ok) {
+        throw new DomainRuleError(trashRule.code, trashRule.message);
+      }
       const timestamp = this.now();
       await this.driver.set(
         this.notesPath,

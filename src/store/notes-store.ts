@@ -31,6 +31,7 @@ import {
   validateMoveFolder,
   validateMoveNote,
   validateNewNote,
+  validateTrashNote,
 } from "@/domain/notes";
 import type {
   EphemeralDraft,
@@ -41,10 +42,18 @@ import type {
   Theme,
   UpgradeReason,
 } from "@/domain/notes";
+import {
+  applyLanguageToDocument,
+  persistLanguagePreference,
+  readLanguagePreference,
+  t,
+} from "@/lib/i18n";
+import type { Locale, MessageKey } from "@/lib/i18n";
 
 export const THEME_STORAGE_KEY = "mynotes:theme";
 export const SIDEBAR_STORAGE_KEY = "mynotes:sidebar";
 export const EDITOR_TEXT_SIZE_STORAGE_KEY = "mynotes:editor-text-size";
+export { LANGUAGE_STORAGE_KEY } from "@/lib/i18n";
 
 export type AuthStatus = "initializing" | "guest" | "authenticated";
 export type AuthModalMode = "signin" | "signup";
@@ -60,6 +69,7 @@ export interface NotesState {
   expandedFolderIds: Record<string, boolean>;
   sidebarOpen: boolean;
   theme: Theme;
+  language: Locale;
   /** Preferred reading/typing size of the note editor (3 steps). */
   editorTextSize: EditorTextSize;
   upgradeModal: { reason: UpgradeReason } | null;
@@ -77,6 +87,7 @@ export interface NotesState {
   toggleSidebar: () => void;
   setTheme: (theme: Theme) => void;
   toggleTheme: () => void;
+  setLanguage: (language: Locale) => void;
   setEditorTextSize: (size: EditorTextSize) => void;
   setRenamingFolderId: (folderId: string | null) => void;
 
@@ -225,13 +236,51 @@ function applyThemeToDocument(theme: Theme): void {
   root.style.colorScheme = theme;
 }
 
+function uiText(
+  locale: Locale,
+  key: MessageKey,
+  vars?: Record<string, string | number>,
+): string {
+  return t(locale, key, vars);
+}
+
 function ruleFailureToUi(
   code: RuleErrorCode,
-  message: string,
+  locale: Locale,
 ): { upgradeReason?: UpgradeReason; toastMessage?: string } {
   if (code === "GUEST_FOLDER_LIMIT") return { upgradeReason: "folders" };
   if (code === "GUEST_NOTE_LIMIT") return { upgradeReason: "notes" };
-  return { toastMessage: message };
+  if (code === "GUEST_TRASH_LIMIT") return { upgradeReason: "trash" };
+  if (code === "ACCOUNT_FOLDER_LIMIT") return { upgradeReason: "folders" };
+  if (code === "ACCOUNT_TRASH_LIMIT") return { upgradeReason: "trash" };
+  if (code === "FOLDER_CAPACITY_LIMIT") return { upgradeReason: "capacity" };
+  if (code === "EMPTY_FOLDER_NAME") {
+    return { toastMessage: uiText(locale, "errorEmptyFolderName") };
+  }
+  if (code === "FOLDER_NAME_TOO_LONG") {
+    return {
+      toastMessage: uiText(locale, "errorFolderNameTooLong", {
+        max: NOTE_LIMITS.MAX_FOLDER_NAME_LENGTH,
+      }),
+    };
+  }
+  if (code === "FOLDER_NOT_FOUND") {
+    return { toastMessage: uiText(locale, "errorFolderNotFound") };
+  }
+  if (code === "NOTE_NOT_FOUND") {
+    return { toastMessage: uiText(locale, "errorNoteNotFound") };
+  }
+  if (code === "FOLDER_DEPTH_LIMIT") {
+    return {
+      toastMessage: uiText(locale, "errorFolderDepth", {
+        max: NOTE_LIMITS.MAX_FOLDER_DEPTH,
+      }),
+    };
+  }
+  if (code === "FOLDER_MOVE_CYCLE") {
+    return { toastMessage: uiText(locale, "errorFolderMoveCycle") };
+  }
+  return { toastMessage: uiText(locale, "errorInvalidSave") };
 }
 
 function expandAncestors(
@@ -282,6 +331,8 @@ function loadedState(
         : "light";
     next.sidebarOpen = readSidebarPreference();
     next.editorTextSize = readEditorTextSizePreference();
+    next.language = readLanguagePreference();
+    applyLanguageToDocument(next.language);
   }
 
   return next;
@@ -319,7 +370,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     } catch (error) {
       if (epoch !== sessionEpoch) return;
       console.error("No se pudieron cargar las notas locales.", error);
-      toast.error("No se pudieron cargar las notas locales.");
+      toast.error(t(readLanguagePreference(), "toastLoadLocal"));
       set({
         ...loadedState(
           [],
@@ -357,7 +408,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     } catch (error) {
       if (epoch !== sessionEpoch) return;
       console.error("No se pudieron cargar las notas de la cuenta.", error);
-      toast.error("No se pudieron cargar las notas de tu cuenta.");
+      toast.error(t(readLanguagePreference(), "toastLoadCloud"));
       set(
         {
           ...loadedState(
@@ -399,9 +450,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         } catch (error) {
           console.error("No se pudieron migrar las notas locales.", error);
           if (epoch === sessionEpoch) {
-            toast.error(
-              "No se pudieron migrar tus notas locales. Se conservaron en este navegador.",
-            );
+            toast.error(t(readLanguagePreference(), "toastMigrateFail"));
           }
         }
 
@@ -416,13 +465,11 @@ export const useNotesStore = create<NotesState>()((set, get) => {
           cloudNotes = guestSnapshot.notes.map((note) => ({ ...note }));
           cloudTrash = [];
           if (epoch === sessionEpoch) {
-            toast.success("Tus notas locales ya están sincronizadas con tu cuenta.");
+            toast.success(t(readLanguagePreference(), "toastMigrated"));
           }
         }
       } else if (epoch === sessionEpoch) {
-        toast.info(
-          "Tu cuenta ya tiene notas. Las notas de invitado de este navegador se conservaron sin cambios.",
-        );
+        toast.info(t(readLanguagePreference(), "toastCloudHasNotes"));
       }
     }
 
@@ -461,6 +508,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     expandedFolderIds: {},
     sidebarOpen: true,
     theme: "light",
+    language: "en",
     editorTextSize: "md",
     upgradeModal: null,
     renamingFolderId: null,
@@ -507,9 +555,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
           );
         } catch (error) {
           console.error("No se pudo iniciar Firebase Auth.", error);
-          toast.error(
-            "No se pudo conectar con la nube. Usando el modo invitado.",
-          );
+          toast.error(t(readLanguagePreference(), "toastFirebaseGuest"));
           void loadGuestSession(++sessionEpoch).finally(finish);
         }
       }).finally(() => {
@@ -537,6 +583,13 @@ export const useNotesStore = create<NotesState>()((set, get) => {
 
     toggleTheme: () => {
       get().setTheme(get().theme === "dark" ? "light" : "dark");
+    },
+
+    setLanguage: (language) => {
+      const next = language === "es" ? "es" : "en";
+      persistLanguagePreference(next);
+      applyLanguageToDocument(next);
+      set({ language: next });
     },
 
     setEditorTextSize: (size) => {
@@ -643,7 +696,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       });
 
       if (!rule.ok) {
-        const ui = ruleFailureToUi(rule.code, rule.message);
+        const ui = ruleFailureToUi(rule.code, state.language);
         if (ui.upgradeReason) {
           set({ upgradeModal: { reason: ui.upgradeReason } });
         } else if (ui.toastMessage) {
@@ -701,7 +754,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       });
 
       if (!rule.ok) {
-        const ui = ruleFailureToUi(rule.code, rule.message);
+        const ui = ruleFailureToUi(rule.code, state.language);
         set({ draft: nextDraft });
         if (ui.upgradeReason) {
           set({ upgradeModal: { reason: ui.upgradeReason } });
@@ -764,9 +817,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
           return;
         }
         toast.error(
-          isGuest
-            ? "No se pudo guardar la nota en este navegador."
-            : "No se pudo guardar la nota en tu cuenta.",
+          t(get().language, isGuest ? "toastSaveNoteLocal" : "toastSaveNoteCloud"),
         );
       });
     },
@@ -822,11 +873,14 @@ export const useNotesStore = create<NotesState>()((set, get) => {
           });
         }
         if (isDomainRuleError(error)) {
-          toast.error(error.message);
+          const ui = ruleFailureToUi(error.code, get().language);
+          if (ui.upgradeReason) {
+            set({ upgradeModal: { reason: ui.upgradeReason } });
+          } else {
+            toast.error(ui.toastMessage ?? error.message);
+          }
         } else {
-          toast.error(
-            "No se pudo guardar el cambio. Se restauró la última versión guardada.",
-          );
+          toast.error(t(get().language, "toastSaveChange"));
         }
       });
     },
@@ -835,6 +889,21 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       const state = get();
       const note = state.notes.find((item) => item.id === noteId);
       if (!note) return;
+
+      const trashRule = validateTrashNote({
+        notes: state.trashedNotes,
+        isGuest: isGuestSession(state),
+      });
+      if (!trashRule.ok) {
+        const ui = ruleFailureToUi(trashRule.code, state.language);
+        if (ui.upgradeReason) {
+          set({ upgradeModal: { reason: ui.upgradeReason } });
+        } else if (ui.toastMessage) {
+          toast.error(ui.toastMessage);
+        }
+        return;
+      }
+
       const repo = requireRepository();
 
       const siblings = getNotesInFolder(state.notes, note.folderId);
@@ -873,9 +942,18 @@ export const useNotesStore = create<NotesState>()((set, get) => {
 
       try {
         await repo.deleteNote(noteId);
-      } catch {
+      } catch (error: unknown) {
         set(previous);
-        toast.error("No se pudo eliminar la nota. Inténtalo de nuevo.");
+        if (isDomainRuleError(error)) {
+          const ui = ruleFailureToUi(error.code, get().language);
+          if (ui.upgradeReason) {
+            set({ upgradeModal: { reason: ui.upgradeReason } });
+            return;
+          }
+          toast.error(ui.toastMessage ?? t(get().language, "toastDeleteNote"));
+          return;
+        }
+        toast.error(t(get().language, "toastDeleteNote"));
       }
     },
 
@@ -917,11 +995,14 @@ export const useNotesStore = create<NotesState>()((set, get) => {
           set({ upgradeModal: { reason: "notes" } });
           return;
         }
-        toast.error(
-          isDomainRuleError(error)
-            ? error.message
-            : "No se pudo restaurar la nota. Inténtalo de nuevo.",
-        );
+        if (isDomainRuleError(error)) {
+          const ui = ruleFailureToUi(error.code, get().language);
+          if (ui.upgradeReason) {
+            set({ upgradeModal: { reason: ui.upgradeReason } });
+            return;
+          }
+        }
+        toast.error(t(get().language, "toastRestoreNote"));
       }
     },
 
@@ -937,7 +1018,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         await repo.deleteNoteForever(noteId);
       } catch {
         set(previous);
-        toast.error("No se pudo eliminar la nota. Inténtalo de nuevo.");
+        toast.error(t(get().language, "toastDeleteNote"));
       }
     },
 
@@ -951,20 +1032,20 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         await repo.emptyTrash();
       } catch {
         set(previous);
-        toast.error("No se pudo vaciar la papelera. Inténtalo de nuevo.");
+        toast.error(t(get().language, "toastEmptyTrash"));
       }
     },
 
     /* ------------------------------- folders ------------------------------- */
 
-    createFolder: async (parentId, name = "Nueva carpeta") => {
+    createFolder: async (parentId, name) => {
       const state = get();
       const repo = requireRepository();
-      const trimmedName = name.trim();
+      const trimmedName = (name ?? t(state.language, "defaultFolderName")).trim();
 
       const nameCheck = validateFolderName(trimmedName);
       if (!nameCheck.ok) {
-        toast.error(nameCheck.message);
+        toast.error(ruleFailureToUi(nameCheck.code, state.language).toastMessage);
         return null;
       }
 
@@ -976,7 +1057,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       });
 
       if (!rule.ok) {
-        const ui = ruleFailureToUi(rule.code, rule.message);
+        const ui = ruleFailureToUi(rule.code, state.language);
         if (ui.upgradeReason) {
           set({ upgradeModal: { reason: ui.upgradeReason } });
         } else if (ui.toastMessage) {
@@ -1034,10 +1115,13 @@ export const useNotesStore = create<NotesState>()((set, get) => {
           } else if (error.code === "GUEST_NOTE_LIMIT") {
             set({ upgradeModal: { reason: "notes" } });
           } else {
-            toast.error(error.message);
+            toast.error(
+              ruleFailureToUi(error.code, get().language).toastMessage ??
+                t(get().language, "toastCreateFolder"),
+            );
           }
         } else {
-          toast.error("No se pudo crear la carpeta. Inténtalo de nuevo.");
+          toast.error(t(get().language, "toastCreateFolder"));
         }
         return null;
       }
@@ -1051,7 +1135,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
 
       const nameCheck = validateFolderName(name);
       if (!nameCheck.ok) {
-        toast.error(nameCheck.message);
+        toast.error(ruleFailureToUi(nameCheck.code, state.language).toastMessage);
         return false;
       }
 
@@ -1072,8 +1156,9 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         set({ folders: previousFolders });
         toast.error(
           isDomainRuleError(error)
-            ? error.message
-            : "No se pudo renombrar la carpeta. Inténtalo de nuevo.",
+            ? (ruleFailureToUi(error.code, get().language).toastMessage ??
+              t(get().language, "toastRenameFolder"))
+            : t(get().language, "toastRenameFolder"),
         );
         return false;
       }
@@ -1141,7 +1226,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         await repo.deleteFolder(folderId);
       } catch {
         set(previous);
-        toast.error("No se pudo eliminar la carpeta. Inténtalo de nuevo.");
+        toast.error(t(get().language, "toastDeleteFolder"));
       }
     },
 
@@ -1162,7 +1247,12 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         targetFolderId,
       });
       if (!rule.ok) {
-        toast.error(rule.message);
+        const ui = ruleFailureToUi(rule.code, state.language);
+        if (ui.upgradeReason) {
+          set({ upgradeModal: { reason: ui.upgradeReason } });
+        } else if (ui.toastMessage) {
+          toast.error(ui.toastMessage);
+        }
         return;
       }
 
@@ -1228,8 +1318,9 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         set(previous);
         toast.error(
           isDomainRuleError(error)
-            ? error.message
-            : "No se pudo mover la nota. Se restauró su ubicación anterior.",
+            ? (ruleFailureToUi(error.code, get().language).toastMessage ??
+              t(get().language, "toastMoveNote"))
+            : t(get().language, "toastMoveNote"),
         );
       }
     },
@@ -1247,7 +1338,12 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         parentId,
       });
       if (!rule.ok) {
-        toast.error(rule.message);
+        const ui = ruleFailureToUi(rule.code, state.language);
+        if (ui.upgradeReason) {
+          set({ upgradeModal: { reason: ui.upgradeReason } });
+        } else if (ui.toastMessage) {
+          toast.error(ui.toastMessage);
+        }
         return;
       }
 
@@ -1272,8 +1368,9 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         set(previous);
         toast.error(
           isDomainRuleError(error)
-            ? error.message
-            : "No se pudo mover la carpeta. Se restauró su ubicación anterior.",
+            ? (ruleFailureToUi(error.code, get().language).toastMessage ??
+              t(get().language, "toastMoveFolder"))
+            : t(get().language, "toastMoveFolder"),
         );
       }
     },
@@ -1317,10 +1414,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       } catch (error: unknown) {
         set({
           authBusy: false,
-          authError: getErrorMessage(
-            error,
-            "No se pudo iniciar sesión con Google.",
-          ),
+          authError: getErrorMessage(error, t(get().language, "toastGoogleStart")),
         });
       }
     },
@@ -1336,7 +1430,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
           authBusy: false,
           authError: getErrorMessage(
             error,
-            "No se pudo iniciar sesión. Inténtalo de nuevo.",
+            t(get().language, "toastSignIn"),
           ),
         });
       }
@@ -1353,7 +1447,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
           authBusy: false,
           authError: getErrorMessage(
             error,
-            "No se pudo crear la cuenta. Inténtalo de nuevo.",
+            t(get().language, "toastSignUp"),
           ),
         });
       }
@@ -1369,7 +1463,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         toast.error(
           getErrorMessage(
             error,
-            "No se pudo cerrar la sesión. Inténtalo de nuevo.",
+            t(get().language, "toastSignOut"),
           ),
         );
       }
