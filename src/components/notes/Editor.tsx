@@ -56,7 +56,9 @@ import {
 import type { Folder } from "@/domain/notes";
 import {
   clipboardPayloadForRange,
-  readClipboardPayload,
+  isClipboardParagraphBreak,
+  marksFromClipboardAttributes,
+  readClipboardData,
   serializeClipboardHtml,
 } from "@/lib/clipboard-formatting";
 import { cn } from "@/lib/cn";
@@ -221,6 +223,88 @@ function readEditorText(root: HTMLElement): string {
     }
   });
   return result;
+}
+
+function elementClipboardAttrs(element: HTMLElement): Record<string, string> {
+  return {
+    class: element.getAttribute("class") ?? "",
+    style: element.getAttribute("style") ?? "",
+    "data-stringify-type": element.getAttribute("data-stringify-type") ?? "",
+  };
+}
+
+/**
+ * Reads plain text plus supported marks from the live editor DOM. Used after a
+ * native paste, when the browser inserted Slack or Safari HTML that the
+ * clipboard event did not expose as marks.
+ */
+function readEditorFormatting(root: HTMLElement): {
+  content: string;
+  marks: TextMark[];
+} {
+  const marks: TextMark[] = [];
+  let content = "";
+
+  const append = (text: string, active: readonly TextMarkType[]) => {
+    if (!text) return;
+    const start = content.length;
+    content += text.replace(/\u00a0/g, " ");
+    for (const type of active) {
+      marks.push({ type, start, end: content.length });
+    }
+  };
+
+  const walk = (node: Node, active: readonly TextMarkType[]) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      append((node as Text).data, active);
+      return;
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    const element = node as HTMLElement;
+    if (element.tagName === "BR") {
+      if (!isPlaceholderBr(root, element)) append("\n", active);
+      return;
+    }
+
+    const attrs = elementClipboardAttrs(element);
+    if (isClipboardParagraphBreak(attrs)) {
+      if (content.length > 0 && !content.endsWith("\n")) append("\n", active);
+      return;
+    }
+
+    const nextActive = [
+      ...new Set([
+        ...active,
+        ...marksFromClipboardAttributes(element.tagName.toLowerCase(), attrs),
+      ]),
+    ];
+    for (const child of Array.from(element.childNodes)) {
+      walk(child, nextActive);
+    }
+  };
+
+  const children = Array.from(root.childNodes);
+  children.forEach((child, index) => {
+    const isLast = index === children.length - 1;
+    if (isBrElement(child)) {
+      if (!isLast) append("\n", []);
+      return;
+    }
+    const isBlock =
+      child.nodeType === Node.ELEMENT_NODE &&
+      /^(DIV|P)$/.test((child as HTMLElement).tagName);
+    if (isBlock) {
+      if (content.length > 0 && !content.endsWith("\n")) append("\n", []);
+      walk(child, []);
+      return;
+    }
+    walk(child, []);
+  });
+
+  return {
+    content,
+    marks: normalizeMarks(marks, content.length),
+  };
 }
 
 /** The trailing root-level `<br>` is a caret placeholder with zero length. */
@@ -526,6 +610,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
   const [typingMarks, setTypingMarks] = useState<TextMarkType[]>([]);
   const firstRenderRef = useRef(true);
   const composingRef = useRef(false);
+  const nativePasteRef = useRef(false);
   const beforeInputRef = useRef<{
     start: number;
     end: number;
@@ -1073,11 +1158,35 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
     }, 0);
   }
 
+  function recoverPastedFormatting(element: HTMLDivElement) {
+    const parsed = readEditorFormatting(element);
+    const liveSelection = getSelectionOffsets(element) ?? {
+      start: parsed.content.length,
+      end: parsed.content.length,
+    };
+    rewriteState(
+      parsed.content,
+      parsed.marks,
+      clampRange(liveSelection, parsed.content.length),
+      { historyKind: "command" },
+    );
+  }
+
   function handleInput(event: FormEvent<HTMLDivElement>) {
     const element = editorRef.current;
     if (!element) return;
 
     const nativeEvent = event.nativeEvent as InputEvent;
+    if (
+      nativePasteRef.current ||
+      nativeEvent.inputType === "insertFromPaste"
+    ) {
+      nativePasteRef.current = false;
+      beforeInputRef.current = null;
+      recoverPastedFormatting(element);
+      return;
+    }
+
     const composing = composingRef.current || nativeEvent.isComposing;
     const nextContent = readEditorText(element);
     const previousContent = contentRef.current;
@@ -1191,6 +1300,9 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
       event.preventDefault();
       return;
     }
+    if (event.inputType === "insertFromPaste") {
+      nativePasteRef.current = true;
+    }
 
     const element = editorRef.current;
     if (!element) return;
@@ -1261,19 +1373,35 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
   }
 
   /**
-   * Paste keeps the formats the editor supports. HTML is parsed into plain
-   * text plus marks; it is never inserted into the note. If the clipboard has
-   * no usable HTML, the plain text is inserted without formatting.
+   * Paste keeps the formats the editor supports. When the clipboard exposes
+   * those marks, they are inserted as plain text plus ranges. If it does not,
+   * the browser is allowed to paste so a native rich flavor can still be
+   * recovered from the editor DOM.
    */
   function handlePaste(event: ClipboardEvent<HTMLDivElement>) {
-    event.preventDefault();
-    const payload = readClipboardPayload(
-      event.clipboardData.getData("text/html"),
-      event.clipboardData.getData("text/plain"),
-    );
+    const payload = readClipboardData(event.clipboardData);
     const plainText = payload.content.replace(/\u0000/g, "");
-    if (!plainText) return;
-    insertPlainText(plainText, false, payload.marks);
+    if (payload.marks.length > 0 && plainText) {
+      event.preventDefault();
+      nativePasteRef.current = false;
+      insertPlainText(plainText, false, payload.marks);
+      return;
+    }
+
+    const element = editorRef.current;
+    const before = element ? readEditorText(element) : "";
+    nativePasteRef.current = true;
+    window.setTimeout(() => {
+      if (!nativePasteRef.current) return;
+      const current = editorRef.current;
+      nativePasteRef.current = false;
+      if (!current) return;
+      if (readEditorText(current) === before && plainText) {
+        insertPlainText(plainText, false, []);
+        return;
+      }
+      recoverPastedFormatting(current);
+    }, 0);
   }
 
   function selectedRange(element: HTMLDivElement): SelectionRange | null {

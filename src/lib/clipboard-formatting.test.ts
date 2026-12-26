@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   parseClipboardHtml,
+  parseClipboardMarkdown,
   readClipboardPayload,
   serializeClipboardHtml,
 } from "./clipboard-formatting";
@@ -51,6 +52,33 @@ describe("clipboard formatting", () => {
     ).toEqual([{ type: "code", start: 4, end: 8 }]);
   });
 
+  it("reads Slack inline code from class and stringify markers", () => {
+    const html =
+      'Evidence: <span class="c-mrkdwn__code" data-stringify-type="code">ec6-test-member-home-card-available-cta.png</span>';
+    const parsed = parseClipboardHtml(html);
+    expect(parsed?.content).toBe(
+      "Evidence: ec6-test-member-home-card-available-cta.png",
+    );
+    expect(parsed?.marks).toEqual([
+      { type: "code", start: 10, end: parsed!.content.length },
+    ]);
+  });
+
+  it("reads Slack markdown when HTML has the words but not the marks", () => {
+    const plain =
+      "Evidence: ec6-test-member-home-card-available-cta.png";
+    expect(
+      readClipboardPayload(
+        "Evidence: ec6-test-member-home-card-available-cta.png",
+        plain,
+        "Evidence: `ec6-test-member-home-card-available-cta.png`",
+      ),
+    ).toEqual({
+      content: plain,
+      marks: [{ type: "code", start: 10, end: plain.length }],
+    });
+  });
+
   it("keeps line breaks and ignores scripts", () => {
     const parsed = parseClipboardHtml(
       "uno<br>dos<div>tres</div><script>alert(1)</script>",
@@ -63,6 +91,16 @@ describe("clipboard formatting", () => {
     expect(readClipboardPayload("", "solo texto")).toEqual({
       content: "solo texto",
       marks: [],
+    });
+  });
+
+  it("turns Slack markdown markers into marks", () => {
+    expect(parseClipboardMarkdown("**hola** y `codigo`")).toEqual({
+      content: "hola y codigo",
+      marks: [
+        { type: "bold", start: 0, end: 4 },
+        { type: "code", start: 7, end: 13 },
+      ],
     });
   });
 });
