@@ -7,8 +7,6 @@ interface AppLogoProps {
 /**
  * Brand mark used in the shell, loading state, and empty editor.
  * Decorative: nearby text already names the product.
- * The source SVG includes a white margin, so the image is scaled to fill
- * the rounded square.
  */
 export function AppLogo({ className }: AppLogoProps) {
   return (
@@ -21,11 +19,7 @@ export function AppLogo({ className }: AppLogoProps) {
     >
       {/* Favicon SVG; next/image does not optimize SVG. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src="/icon.svg"
-        alt=""
-        className="size-full scale-[1.34] object-cover"
-      />
+      <img src="/icon.svg" alt="" className="size-full object-cover" />
     </span>
   );
 }
