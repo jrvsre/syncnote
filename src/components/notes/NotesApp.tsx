@@ -4,6 +4,8 @@ import { Feather } from "lucide-react";
 import { useEffect } from "react";
 
 import { AuthDialog } from "@/components/auth/AuthDialog";
+import { readLanguagePreference, t } from "@/lib/i18n";
+import { useI18n } from "@/lib/use-i18n";
 import { useNotesStore } from "@/store/notes-store";
 
 import { AppToaster } from "./AppToaster";
@@ -20,7 +22,9 @@ function AppLoading() {
         <div className="animate-soft-pulse flex size-11 items-center justify-center rounded-2xl bg-accent-soft text-accent">
           <Feather className="size-5" strokeWidth={1.9} aria-hidden="true" />
         </div>
-        <p className="text-xs text-muted">Cargando tus notas…</p>
+        <p className="text-xs text-muted">
+          {t(readLanguagePreference(), "loadingNotes")}
+        </p>
       </div>
     </div>
   );
@@ -32,6 +36,7 @@ export function NotesApp() {
   const sidebarOpen = useNotesStore((state) => state.sidebarOpen);
   const toggleSidebar = useNotesStore((state) => state.toggleSidebar);
   const startNewNote = useNotesStore((state) => state.startNewNote);
+  const { t: translate } = useI18n();
 
   useEffect(() => {
     void hydrate();
@@ -77,7 +82,7 @@ export function NotesApp() {
         {sidebarOpen && (
           <button
             type="button"
-            aria-label="Cerrar panel lateral"
+            aria-label={translate("closeSidebar")}
             onClick={toggleSidebar}
             className="animate-fade-in fixed inset-0 z-40 cursor-default bg-overlay backdrop-blur-[1px] md:hidden"
           />

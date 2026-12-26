@@ -116,7 +116,7 @@ export function runNotesRepositoryContract(
       ]);
     });
 
-    it("deletes a folder and preserves its notes at the root", async () => {
+    it("moves a folder with notes to the trash and can restore it", async () => {
       const repo = createRepository();
       const folder = await repo.createFolder("Temporal");
       const rootNote = await repo.saveNote({ content: "Raíz" });
@@ -129,13 +129,29 @@ export function runNotesRepositoryContract(
       await repo.deleteFolder(folder.id);
 
       expect(await repo.getFolders()).toEqual([]);
-      const notes = await repo.getNotes();
-      const moved = notes.find((note) => note.id === folderNote.id) as Note;
-      const untouched = notes.find((note) => note.id === rootNote.id) as Note;
+      expect((await repo.getTrashedFolders()).map((item) => item.id)).toEqual([
+        folder.id,
+      ]);
+      expect(await repo.getNotes()).toEqual([
+        expect.objectContaining({ id: rootNote.id, folderId: null }),
+      ]);
+      expect((await repo.getTrashedNotes()).map((note) => note.id)).toEqual([
+        folderNote.id,
+      ]);
 
-      expect(moved.folderId).toBeNull();
-      expect(untouched.folderId).toBeNull();
-      expect(moved.position).toBeGreaterThan(untouched.position);
+      await repo.restoreFolder(folder.id);
+      expect((await repo.getFolders()).map((item) => item.id)).toEqual([folder.id]);
+      expect((await repo.getNotes(folder.id)).map((note) => note.id)).toEqual([
+        folderNote.id,
+      ]);
+    });
+
+    it("permanently deletes a folder that has no notes", async () => {
+      const repo = createRepository();
+      const folder = await repo.createFolder("Vacía");
+      await repo.deleteFolder(folder.id);
+      expect(await repo.getFolders()).toEqual([]);
+      expect(await repo.getTrashedFolders()).toEqual([]);
     });
 
     it("persists inline marks separately from the plain-text body", async () => {

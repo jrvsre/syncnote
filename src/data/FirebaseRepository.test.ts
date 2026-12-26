@@ -173,37 +173,50 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
     );
   });
 
-  it("enforces the 5 notes per folder capacity on create and move", async () => {
+  it("enforces the 3 notes per folder capacity on create and move", async () => {
     const repo = createRepo();
     const target = await repo.createFolder("Llena");
     const rootNote = await repo.saveNote({ content: "Raíz" });
-    for (let i = 1; i <= 5; i += 1) {
+    for (let i = 1; i <= 3; i += 1) {
       await repo.saveNote({ folderId: target.id, content: `N${i}` });
     }
 
     await expect(
-      repo.saveNote({ folderId: target.id, content: "Sexta" }),
+      repo.saveNote({ folderId: target.id, content: "Cuarta" }),
     ).rejects.toMatchObject({ code: "FOLDER_CAPACITY_LIMIT" });
     await expect(
       repo.saveNote({ id: rootNote.id, folderId: target.id }),
     ).rejects.toMatchObject({ code: "FOLDER_CAPACITY_LIMIT" });
 
-    expect(await repo.getNotes(target.id)).toHaveLength(5);
+    expect(await repo.getNotes(target.id)).toHaveLength(3);
   });
 
-  it("enforces the 5 levels folder depth limit", async () => {
+  it("limits authenticated accounts to 3 folders", async () => {
     const repo = createRepo();
-    let parentId: string | null = null;
-    for (let depth = 1; depth <= 5; depth += 1) {
-      const created = await repo.createFolder(`Nivel ${depth}`, parentId);
-      expect(created.depth).toBe(depth);
-      parentId = created.id;
-    }
+    await repo.createFolder("Uno");
+    await repo.createFolder("Dos");
+    await repo.createFolder("Tres");
 
-    await expect(
-      repo.createFolder("Nivel 6", parentId),
-    ).rejects.toMatchObject({ code: "FOLDER_DEPTH_LIMIT" });
-    expect(await repo.getFolders()).toHaveLength(5);
+    await expect(repo.createFolder("Cuatro")).rejects.toMatchObject({
+      code: "ACCOUNT_FOLDER_LIMIT",
+    });
+    expect(await repo.getFolders()).toHaveLength(3);
+  });
+
+  it("limits authenticated trash to 5 notes", async () => {
+    const repo = createRepo();
+    const notes = [];
+    for (let i = 1; i <= 6; i += 1) {
+      notes.push(await repo.saveNote({ content: `N${i}` }));
+    }
+    for (let i = 0; i < 5; i += 1) {
+      await repo.deleteNote(notes[i].id);
+    }
+    await expect(repo.deleteNote(notes[5].id)).rejects.toMatchObject({
+      code: "ACCOUNT_TRASH_LIMIT",
+    });
+    expect(await repo.getTrashedNotes()).toHaveLength(5);
+    expect(await repo.getNotes()).toHaveLength(1);
   });
 
   it("serializes rapid edits so the last write wins", async () => {

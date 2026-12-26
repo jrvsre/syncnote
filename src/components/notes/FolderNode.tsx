@@ -14,12 +14,14 @@ import { useMemo, useState } from "react";
 
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import {
+  activeNotesInFolderSubtree,
   getChildFolders,
   getNotesInFolder,
   NOTE_LIMITS,
 } from "@/domain/notes";
 import type { Folder as FolderModel, Note } from "@/domain/notes";
 import { cn } from "@/lib/cn";
+import { useI18n } from "@/lib/use-i18n";
 import { useNotesStore } from "@/store/notes-store";
 
 import { FolderRenameInput } from "./FolderRenameInput";
@@ -53,6 +55,7 @@ export function FolderNode({ folder, folders, notes }: FolderNodeProps) {
   );
   const createFolder = useNotesStore((state) => state.createFolder);
   const deleteFolder = useNotesStore((state) => state.deleteFolder);
+  const { t } = useI18n();
 
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -116,7 +119,7 @@ export function FolderNode({ folder, folders, notes }: FolderNodeProps) {
       >
         <button
           type="button"
-          aria-label={expanded ? "Contraer carpeta" : "Expandir carpeta"}
+          aria-label={expanded ? t("collapseFolder") : t("expandFolder")}
           aria-expanded={expanded}
           onPointerDown={(event) => event.stopPropagation()}
           onClick={() => toggleFolderExpanded(folder.id)}
@@ -166,7 +169,10 @@ export function FolderNode({ folder, folders, notes }: FolderNodeProps) {
               </span>
               {childNotes.length > 0 && (
                 <span
-                  title={`${childNotes.length} de ${NOTE_LIMITS.MAX_NOTES_PER_FOLDER} notas`}
+                  title={t("notesInFolder", {
+                    count: childNotes.length,
+                    max: NOTE_LIMITS.MAX_NOTES_PER_FOLDER,
+                  })}
                   className="ml-0.5 shrink-0 rounded-full bg-hover px-1.5 py-px text-[10px] font-medium tabular-nums text-muted"
                 >
                   {childNotes.length}
@@ -181,13 +187,9 @@ export function FolderNode({ folder, folders, notes }: FolderNodeProps) {
               <button
                 type="button"
                 onClick={() => void createFolder(folder.id)}
-                aria-label="Nueva subcarpeta"
+                aria-label={t("newSubfolder")}
                 aria-disabled={isMaxDepth}
-                title={
-                  isMaxDepth
-                    ? "Máximo 5 niveles de profundidad"
-                    : "Nueva subcarpeta"
-                }
+                title={isMaxDepth ? t("maxDepth") : t("newSubfolder")}
                 className={cn(actionButtonClasses, isMaxDepth && "opacity-40")}
               >
                 <FolderPlus className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
@@ -195,8 +197,8 @@ export function FolderNode({ folder, folders, notes }: FolderNodeProps) {
               <button
                 type="button"
                 onClick={() => setRenamingFolderId(folder.id)}
-                aria-label={`Renombrar carpeta ${folder.name}`}
-                title="Renombrar"
+                aria-label={t("renameFolder", { name: folder.name })}
+                title={t("rename")}
                 className={actionButtonClasses}
               >
                 <Pencil className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
@@ -204,8 +206,8 @@ export function FolderNode({ folder, folders, notes }: FolderNodeProps) {
               <button
                 type="button"
                 onClick={() => setConfirmDelete(true)}
-                aria-label={`Eliminar carpeta ${folder.name}`}
-                title="Eliminar"
+                aria-label={t("deleteFolder", { name: folder.name })}
+                title={t("delete")}
                 className={cn(
                   actionButtonClasses,
                   "hover:bg-danger-soft hover:text-danger",
@@ -236,7 +238,7 @@ export function FolderNode({ folder, folders, notes }: FolderNodeProps) {
               style={{ paddingLeft: indent + 26 }}
               className="py-1 text-[11px] italic text-muted/70"
             >
-              Carpeta vacía
+              {t("emptyFolder")}
             </p>
           )}
         </div>
@@ -244,9 +246,13 @@ export function FolderNode({ folder, folders, notes }: FolderNodeProps) {
 
       <ConfirmDialog
         open={confirmDelete}
-        title={`¿Eliminar la carpeta «${folder.name}»?`}
-        description="Las notas que contiene se conservarán en «Sin carpeta». Las subcarpetas también se eliminarán. Esta acción no se puede deshacer."
-        confirmLabel="Eliminar carpeta"
+        title={t("deleteFolderTitle", { name: folder.name })}
+        description={
+          activeNotesInFolderSubtree(folders, notes, folder.id).length === 0
+            ? t("deleteFolderBodyEmpty")
+            : t("deleteFolderBody")
+        }
+        confirmLabel={t("deleteFolderConfirm")}
         tone="danger"
         onClose={() => setConfirmDelete(false)}
         onConfirm={() => {

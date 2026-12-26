@@ -7,7 +7,9 @@ import {
   FolderOpen,
   PanelLeftOpen,
   Plus,
+  Redo2,
   Trash2,
+  Undo2,
 } from "lucide-react";
 import {
   useEffect,
@@ -62,6 +64,8 @@ import {
   serializeClipboardHtml,
 } from "@/lib/clipboard-formatting";
 import { cn } from "@/lib/cn";
+import { isMobilePhone } from "@/lib/device";
+import { useI18n } from "@/lib/use-i18n";
 import { useNotesStore } from "@/store/notes-store";
 
 import { FormattingToolbar } from "./FormattingToolbar";
@@ -543,13 +547,14 @@ function typingMarksForRange(
 
 function SidebarOpenButton() {
   const toggleSidebar = useNotesStore((state) => state.toggleSidebar);
+  const { t } = useI18n();
 
   return (
     <button
       type="button"
       onClick={toggleSidebar}
-      aria-label="Abrir panel lateral"
-      title="Abrir panel lateral"
+      aria-label={t("showSidebar")}
+      title={t("showSidebar")}
       className="focus-ring flex size-8 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-hover hover:text-ink"
     >
       <PanelLeftOpen className="size-4.5" strokeWidth={1.8} aria-hidden="true" />
@@ -574,7 +579,8 @@ function FolderBreadcrumb({ folderId }: { folderId: string | null }) {
     () => getFolderPath(folderId, folders).map((folder) => folder.name),
     [folderId, folders],
   );
-  const label = path.length > 0 ? path.join(" / ") : "Sin carpeta";
+  const { t } = useI18n();
+  const label = path.length > 0 ? path.join(" / ") : t("unfiled");
 
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2 text-[12.5px] text-muted">
@@ -625,6 +631,10 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
   const lastHistoryKindRef = useRef<"typing" | "command" | null>(null);
   const lastHistoryTimeRef = useRef(0);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
+  const [showHistoryButtons, setShowHistoryButtons] = useState(false);
+  const { t } = useI18n();
 
   const updateDraftContent = useNotesStore((state) => state.updateDraftContent);
   const updateNoteContent = useNotesStore((state) => state.updateNoteContent);
@@ -741,6 +751,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
       ];
       historyIndexRef.current = 0;
       lastHistoryKindRef.current = null;
+      syncHistoryButtons();
       return;
     }
 
@@ -787,6 +798,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
     ];
     historyIndexRef.current = 0;
     lastHistoryKindRef.current = null;
+    syncHistoryButtons();
   }, [content, marks, mode, noteId]);
 
   // Native `beforeinput` catches line breaks from mobile keyboards and
@@ -819,6 +831,15 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
     document.addEventListener("selectionchange", handleSelectionChange);
     return () =>
       document.removeEventListener("selectionchange", handleSelectionChange);
+  }, []);
+
+  useEffect(() => {
+    function updateHistoryButtons() {
+      setShowHistoryButtons(isMobilePhone());
+    }
+    updateHistoryButtons();
+    window.addEventListener("resize", updateHistoryButtons);
+    return () => window.removeEventListener("resize", updateHistoryButtons);
   }, []);
 
   /* ------------------------------ persistence ---------------------------- */
@@ -884,6 +905,12 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
     }
     lastHistoryKindRef.current = kind;
     lastHistoryTimeRef.current = now;
+    syncHistoryButtons();
+  }
+
+  function syncHistoryButtons() {
+    setCanUndo(historyIndexRef.current > 0);
+    setCanRedo(historyIndexRef.current < historyRef.current.length - 1);
   }
 
   function applySnapshot(snapshot: EditorSnapshot) {
@@ -908,6 +935,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
     historyIndexRef.current -= 1;
     lastHistoryKindRef.current = null;
     applySnapshot(historyRef.current[historyIndexRef.current]);
+    syncHistoryButtons();
   }
 
   function redo() {
@@ -915,6 +943,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
     historyIndexRef.current += 1;
     lastHistoryKindRef.current = null;
     applySnapshot(historyRef.current[historyIndexRef.current]);
+    syncHistoryButtons();
   }
 
   /* --------------------------- selection helpers ------------------------- */
@@ -1467,7 +1496,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
   async function handleCopyAll() {
     const text = contentRef.current;
     if (!text) {
-      toast.info("No hay texto para copiar.");
+      toast.info(t("toastCopyEmpty"));
       return;
     }
     try {
@@ -1482,9 +1511,9 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
       } else {
         await navigator.clipboard.writeText(text);
       }
-      toast.success("Nota copiada");
+      toast.success(t("toastCopied"));
     } catch {
-      toast.error("No se pudo copiar al portapapeles.");
+      toast.error(t("toastCopyFail"));
     }
   }
 
@@ -1512,32 +1541,59 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
                   aria-hidden="true"
                   className="animate-soft-pulse size-1.5 rounded-full bg-accent"
                 />
-                Borrador en memoria
+                {t("draftInMemory")}
               </>
             ) : (
               <>
                 <Check className="size-3.5 text-accent" strokeWidth={2.2} aria-hidden="true" />
-                Guardado
+                {t("saved")}
               </>
             )}
           </span>
 
+          {showHistoryButtons && (
+            <>
+              <button
+                type="button"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={undo}
+                disabled={!canUndo}
+                aria-label={t("undo")}
+                title={t("undo")}
+                className="focus-ring flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-hover hover:text-ink disabled:pointer-events-none disabled:opacity-35"
+              >
+                <Undo2 className="size-4" strokeWidth={1.8} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={redo}
+                disabled={!canRedo}
+                aria-label={t("redo")}
+                title={t("redo")}
+                className="focus-ring flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-hover hover:text-ink disabled:pointer-events-none disabled:opacity-35"
+              >
+                <Redo2 className="size-4" strokeWidth={1.8} aria-hidden="true" />
+              </button>
+            </>
+          )}
+
           <button
             type="button"
             onClick={() => void handleCopyAll()}
-            aria-label="Copiar nota"
-            title="Copiar nota"
+            aria-label={t("copyNote")}
+            title={t("copyNote")}
             className="focus-ring flex h-8 items-center gap-1.5 rounded-lg px-2 text-[12px] font-medium text-muted transition-colors hover:bg-hover hover:text-ink"
           >
             <Copy className="size-4" strokeWidth={1.8} aria-hidden="true" />
-            <span className="hidden md:inline">Copiar</span>
+            <span className="hidden md:inline">{t("copy")}</span>
           </button>
 
           <button
             type="button"
             onClick={handleDelete}
-            aria-label={mode === "draft" ? "Descartar borrador" : "Eliminar nota"}
-            title={mode === "draft" ? "Descartar borrador" : "Eliminar nota"}
+            aria-label={mode === "draft" ? t("discardDraft") : t("deleteNote")}
+            title={mode === "draft" ? t("discardDraft") : t("deleteNote")}
             className="focus-ring flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-danger-soft hover:text-danger"
           >
             <Trash2 className="size-4" strokeWidth={1.8} aria-hidden="true" />
@@ -1567,7 +1623,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
               suppressContentEditableWarning
               role="textbox"
               aria-multiline="true"
-              aria-label="Contenido de la nota"
+              aria-label={t("noteContent")}
               spellCheck
               autoCapitalize="sentences"
               onInput={handleInput}
@@ -1592,7 +1648,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
                   textSizeClass,
                 )}
               >
-                {"Escribe aquí…\n\nLa primera línea se usa como título de la nota."}
+                {t("editorPlaceholder")}
               </div>
             )}
           </div>
@@ -1601,10 +1657,10 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
         <footer className="shrink-0 px-5 py-3 text-[11px] text-muted sm:px-10">
           <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-4 pr-20 sm:pr-24">
             <span className="tabular-nums">
-              {words} {words === 1 ? "palabra" : "palabras"}
+              {words} {words === 1 ? t("word") : t("words")}
             </span>
             <span className="hidden sm:inline">
-              Pegar y copiar conservan el formato compatible
+              {t("clipboardHint")}
             </span>
           </div>
         </footer>
@@ -1612,9 +1668,9 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
 
       <ConfirmDialog
         open={confirmDelete}
-        title="¿Eliminar esta nota?"
-        description="La nota irá a la papelera durante 10 días. Después se eliminará de forma indefinida, o puedes vaciar la papelera antes."
-        confirmLabel="Eliminar nota"
+        title={t("deleteNoteTitle")}
+        description={t("deleteNoteBody")}
+        confirmLabel={t("deleteNote")}
         tone="danger"
         onClose={() => setConfirmDelete(false)}
         onConfirm={() => {
@@ -1633,6 +1689,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
 function FolderOverview({ folder }: { folder: Folder }) {
   const notes = useNotesStore((state) => state.notes);
   const startNewNote = useNotesStore((state) => state.startNewNote);
+  const { t } = useI18n();
 
   const count = useMemo(
     () => notes.filter((note) => note.folderId === folder.id).length,
@@ -1654,9 +1711,11 @@ function FolderOverview({ folder }: { folder: Folder }) {
           {folder.name}
         </h2>
         <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-muted">
-          {count} de {NOTE_LIMITS.MAX_NOTES_PER_FOLDER}{" "}
-          {count === 1 ? "nota" : "notas"} en esta carpeta. Arrastra una nota
-          hasta aquí para moverla.
+          {t("notesInFolderSummary", {
+            count,
+            max: NOTE_LIMITS.MAX_NOTES_PER_FOLDER,
+            unit: count === 1 ? t("note") : t("notesLower"),
+          })}
         </p>
 
         <button
@@ -1666,12 +1725,11 @@ function FolderOverview({ folder }: { folder: Folder }) {
           className={modalButtonClasses("primary", "mt-5")}
         >
           <Plus className="size-4" strokeWidth={2.2} aria-hidden="true" />
-          Nueva nota en esta carpeta
+          {t("newNoteInFolder")}
         </button>
         {isFull && (
           <p className="mt-2 text-xs text-muted">
-            Esta carpeta alcanzó el límite de {NOTE_LIMITS.MAX_NOTES_PER_FOLDER}{" "}
-            notas.
+            {t("folderFull", { max: NOTE_LIMITS.MAX_NOTES_PER_FOLDER })}
           </p>
         )}
       </div>
@@ -1687,13 +1745,14 @@ function EmptyState() {
   const startNewNote = useNotesStore((state) => state.startNewNote);
   const hasNotes = useNotesStore((state) => state.notes.length > 0);
   const isGuest = useNotesStore((state) => state.authStatus !== "authenticated");
+  const { t } = useI18n();
 
   return (
     <>
       <EditorTopBar>
         <div className="flex min-w-0 flex-1 items-center gap-2 text-[12.5px] text-muted">
           <Feather className="size-3.5 text-accent" strokeWidth={1.9} aria-hidden="true" />
-          <span>Inicio</span>
+          <span>{t("home")}</span>
         </div>
       </EditorTopBar>
 
@@ -1706,11 +1765,12 @@ function EmptyState() {
           <Feather className="size-8" strokeWidth={1.6} aria-hidden="true" />
         </div>
         <h1 className="relative mt-5 text-balance text-2xl font-semibold tracking-tight text-ink sm:text-[28px]">
-          Tus ideas, sin ruido.
+          {t("emptyHeroTitle")}
         </h1>
         <p className="relative mt-2 max-w-sm text-pretty text-sm leading-relaxed text-muted">
-          Escribe sin distracciones. Cada nota se guarda automáticamente{" "}
-          {isGuest ? "en este navegador" : "en tu cuenta"} mientras escribes.
+          {t("emptyHeroBody", {
+            place: isGuest ? t("inThisBrowser") : t("inYourAccount"),
+          })}
         </p>
 
         <button
@@ -1719,15 +1779,15 @@ function EmptyState() {
           className={modalButtonClasses("primary", "relative mt-6 h-11 px-5")}
         >
           <Plus className="size-4.5" strokeWidth={2.2} aria-hidden="true" />
-          {hasNotes ? "Nueva nota" : "Crear primera nota"}
+          {hasNotes ? t("newNote") : t("createFirstNote")}
         </button>
 
         <p className="relative mt-4 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[11.5px] text-muted">
-          <span>También puedes usar el botón</span>
+          <span>{t("alsoUseButton")}</span>
           <span className="inline-flex size-5 items-center justify-center rounded-full bg-accent-soft text-accent">
             <Plus className="size-3" strokeWidth={2.4} aria-hidden="true" />
           </span>
-          <span>o pulsar</span>
+          <span>{t("orPress")}</span>
           <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 font-sans text-[10.5px] font-medium text-ink-soft">
             Ctrl
           </kbd>

@@ -17,6 +17,8 @@ anterior (no se reescribe el historial).
 - [0009 — Pegado del formato que llega desde Slack](0009-pegado-desde-slack.md)
 - [0010 — Pegado del código que Slack copia con acentos graves](0010-pegado-con-acentos-graves-de-slack.md)
 - [0011 — Papelera de notas con retención de 10 días](0011-papelera-de-notas.md)
+- [0012 — Límites de cuenta, papelera, idioma y ajustes](0012-limites-idioma-y-ajustes.md)
+- [0013 — Carpetas en la papelera](0013-carpetas-en-la-papelera.md)
 
 > Nota: el ADR 0005 precisa la regla «sin HTML enriquecido» de los ADR
 > anteriores: el cuerpo sigue siendo texto plano y el formato se guarda como

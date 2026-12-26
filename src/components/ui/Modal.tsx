@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { cn } from "@/lib/cn";
+import { useI18n } from "@/lib/use-i18n";
 
 interface ModalProps {
   open: boolean;
@@ -36,6 +37,7 @@ export function Modal({
 }: ModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
+  const { t } = useI18n();
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -100,7 +102,7 @@ export function Modal({
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6">
       <button
         type="button"
-        aria-label="Cerrar"
+        aria-label={t("close")}
         tabIndex={-1}
         onClick={onClose}
         className="absolute inset-0 cursor-default bg-overlay backdrop-blur-[2px] animate-fade-in"
@@ -120,7 +122,7 @@ export function Modal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Cerrar"
+            aria-label={t("close")}
             className="focus-ring absolute right-3 top-3 inline-flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-hover hover:text-ink"
           >
             <X className="size-4.5" strokeWidth={1.9} aria-hidden="true" />

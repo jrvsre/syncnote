@@ -15,8 +15,8 @@ App 100 % cliente, sin backend ni registro; se conserva como modo invitado:
 - Drag & drop con `@dnd-kit/core` y actualización optimista con rollback.
 - Carpetas: crear, renombrar en línea, eliminar (las notas pasan a "Sin
   carpeta").
-- Límites: 5 niveles de profundidad, 5 notas por carpeta, nombre 80 chars,
-  título 120 chars; invitado: 1 carpeta y 2 notas.
+- Límites: 5 niveles de profundidad, 3 notas por carpeta, nombre 80 chars,
+  título 120 chars; invitado: 1 carpeta, 2 notas y 2 en papelera.
 - Modo invitado en `localStorage` (`mynotes:guest:v1`) con `dump` /
   `bulkInsert` / `clear`.
 - Toasts con Sonner, confirmaciones de borrado, atajos `Ctrl/Cmd + N` y
@@ -40,14 +40,16 @@ Cuentas reales, sincronización y migración de datos locales:
 - Backend inyectado en el store (`configureNotesBackend()` /
   `createFirebaseBackend()`): el repositorio activo cambia entre
   `LocalGuestRepository` (sin sesión) y `FirebaseRepository(uid)` (con sesión).
-- Cuentas autenticadas sin cupo de invitado; se mantienen profundidad 5 y 5
-  notas por carpeta. El invitado conserva 1 carpeta / 2 notas.
+- Cuentas autenticadas: 3 carpetas, 3 notas por carpeta, 5 en papelera y
+  profundidad 5. El invitado conserva 1 carpeta / 2 notas / 2 en papelera.
+- Interfaz en inglés por defecto, con español seleccionable desde
+  Configuración. El tema claro/oscuro también vive en ese menú.
 - Migración invitado → nube: si la cuenta está vacía, `importGuestSnapshot()`
   escribe todo en un único batch atómico con los ids originales y solo
   entonces se limpia lo local. Si falla, se conservan los datos locales. Si la
   nube ya tiene datos, no se sobrescribe ni duplica; se avisa al usuario.
-- `deleteFolder` en Firestore borra el subárbol y reubica notas en un batch
-  atómico; las mutaciones del repositorio se serializan para ediciones rápidas.
+- `deleteFolder` en Firestore borra una carpeta vacía o mueve a la papelera
+  una carpeta con notas, en un batch atómico; las mutaciones se serializan.
 - Security Rules versionadas en `firestore.rules` (+ `firebase.json`):
   propiedad por `request.auth.uid`, campos permitidos, tipos, longitudes,
   `depth` 1–5 y `createdAt` inmutable en updates. Sin `exists()` ni conteos.
@@ -118,7 +120,8 @@ Cuentas reales, sincronización y migración de datos locales:
   formato fuera de `src/domain/formatting.ts`; si cambia una regla persistida,
   actualiza también `firestore.rules` y republica.
 - No romper claves de almacenamiento (`mynotes:guest:v1`, `mynotes:theme`,
-  `mynotes:sidebar`, `mynotes:editor-text-size`) sin plan de migración.
+  `mynotes:sidebar`, `mynotes:editor-text-size`, `mynotes:language`) sin plan
+  de migración.
 - No tocar Firebase real en tests unitarios.
 
 ## Cómo se actualiza este documento

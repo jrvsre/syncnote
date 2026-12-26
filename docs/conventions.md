@@ -55,9 +55,11 @@ Reglas de ubicación:
 - Usa **named exports** en componentes, store, dominio y datos. La única
   excepción son los archivos especiales de Next (`page.tsx`, `layout.tsx`), que
   requieren `export default`.
-- Los mensajes visibles al usuario (toasts, errores, textos de UI) están en
-  español. Los comentarios y nombres de tests existentes están en inglés;
-  mantén el idioma del archivo que edites.
+- Los mensajes visibles al usuario (toasts, errores, textos de UI) salen de
+  `src/lib/i18n.ts`. El idioma por defecto es inglés; también se soporta
+  español. La preferencia se guarda en `mynotes:language`. Los comentarios y
+  nombres de tests existentes están en inglés; mantén el idioma del archivo
+  que edites.
 
 ## Límites cliente/servidor
 
@@ -104,7 +106,7 @@ Reglas de ubicación:
 - **Actualizaciones optimistas con rollback:** guarda el estado previo, aplica
   el cambio, llama al repositorio y, si rechaza, restaura y muestra un toast
   (`moveNote`, `moveFolder`, `renameFolder`, `deleteFolder`, `deleteNote`,
-  `restoreNote`, `emptyTrash`).
+  `restoreNote`, `restoreFolder`, `emptyTrash`).
 - Feedback al usuario:
   - éxito/error genérico → `toast` de Sonner (`toast.error`, `toast.success`,
     `toast.info`);
@@ -138,7 +140,8 @@ Reglas de ubicación:
 - En el store, comprueba con `isDomainRuleError(error)` y decide entre
   `upgradeModal` o `toast.error`. Nunca dejes un error de regla sin feedback.
 - Códigos actuales en `RuleErrorCode`: `GUEST_FOLDER_LIMIT`,
-  `GUEST_NOTE_LIMIT`, `FOLDER_DEPTH_LIMIT`, `FOLDER_CAPACITY_LIMIT`,
+  `GUEST_NOTE_LIMIT`, `GUEST_TRASH_LIMIT`, `ACCOUNT_FOLDER_LIMIT`,
+  `ACCOUNT_TRASH_LIMIT`, `FOLDER_DEPTH_LIMIT`, `FOLDER_CAPACITY_LIMIT`,
   `EMPTY_FOLDER_NAME`, `FOLDER_NAME_TOO_LONG`, `FOLDER_NOT_FOUND`,
   `NOTE_NOT_FOUND`, `INVALID_SAVE`.
 - Para nuevas reglas: añade el código al union, implementa el validador puro en
@@ -165,14 +168,14 @@ Reglas de ubicación:
   texto; «Limpiar formato» sin selección limpia toda la nota.
 - Al eliminar una carpeta, sus notas se conservan en la raíz ("Sin carpeta").
 - Los límites de negocio viven en `NOTE_LIMITS` (`src/domain/notes.ts`):
-  profundidad 5, 5 notas por carpeta, invitado 1 carpeta / 2 notas, nombre de
-  carpeta 80, título 120.
+  profundidad 5, 3 notas por carpeta, invitado 1 carpeta / 2 notas / 2 en
+  papelera, cuenta 3 carpetas / 5 en papelera, nombre de carpeta 80, título 120.
 - El store usa el repositorio activo inyectado; nunca `localStorage` directo
   para notas/carpetas. La persistencia local del invitado sigue pasando por
   `LocalGuestRepository`.
 - Con sesión (`authStatus === "authenticated"`) los cupos de invitado no
-  aplican; siguen aplicando profundidad 5 y 5 notas por carpeta. Sin sesión,
-  invitado 1 carpeta / 2 notas.
+  aplican; aplican 3 carpetas, 3 notas por carpeta, 5 en papelera y
+  profundidad 5. Sin sesión, invitado 1 carpeta / 2 notas / 2 en papelera.
 - Migración invitado → nube: snapshot en un único batch atómico; `clear()`
   local solo tras éxito; nunca sobrescribir ni duplicar si la nube ya tiene
   datos; si falla, conservar lo local y avisar.

@@ -20,7 +20,7 @@ import {
 } from "@/data/LocalGuestRepository";
 import { MemoryFirestoreDriver } from "@/data/MemoryFirestoreDriver";
 import { getNotesInFolder } from "@/domain/notes";
-import type { Note } from "@/domain/notes";
+import type { Folder, Note } from "@/domain/notes";
 import {
   configureNotesBackend,
   EDITOR_TEXT_SIZE_STORAGE_KEY,
@@ -74,9 +74,9 @@ function installBrowserStubs() {
   });
 }
 
-function readSnapshot(): { folders: unknown[]; notes: Note[] } | null {
+function readSnapshot(): { folders: Folder[]; notes: Note[] } | null {
   const raw = storage.getItem(GUEST_STORAGE_KEY);
-  return raw ? (JSON.parse(raw) as { folders: unknown[]; notes: Note[] }) : null;
+  return raw ? (JSON.parse(raw) as { folders: Folder[]; notes: Note[] }) : null;
 }
 
 function createFakeAuth() {
@@ -356,6 +356,21 @@ describe("guest quotas", () => {
     expect(readSnapshot()?.folders).toHaveLength(1);
   });
 
+  it("opens the upgrade modal when guest trash is full", async () => {
+    const first = typeNewNote("Nota 1");
+    const second = typeNewNote("Nota 2");
+    await useNotesStore.getState().deleteNote(first.id);
+    await useNotesStore.getState().deleteNote(second.id);
+    const third = typeNewNote("Nota 3");
+
+    await useNotesStore.getState().deleteNote(third.id);
+
+    const state = useNotesStore.getState();
+    expect(state.trashedNotes).toHaveLength(2);
+    expect(state.notes).toHaveLength(1);
+    expect(state.upgradeModal).toEqual({ reason: "trash" });
+  });
+
   it("opens the general upgrade modal on demand", () => {
     useNotesStore.getState().openUpgradeModal();
     expect(useNotesStore.getState().upgradeModal).toEqual({
@@ -432,7 +447,7 @@ describe("folders and drag & drop moves", () => {
     expect(state.selectedFolderId).toBeNull();
   });
 
-  it("deleting a folder removes it and preserves its notes at the root", async () => {
+  it("deleting a folder with notes moves both to the trash", async () => {
     const folderId = (await useNotesStore
       .getState()
       .createFolder(null, "Temporal")) as string;
@@ -448,16 +463,33 @@ describe("folders and drag & drop moves", () => {
 
     const state = useNotesStore.getState();
     expect(state.folders).toHaveLength(0);
-    expect(state.notes).toHaveLength(2);
-    expect(state.selectedNoteId).toBe(insideNote.id);
+    expect(state.notes.map((note) => note.id)).toEqual([rootNote.id]);
+    expect(state.trashedFolders.map((folder) => folder.id)).toEqual([folderId]);
+    expect(state.trashedNotes.map((note) => note.id)).toEqual([insideNote.id]);
+    expect(state.selectedNoteId).toBeNull();
     expect(state.selectedFolderId).toBeNull();
 
-    const rootNotes = getNotesInFolder(state.notes, null);
-    expect(rootNotes.map((n) => n.id)).toEqual([rootNote.id, insideNote.id]);
-
     await Promise.resolve();
-    expect(readSnapshot()?.folders).toEqual([]);
-    expect(readSnapshot()?.notes.every((n) => n.folderId === null)).toBe(true);
+    expect(readSnapshot()?.folders[0]?.deletedAt).toBeTruthy();
+  });
+
+  it("shows the trash limit popup when a folder's notes would overflow it", async () => {
+    const first = typeNewNote("Suelta");
+    await useNotesStore.getState().deleteNote(first.id);
+    const folderId = (await useNotesStore
+      .getState()
+      .createFolder(null, "Llena")) as string;
+    useNotesStore.getState().setRenamingFolderId(null);
+    useNotesStore.getState().selectFolder(folderId);
+    typeNewNote("Uno");
+    typeNewNote("Dos");
+
+    await useNotesStore.getState().deleteFolder(folderId);
+
+    const state = useNotesStore.getState();
+    expect(state.upgradeModal).toEqual({ reason: "trash" });
+    expect(state.folders).toHaveLength(1);
+    expect(state.trashedNotes).toHaveLength(1);
   });
 
   it("deleting the selected note selects the next sibling or the folder view", async () => {
@@ -669,7 +701,7 @@ describe("cloud accounts and guest migration", () => {
       "Local 2",
     ]);
     expect(toast.success).toHaveBeenCalledWith(
-      "Tus notas locales ya están sincronizadas con tu cuenta.",
+      "Your local notes are now synced with your account.",
     );
   });
 
@@ -690,7 +722,7 @@ describe("cloud accounts and guest migration", () => {
     expect(readSnapshot()?.notes).toHaveLength(1);
     expect(readSnapshot()?.notes[0].content).toBe("No se debe perder");
     expect(toast.error).toHaveBeenCalledWith(
-      "No se pudieron migrar tus notas locales. Se conservaron en este navegador.",
+      "Could not migrate your local notes. They were kept in this browser.",
     );
   });
 
@@ -726,8 +758,14 @@ describe("cloud accounts and guest migration", () => {
 
     const firstFolder = await useNotesStore.getState().createFolder(null, "Uno");
     const secondFolder = await useNotesStore.getState().createFolder(null, "Dos");
+    const thirdFolder = await useNotesStore.getState().createFolder(null, "Tres");
     expect(firstFolder).toBeTruthy();
     expect(secondFolder).toBeTruthy();
+    expect(thirdFolder).toBeTruthy();
+    const fourthFolder = await useNotesStore.getState().createFolder(null, "Cuatro");
+    expect(fourthFolder).toBeNull();
+    expect(useNotesStore.getState().upgradeModal).toEqual({ reason: "folders" });
+    useNotesStore.getState().closeUpgradeModal();
     useNotesStore.getState().setRenamingFolderId(null);
     useNotesStore.getState().selectFolder(firstFolder as string);
 
@@ -738,14 +776,9 @@ describe("cloud accounts and guest migration", () => {
     expect(state.notes).toHaveLength(3);
     expect(state.upgradeModal).toBeNull();
 
-    // More than 5 notes in one folder is still rejected for accounts.
     typeNewNote("N4");
-    typeNewNote("N5");
-    useNotesStore.getState().startNewNote();
-    expect(useNotesStore.getState().draft).toBeNull();
-    expect(toast.error).toHaveBeenCalledWith(
-      "Una carpeta admite como máximo 5 notas.",
-    );
+    expect(useNotesStore.getState().notes).toHaveLength(3);
+    expect(useNotesStore.getState().upgradeModal).toEqual({ reason: "capacity" });
   });
 
   it("persists authenticated changes to the cloud repository", async () => {

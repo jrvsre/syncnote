@@ -8,6 +8,7 @@ import type { Folder, Note } from "@/domain/notes";
  * agnostic of the data source.
  */
 export interface NotesRepository {
+  /** Active folders only. Trashed folders are returned by `getTrashedFolders`. */
   getFolders(): Promise<Folder[]>;
   createFolder(
     name: string,
@@ -21,8 +22,11 @@ export interface NotesRepository {
   saveNote(note: Partial<Note>): Promise<Note>;
   deleteNote(id: string): Promise<void>;
   getTrashedNotes(): Promise<Note[]>;
+  getTrashedFolders(): Promise<Folder[]>;
   restoreNote(id: string): Promise<Note>;
+  restoreFolder(id: string): Promise<void>;
   deleteNoteForever(id: string): Promise<void>;
+  deleteFolderForever(id: string): Promise<void>;
   emptyTrash(): Promise<void>;
   purgeExpiredTrash(now?: string): Promise<void>;
   moveFolder(id: string, parentId: string | null): Promise<Folder[]>;

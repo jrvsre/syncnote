@@ -58,9 +58,9 @@ Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
 - El SDK de `firebase` solo se importa dentro de `src/data/`
   (`firebase-client.ts`, `firebase-auth.ts`, `firestore-web-driver.ts`).
   Componentes, store y dominio nunca lo importan.
-- Sin sesión el store usa `LocalGuestRepository` (1 carpeta / 2 notas). Con
-  sesión usa `FirebaseRepository` (`isGuest: false`, sin cupo de invitado;
-  siguen aplicando profundidad 5 y 5 notas por carpeta).
+- Sin sesión el store usa `LocalGuestRepository` (1 carpeta / 2 notas / 2 en
+  papelera). Con sesión usa `FirebaseRepository` (`isGuest: false`; 3 carpetas,
+  3 notas por carpeta, 5 en papelera; profundidad 5).
 - Migración invitado → nube: al iniciar sesión, si la nube está vacía y hay
   datos locales se importa el snapshot en un único batch atómico y luego se
   limpia el almacenamiento local; si falla, no se borran los datos locales; si
@@ -87,7 +87,10 @@ Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
   cuentas) sin gating; el tamaño de texto del editor tiene 3 pasos
   (`sm | md | lg`) y se guarda como preferencia UI en
   `mynotes:editor-text-size` (no en la nota).
-- Al eliminar una carpeta, sus notas se conservan en la raíz ("Sin carpeta").
+- Al eliminar una carpeta sin notas, se borra de forma indefinida. Si tiene
+  notas, la carpeta y esas notas van a la papelera (`deletedAt`) durante 10
+  días. Restaurar o borrar respeta los cupos de notas y carpetas, dentro y
+  fuera de la papelera.
 - Al eliminar una nota, va a la papelera (`deletedAt`) durante 10 días. Se
   puede restaurar o vaciar la papelera; pasado el plazo se borra sola. Las
   notas en la papelera no cuentan para el cupo de invitado.

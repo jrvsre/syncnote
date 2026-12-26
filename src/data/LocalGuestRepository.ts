@@ -1,17 +1,27 @@
 import { normalizeMarks, reconcileMarksAfterTextChange } from "@/domain/formatting";
 import {
+  activeFolders,
   activeNotes,
   applyFolderDeletion,
   applyFolderMove,
+  applyFolderRestore,
   DomainRuleError,
+  folderSubtreeIds,
+  isFolderTrashed,
   isNoteTrashed,
-  isTrashExpired,
   nextNotePosition,
   NOTE_LIMITS,
+  purgeTrashSnapshot,
+  restoreNoteFolderId,
+  trashedFolders,
   trashedNotes,
   validateCreateFolder,
+  validateDeleteFolder,
   validateFolderName,
   validateMoveFolder,
+  validateRestoreFolder,
+  validateRestoreNote,
+  validateTrashNote,
 } from "@/domain/notes";
 import type { Folder, Note } from "@/domain/notes";
 import type { GuestRepository, GuestSnapshot } from "./notes-repository";
@@ -60,9 +70,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /**
  * Guest-mode persistence backed by localStorage.
  *
- * It enforces the guest quota (1 folder / 2 notes) and the global folder
- * capacity (5 notes per folder) as a second validation layer, mirroring the
- * Firestore Security Rules that will guard Firebase in Phase 2.
+ * It enforces the guest quota (1 folder / 2 notes / 2 trash) and the global
+ * folder capacity (3 notes per folder) as a second validation layer.
  */
 export class LocalGuestRepository implements GuestRepository {
   private readonly storage: StorageLike;
@@ -128,16 +137,17 @@ export class LocalGuestRepository implements GuestRepository {
   }
 
   private purgeExpired(snapshot: StoredSnapshot, now = this.now()): StoredSnapshot {
-    const notes = snapshot.notes.filter(
-      (note) =>
-        !(
-          isNoteTrashed(note) &&
-          note.deletedAt &&
-          isTrashExpired(note.deletedAt, now)
-        ),
-    );
-    if (notes.length === snapshot.notes.length) return snapshot;
-    const next = { ...snapshot, notes };
+    const purged = purgeTrashSnapshot(snapshot.folders, snapshot.notes, now);
+    if (
+      purged.folders.length === snapshot.folders.length &&
+      purged.notes.length === snapshot.notes.length &&
+      purged.notes.every(
+        (note, index) => note.folderId === snapshot.notes[index]?.folderId,
+      )
+    ) {
+      return snapshot;
+    }
+    const next = { ...snapshot, folders: purged.folders, notes: purged.notes };
     this.write(next);
     return next;
   }
@@ -149,7 +159,7 @@ export class LocalGuestRepository implements GuestRepository {
   /* ------------------------------- queries ------------------------------- */
 
   async getFolders(): Promise<Folder[]> {
-    return cloneFolders(this.liveSnapshot().folders);
+    return cloneFolders(activeFolders(this.liveSnapshot().folders));
   }
 
   async getNotes(folderId?: string | null): Promise<Note[]> {
@@ -160,6 +170,10 @@ export class LocalGuestRepository implements GuestRepository {
 
   async getTrashedNotes(): Promise<Note[]> {
     return cloneNotes(trashedNotes(this.liveSnapshot().notes));
+  }
+
+  async getTrashedFolders(): Promise<Folder[]> {
+    return cloneFolders(trashedFolders(this.liveSnapshot().folders));
   }
 
   async purgeExpiredTrash(now = this.now()): Promise<void> {
@@ -213,7 +227,9 @@ export class LocalGuestRepository implements GuestRepository {
     const nameCheck = validateFolderName(name);
     if (!nameCheck.ok) throw new DomainRuleError(nameCheck.code, nameCheck.message);
 
-    const existing = snapshot.folders.find((folder) => folder.id === id);
+    const existing = snapshot.folders.find(
+      (folder) => folder.id === id && !isFolderTrashed(folder),
+    );
     if (!existing) {
       throw new DomainRuleError("FOLDER_NOT_FOUND", "La carpeta no existe.");
     }
@@ -230,7 +246,17 @@ export class LocalGuestRepository implements GuestRepository {
 
   async deleteFolder(id: string): Promise<void> {
     const snapshot = this.liveSnapshot();
-    if (!snapshot.folders.some((folder) => folder.id === id)) return;
+    if (!snapshot.folders.some((folder) => folder.id === id && !isFolderTrashed(folder))) {
+      return;
+    }
+
+    const rule = validateDeleteFolder({
+      folders: snapshot.folders,
+      notes: snapshot.notes,
+      folderId: id,
+      isGuest: true,
+    });
+    if (!rule.ok) throw new DomainRuleError(rule.code, rule.message);
 
     const result = applyFolderDeletion(
       snapshot.folders,
@@ -239,6 +265,33 @@ export class LocalGuestRepository implements GuestRepository {
       this.now(),
     );
     this.write({ ...snapshot, folders: result.folders, notes: result.notes });
+  }
+
+  async restoreFolder(id: string): Promise<void> {
+    const snapshot = this.liveSnapshot();
+    const rule = validateRestoreFolder({
+      folders: snapshot.folders,
+      notes: snapshot.notes,
+      folderId: id,
+      isGuest: true,
+    });
+    if (!rule.ok) throw new DomainRuleError(rule.code, rule.message);
+    const result = applyFolderRestore(snapshot.folders, snapshot.notes, id);
+    this.write({ ...snapshot, folders: result.folders, notes: result.notes });
+  }
+
+  async deleteFolderForever(id: string): Promise<void> {
+    const snapshot = this.liveSnapshot();
+    const folder = snapshot.folders.find((item) => item.id === id);
+    if (!folder || !isFolderTrashed(folder)) return;
+    const removed = new Set(folderSubtreeIds(snapshot.folders, id));
+    this.write({
+      ...snapshot,
+      folders: snapshot.folders.filter((item) => !removed.has(item.id)),
+      notes: snapshot.notes.filter(
+        (note) => note.folderId === null || !removed.has(note.folderId),
+      ),
+    });
   }
 
   async moveFolder(id: string, parentId: string | null): Promise<Folder[]> {
@@ -252,7 +305,7 @@ export class LocalGuestRepository implements GuestRepository {
 
     const folders = applyFolderMove(snapshot.folders, id, parentId);
     this.write({ ...snapshot, folders });
-    return cloneFolders(folders);
+    return cloneFolders(activeFolders(folders));
   }
 
   /* -------------------------------- notes -------------------------------- */
@@ -277,7 +330,9 @@ export class LocalGuestRepository implements GuestRepository {
       if (nextFolderId !== existing.folderId) {
         if (
           nextFolderId !== null &&
-          !snapshot.folders.some((folder) => folder.id === nextFolderId)
+          !snapshot.folders.some(
+            (folder) => folder.id === nextFolderId && !isFolderTrashed(folder),
+          )
         ) {
           throw new DomainRuleError(
             "FOLDER_NOT_FOUND",
@@ -340,7 +395,9 @@ export class LocalGuestRepository implements GuestRepository {
 
     if (
       folderId !== null &&
-      !snapshot.folders.some((folder) => folder.id === folderId)
+      !snapshot.folders.some(
+        (folder) => folder.id === folderId && !isFolderTrashed(folder),
+      )
     ) {
       throw new DomainRuleError(
         "FOLDER_NOT_FOUND",
@@ -397,6 +454,13 @@ export class LocalGuestRepository implements GuestRepository {
     const snapshot = this.liveSnapshot();
     const existing = snapshot.notes.find((note) => note.id === id);
     if (!existing || isNoteTrashed(existing)) return;
+    const trashRule = validateTrashNote({
+      notes: snapshot.notes,
+      isGuest: true,
+    });
+    if (!trashRule.ok) {
+      throw new DomainRuleError(trashRule.code, trashRule.message);
+    }
     const timestamp = this.now();
     this.write({
       ...snapshot,
@@ -411,32 +475,18 @@ export class LocalGuestRepository implements GuestRepository {
   async restoreNote(id: string): Promise<Note> {
     const snapshot = this.liveSnapshot();
     const existing = snapshot.notes.find((note) => note.id === id);
-    if (!existing || !isNoteTrashed(existing)) {
+    const rule = validateRestoreNote({
+      folders: snapshot.folders,
+      notes: snapshot.notes,
+      noteId: id,
+      isGuest: true,
+    });
+    if (!rule.ok) throw new DomainRuleError(rule.code, rule.message);
+    if (!existing) {
       throw new DomainRuleError("NOTE_NOT_FOUND", "La nota ya no está en la papelera.");
     }
-    if (activeNotes(snapshot.notes).length >= NOTE_LIMITS.GUEST_MAX_NOTES) {
-      throw new DomainRuleError(
-        "GUEST_NOTE_LIMIT",
-        `El modo invitado permite crear hasta ${NOTE_LIMITS.GUEST_MAX_NOTES} notas.`,
-      );
-    }
 
-    let folderId = existing.folderId;
-    if (
-      folderId !== null &&
-      !snapshot.folders.some((folder) => folder.id === folderId)
-    ) {
-      folderId = null;
-    }
-    if (
-      folderId !== null &&
-      snapshot.notes.filter(
-        (note) => note.folderId === folderId && !isNoteTrashed(note),
-      ).length >= NOTE_LIMITS.MAX_NOTES_PER_FOLDER
-    ) {
-      folderId = null;
-    }
-
+    const folderId = restoreNoteFolderId(snapshot.folders, existing);
     const timestamp = this.now();
     const restored: Note = {
       ...existing,
@@ -458,16 +508,16 @@ export class LocalGuestRepository implements GuestRepository {
   async deleteNoteForever(id: string): Promise<void> {
     const snapshot = this.liveSnapshot();
     if (!snapshot.notes.some((note) => note.id === id)) return;
-    this.write({
-      ...snapshot,
-      notes: snapshot.notes.filter((note) => note.id !== id),
-    });
+    const notes = snapshot.notes.filter((note) => note.id !== id);
+    const purged = purgeTrashSnapshot(snapshot.folders, notes, this.now());
+    this.write({ ...snapshot, folders: purged.folders, notes: purged.notes });
   }
 
   async emptyTrash(): Promise<void> {
     const snapshot = this.liveSnapshot();
     this.write({
       ...snapshot,
+      folders: activeFolders(snapshot.folders),
       notes: activeNotes(snapshot.notes),
     });
   }

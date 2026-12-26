@@ -3,6 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   applyFolderDeletion,
   applyFolderMove,
+  applyFolderRestore,
+  validateDeleteFolder,
+  validateRestoreFolder,
+  validateRestoreNote,
   deriveNoteTitle,
   getDescendantFolderIds,
   getFolderPath,
@@ -15,6 +19,7 @@ import {
   validateMoveFolder,
   validateMoveNote,
   validateNewNote,
+  validateTrashNote,
 } from "./notes";
 import type { Folder, Note } from "./notes";
 
@@ -94,7 +99,7 @@ describe("folder validators", () => {
     ).toMatchObject({ ok: false, code: "GUEST_FOLDER_LIMIT" });
   });
 
-  it("allows an authenticated user to create more folders", () => {
+  it("allows an authenticated user to create more folders up to the account cap", () => {
     const folders = [makeFolder("f1", null, 1)];
     expect(
       validateCreateFolder({
@@ -106,26 +111,38 @@ describe("folder validators", () => {
     ).toEqual({ ok: true });
   });
 
-  it("enforces the hard limit of 5 nesting levels", () => {
-    const folders = fiveLevelTree();
-
-    // Child of depth 4 -> depth 5 is allowed.
+  it("limits an authenticated account to 3 folders", () => {
+    const folders = [
+      makeFolder("f1", null, 1),
+      makeFolder("f2", null, 1),
+      makeFolder("f3", null, 1),
+    ];
     expect(
       validateCreateFolder({
         folders,
-        name: "Nivel 5",
-        parentId: "f4",
+        name: "Cuarta",
+        parentId: null,
         isGuest: false,
+      }),
+    ).toMatchObject({ ok: false, code: "ACCOUNT_FOLDER_LIMIT" });
+  });
+
+  it("enforces the hard limit of 5 nesting levels", () => {
+    const folders = [...fiveLevelTree(), makeFolder("extra", null, 1)];
+
+    expect(
+      validateMoveFolder({
+        folders,
+        folderId: "extra",
+        parentId: "f4",
       }),
     ).toEqual({ ok: true });
 
-    // Child of depth 5 -> depth 6 is rejected.
     expect(
-      validateCreateFolder({
+      validateMoveFolder({
         folders,
-        name: "Nivel 6",
+        folderId: "extra",
         parentId: "f5",
-        isGuest: false,
       }),
     ).toMatchObject({ ok: false, code: "FOLDER_DEPTH_LIMIT" });
   });
@@ -170,9 +187,9 @@ describe("note validators", () => {
     ).toEqual({ ok: true });
   });
 
-  it("enforces max 5 notes per folder, even for unfiled notes", () => {
+  it("enforces max 3 notes per folder, even for unfiled notes", () => {
     const folders = [makeFolder("f1", null, 1), makeFolder("f2", null, 1)];
-    const folderNotes = Array.from({ length: 5 }, (_, index) =>
+    const folderNotes = Array.from({ length: 3 }, (_, index) =>
       makeNote(`n${index}`, "f1", index),
     );
 
@@ -196,7 +213,7 @@ describe("note validators", () => {
     ).toEqual({ ok: true });
 
     // Unfiled notes ("Sin carpeta") are not capped by the per-folder limit.
-    const rootNotes = Array.from({ length: 6 }, (_, index) =>
+    const rootNotes = Array.from({ length: 4 }, (_, index) =>
       makeNote(`r${index}`, null, index),
     );
     expect(
@@ -209,10 +226,40 @@ describe("note validators", () => {
     ).toEqual({ ok: true });
   });
 
+  it("limits guest trash to 2 notes and account trash to 5", () => {
+    const guestTrash = [
+      { ...makeNote("t1", null, 0), deletedAt: NOW },
+      { ...makeNote("t2", null, 1), deletedAt: NOW },
+    ];
+    expect(
+      validateTrashNote({ notes: guestTrash, isGuest: true }),
+    ).toMatchObject({ ok: false, code: "GUEST_TRASH_LIMIT" });
+    expect(
+      validateTrashNote({
+        notes: guestTrash.slice(0, 1),
+        isGuest: true,
+      }),
+    ).toEqual({ ok: true });
+
+    const accountTrash = Array.from({ length: 5 }, (_, index) => ({
+      ...makeNote(`a${index}`, null, index),
+      deletedAt: NOW,
+    }));
+    expect(
+      validateTrashNote({ notes: accountTrash, isGuest: false }),
+    ).toMatchObject({ ok: false, code: "ACCOUNT_TRASH_LIMIT" });
+    expect(
+      validateTrashNote({
+        notes: accountTrash.slice(0, 4),
+        isGuest: false,
+      }),
+    ).toEqual({ ok: true });
+  });
+
   it("rejects moving a note into a full folder", () => {
     const folders = [makeFolder("full", null, 1), makeFolder("empty", null, 1)];
     const notes = [
-      ...Array.from({ length: 5 }, (_, index) =>
+      ...Array.from({ length: 3 }, (_, index) =>
         makeNote(`n${index}`, "full", index),
       ),
       makeNote("moving", null, 0),
@@ -279,34 +326,100 @@ describe("moveNoteInList", () => {
 });
 
 describe("applyFolderDeletion", () => {
-  it("cascades subfolders and preserves notes at the root", () => {
+  it("moves a folder with notes to the trash and keeps the tree", () => {
     const folders: Folder[] = [
       makeFolder("a", null, 1),
       makeFolder("b", "a", 2),
-      makeFolder("c", "b", 3),
       makeFolder("keep", null, 1),
     ];
     const notes: Note[] = [
       makeNote("root", null, 0, "ya en raíz"),
       makeNote("n1", "a", 0, "en a"),
-      makeNote("n2", "c", 0, "en c"),
+      makeNote("n2", "b", 0, "en b"),
       makeNote("n3", "keep", 0, "en keep"),
     ];
 
     const result = applyFolderDeletion(folders, notes, "a", NOW);
 
-    expect(result.deletedFolderIds.sort()).toEqual(["a", "b", "c"]);
-    expect(result.folders.map((f) => f.id)).toEqual(["keep"]);
-
-    const root = getNotesInFolder(result.notes, null);
-    expect(root.map((n) => n.id)).toEqual(["root", "n1", "n2"]);
-    expect(root.map((n) => n.position)).toEqual([0, 1, 2]);
-    expect(root.every((n) => n.folderId === null)).toBe(true);
-
-    // Notes in untouched folders stay untouched.
-    expect(getNotesInFolder(result.notes, "keep").map((n) => n.id)).toEqual([
-      "n3",
+    expect(result.mode).toBe("trash");
+    expect(result.deletedFolderIds.sort()).toEqual(["a", "b"]);
+    expect(result.folders.find((folder) => folder.id === "a")?.deletedAt).toBe(NOW);
+    expect(result.folders.find((folder) => folder.id === "keep")?.deletedAt).toBeUndefined();
+    expect(result.notes.find((note) => note.id === "n1")?.deletedAt).toBe(NOW);
+    expect(result.notes.find((note) => note.id === "n2")?.folderId).toBe("b");
+    expect(getNotesInFolder(result.notes, null).map((note) => note.id)).toEqual([
+      "root",
     ]);
+  });
+
+  it("permanently deletes a folder that has no notes", () => {
+    const folders = [makeFolder("empty", null, 1)];
+    const result = applyFolderDeletion(folders, [], "empty", NOW);
+    expect(result.mode).toBe("purge");
+    expect(result.folders).toEqual([]);
+  });
+
+  it("blocks deleting a folder when its notes would overflow the trash", () => {
+    const folders = [makeFolder("a", null, 1)];
+    const notes = [
+      { ...makeNote("t1", null, 0), deletedAt: NOW },
+      makeNote("n1", "a", 0),
+      makeNote("n2", "a", 1),
+    ];
+    expect(
+      validateDeleteFolder({
+        folders,
+        notes,
+        folderId: "a",
+        isGuest: true,
+      }),
+    ).toMatchObject({ ok: false, code: "GUEST_TRASH_LIMIT" });
+  });
+
+  it("blocks restoring a folder when notes or folders would exceed the limit", () => {
+    const folders = [
+      { ...makeFolder("trashed", null, 1), deletedAt: NOW },
+      makeFolder("live", null, 1),
+    ];
+    const notes = [
+      { ...makeNote("n1", "trashed", 0), deletedAt: NOW },
+      makeNote("live-note", null, 0),
+      makeNote("live-note-2", null, 1),
+    ];
+    expect(
+      validateRestoreFolder({
+        folders,
+        notes,
+        folderId: "trashed",
+        isGuest: true,
+      }),
+    ).toMatchObject({ ok: false, code: "GUEST_FOLDER_LIMIT" });
+
+    const restored = applyFolderRestore(
+      [{ ...makeFolder("trashed", null, 1), deletedAt: NOW }],
+      [{ ...makeNote("n1", "trashed", 0), deletedAt: NOW }],
+      "trashed",
+    );
+    expect(restored.folders[0]?.deletedAt).toBeUndefined();
+    expect(restored.notes[0]?.deletedAt).toBeUndefined();
+  });
+
+  it("blocks restoring a note into a full folder", () => {
+    const folders = [makeFolder("full", null, 1)];
+    const notes = [
+      makeNote("a", "full", 0),
+      makeNote("b", "full", 1),
+      makeNote("c", "full", 2),
+      { ...makeNote("trashed", "full", 3), deletedAt: NOW },
+    ];
+    expect(
+      validateRestoreNote({
+        folders,
+        notes,
+        noteId: "trashed",
+        isGuest: false,
+      }),
+    ).toMatchObject({ ok: false, code: "FOLDER_CAPACITY_LIMIT" });
   });
 });
 

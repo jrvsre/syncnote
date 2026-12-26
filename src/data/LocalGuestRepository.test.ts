@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { DomainRuleError } from "@/domain/notes";
-import type { Note } from "@/domain/notes";
 
 import { LocalGuestRepository } from "./LocalGuestRepository";
 import type { StorageLike } from "./LocalGuestRepository";
@@ -143,7 +142,7 @@ describe("LocalGuestRepository", () => {
     ).rejects.toMatchObject({ code: "FOLDER_NOT_FOUND" });
   });
 
-  it("deletes a folder and keeps its notes at the root, like ON DELETE SET NULL", async () => {
+  it("moves a folder with notes to the trash instead of the root", async () => {
     const storage = new MemoryStorage();
     const { repository } = makeRepository(storage);
 
@@ -157,16 +156,30 @@ describe("LocalGuestRepository", () => {
     await repository.deleteFolder(folder.id);
 
     expect(await repository.getFolders()).toEqual([]);
-    const notes = await repository.getNotes();
-    const moved = notes.find((note) => note.id === folderNote.id) as Note;
-    const untouched = notes.find((note) => note.id === rootNote.id) as Note;
+    expect(await repository.getTrashedFolders()).toHaveLength(1);
+    expect((await repository.getNotes()).map((note) => note.id)).toEqual([
+      rootNote.id,
+    ]);
+    expect((await repository.getTrashedNotes()).map((note) => note.id)).toEqual([
+      folderNote.id,
+    ]);
 
-    expect(moved.folderId).toBeNull();
-    expect(untouched.folderId).toBeNull();
-    expect(moved.position).toBeGreaterThan(untouched.position);
-
-    // Idempotent when the folder no longer exists.
     await expect(repository.deleteFolder(folder.id)).resolves.toBeUndefined();
+  });
+
+  it("rejects deleting a folder when the trash cannot hold its notes", async () => {
+    const { repository } = makeRepository();
+    const loose = await repository.saveNote({ content: "Suelta" });
+    await repository.deleteNote(loose.id);
+    const folder = await repository.createFolder("Llena");
+    await repository.saveNote({ folderId: folder.id, content: "Uno" });
+    await repository.saveNote({ folderId: folder.id, content: "Dos" });
+
+    await expect(repository.deleteFolder(folder.id)).rejects.toMatchObject({
+      code: "GUEST_TRASH_LIMIT",
+    });
+    expect(await repository.getFolders()).toHaveLength(1);
+    expect(await repository.getTrashedNotes()).toHaveLength(1);
   });
 
   it("deletes notes and ignores unknown ids", async () => {
@@ -177,6 +190,21 @@ describe("LocalGuestRepository", () => {
     await repository.deleteNote("missing");
     expect(await repository.getNotes()).toEqual([]);
     expect(await repository.getTrashedNotes()).toHaveLength(1);
+  });
+
+  it("limits guest trash to 2 notes", async () => {
+    const { repository } = makeRepository();
+    const first = await repository.saveNote({ content: "Uno" });
+    const second = await repository.saveNote({ content: "Dos" });
+    await repository.deleteNote(first.id);
+    await repository.deleteNote(second.id);
+    const third = await repository.saveNote({ content: "Tres" });
+
+    await expect(repository.deleteNote(third.id)).rejects.toMatchObject({
+      code: "GUEST_TRASH_LIMIT",
+    });
+    expect(await repository.getTrashedNotes()).toHaveLength(2);
+    expect(await repository.getNotes()).toHaveLength(1);
   });
 
   it("lets a guest create a note after moving one to the trash", async () => {
