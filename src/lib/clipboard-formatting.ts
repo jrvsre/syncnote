@@ -547,8 +547,63 @@ function readClipboardFlavor(data: DataTransfer, type: string): string {
 }
 
 /**
+ * Slack on iPhone often copies inline code as plain text wrapped in backticks.
+ * Only those code markers are interpreted here, so a pasted sentence keeps its
+ * other characters.
+ */
+export function parsePlainTextCodeMarkers(
+  plain: string,
+): ClipboardPayload | null {
+  const source = normalizePlain(plain);
+  if (!source.includes("`")) return null;
+
+  const marks: TextMark[] = [];
+  let content = "";
+  let index = 0;
+  let converted = false;
+
+  while (index < source.length) {
+    if (source.startsWith("```", index)) {
+      const close = source.indexOf("```", index + 3);
+      if (close >= 0) {
+        let body = source.slice(index + 3, close);
+        if (body.startsWith("\n")) body = body.slice(1);
+        if (body.endsWith("\n")) body = body.slice(0, -1);
+        if (body) {
+          const start = content.length;
+          content += body;
+          marks.push({ type: "code", start, end: content.length });
+          converted = true;
+        }
+        index = close + 3;
+        continue;
+      }
+    }
+
+    if (source[index] === "`") {
+      const close = source.indexOf("`", index + 1);
+      if (close > index + 1 && !source.slice(index + 1, close).includes("\n")) {
+        const start = content.length;
+        content += source.slice(index + 1, close);
+        marks.push({ type: "code", start, end: content.length });
+        converted = true;
+        index = close + 1;
+        continue;
+      }
+    }
+
+    content += source[index] ?? "";
+    index += 1;
+  }
+
+  if (!converted || !content) return null;
+  return { content, marks: normalizeMarks(marks, content.length) };
+}
+
+/**
  * Prefer HTML marks when the clipboard exposed them. If HTML has the words but
  * not the formats, use Slack markdown when it describes the same visible text.
+ * Plain text copied from Slack on iPhone can still carry `code` backticks.
  */
 export function readClipboardPayload(
   html: string,
@@ -571,6 +626,17 @@ export function readClipboardPayload(
       visibleClipboardText(parsedMarkdown.content) ===
         visibleClipboardText(visibleHtml);
     if (markdownMatchesPlain && markdownMatchesHtml) return parsedMarkdown;
+  }
+
+  const plainCode = parsePlainTextCodeMarkers(visiblePlain);
+  if (plainCode) {
+    const visibleHtml = parsedHtml?.content ?? "";
+    const htmlAlreadyPlain =
+      !visibleHtml ||
+      visibleClipboardText(visibleHtml) === visibleClipboardText(visiblePlain) ||
+      visibleClipboardText(visibleHtml) ===
+        visibleClipboardText(plainCode.content);
+    if (htmlAlreadyPlain) return plainCode;
   }
 
   if (parsedHtml?.content) return parsedHtml;

@@ -15,6 +15,8 @@ anterior (no se reescribe el historial).
 - [0007 — Tabulación por párrafo con un punto por línea](0007-tabulacion-por-parrafo.md)
 - [0008 — Portapapeles con los formatos soportados](0008-portapapeles-con-formatos-soportados.md)
 - [0009 — Pegado del formato que llega desde Slack](0009-pegado-desde-slack.md)
+- [0010 — Pegado del código que Slack copia con acentos graves](0010-pegado-con-acentos-graves-de-slack.md)
+- [0011 — Papelera de notas con retención de 10 días](0011-papelera-de-notas.md)
 
 > Nota: el ADR 0005 precisa la regla «sin HTML enriquecido» de los ADR
 > anteriores: el cuerpo sigue siendo texto plano y el formato se guarda como

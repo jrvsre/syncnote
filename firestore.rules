@@ -25,7 +25,7 @@ service cloud.firestore {
     }
 
     function isValidNote(data) {
-      return data.keys().hasOnly(['folderId', 'content', 'marks', 'position', 'createdAt', 'updatedAt'])
+      return data.keys().hasOnly(['folderId', 'content', 'marks', 'position', 'createdAt', 'updatedAt', 'deletedAt'])
         && data.keys().hasAll(['folderId', 'content', 'marks', 'position', 'createdAt', 'updatedAt'])
         && (data.folderId == null
           || (data.folderId is string && data.folderId.size() > 0))
@@ -37,7 +37,10 @@ service cloud.firestore {
         && data.position is int
         && data.position >= 0
         && isValidTimestamp(data.createdAt)
-        && isValidTimestamp(data.updatedAt);
+        && isValidTimestamp(data.updatedAt)
+        && (!data.keys().hasAny(['deletedAt'])
+          || data.deletedAt == null
+          || isValidTimestamp(data.deletedAt));
     }
 
     // Notes and folders live in per-user subcollections; the document id is

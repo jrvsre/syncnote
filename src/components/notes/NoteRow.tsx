@@ -24,7 +24,6 @@ export function NoteRow({ note, indent }: NoteRowProps) {
     attributes,
     listeners,
     setNodeRef: setDragRef,
-    setActivatorNodeRef,
     isDragging,
   } = useDraggable({
     id: `note-drag:${note.id}`,
@@ -49,32 +48,32 @@ export function NoteRow({ note, indent }: NoteRowProps) {
       )}
       <div
         ref={setDragRef}
+        {...listeners}
+        {...attributes}
+        role={undefined}
+        tabIndex={undefined}
         style={{ paddingLeft: indent }}
         className={cn(
-          "group flex items-center gap-0.5 rounded-lg pr-1.5 transition-colors",
+          "group flex cursor-grab items-center gap-0.5 rounded-lg pr-1.5 transition-colors active:cursor-grabbing",
           selected
             ? "bg-active text-ink"
             : "text-ink-soft hover:bg-hover",
           isDragging && "opacity-35",
         )}
       >
-        <button
-          type="button"
-          ref={setActivatorNodeRef}
-          {...listeners}
-          {...attributes}
-          aria-label={`Arrastrar nota: ${title}`}
-          title="Arrastrar nota"
-          className="flex h-7 w-5 shrink-0 cursor-grab touch-none items-center justify-center rounded text-muted opacity-0 transition-opacity hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 active:cursor-grabbing [@media(hover:none)]:opacity-100"
+        <span
+          aria-hidden="true"
+          className="flex h-7 w-5 shrink-0 items-center justify-center text-muted opacity-0 transition-opacity group-hover:opacity-100 [@media(hover:none)]:opacity-100"
         >
-          <GripVertical className="size-3" strokeWidth={2} aria-hidden="true" />
-        </button>
+          <GripVertical className="size-3" strokeWidth={2} />
+        </span>
         <button
           type="button"
           onClick={() => selectNote(note.id)}
           title={title}
+          aria-label={`Nota: ${title}`}
           className={cn(
-            "min-w-0 flex-1 truncate rounded-md py-1.5 pr-1.5 text-left text-[13px] leading-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "min-w-0 flex-1 cursor-grab truncate rounded-md py-1.5 pr-1.5 text-left text-[13px] leading-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing",
             selected ? "font-medium" : "font-normal",
           )}
         >

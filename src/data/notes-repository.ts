@@ -20,6 +20,12 @@ export interface NotesRepository {
   /** Inserts a new note or updates an existing one (matched by `id`). */
   saveNote(note: Partial<Note>): Promise<Note>;
   deleteNote(id: string): Promise<void>;
+  getTrashedNotes(): Promise<Note[]>;
+  restoreNote(id: string): Promise<Note>;
+  deleteNoteForever(id: string): Promise<void>;
+  emptyTrash(): Promise<void>;
+  purgeExpiredTrash(now?: string): Promise<void>;
+  moveFolder(id: string, parentId: string | null): Promise<Folder[]>;
 }
 
 export interface GuestSnapshot {

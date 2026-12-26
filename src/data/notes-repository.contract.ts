@@ -172,6 +172,28 @@ export function runNotesRepositoryContract(
       expect(cleared.marks).toEqual([]);
     });
 
+    it("keeps deleted notes in the trash until they are restored or emptied", async () => {
+      const repo = createRepository();
+      const note = await repo.saveNote({ content: "Temporal" });
+
+      await repo.deleteNote(note.id);
+      expect(await repo.getNotes()).toEqual([]);
+      const trashed = await repo.getTrashedNotes();
+      expect(trashed).toHaveLength(1);
+      expect(trashed[0]?.id).toBe(note.id);
+      expect(trashed[0]?.deletedAt).toBeTruthy();
+
+      const restored = await repo.restoreNote(note.id);
+      expect(restored.deletedAt).toBeFalsy();
+      expect((await repo.getNotes()).map((item) => item.id)).toEqual([note.id]);
+      expect(await repo.getTrashedNotes()).toEqual([]);
+
+      await repo.deleteNote(note.id);
+      await repo.emptyTrash();
+      expect(await repo.getNotes()).toEqual([]);
+      expect(await repo.getTrashedNotes()).toEqual([]);
+    });
+
     it("rejects notes pointing to missing folders", async () => {
       const repo = createRepository();
       await expect(

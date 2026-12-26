@@ -476,7 +476,10 @@ describe("folders and drag & drop moves", () => {
     expect(state.selectedNoteId).toBeNull();
     expect(state.selectedFolderId).toBeNull();
     await Promise.resolve();
-    expect(readSnapshot()?.notes).toEqual([]);
+    const stored = readSnapshot()?.notes ?? [];
+    expect(stored).toHaveLength(2);
+    expect(stored.every((note) => Boolean(note.deletedAt))).toBe(true);
+    expect(useNotesStore.getState().trashedNotes).toHaveLength(2);
   });
 });
 

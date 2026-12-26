@@ -82,22 +82,21 @@ export function GuestUpgradeModal() {
         ))}
       </ul>
 
-      <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row">
-        <button
-          type="button"
-          onClick={closeUpgradeModal}
-          className={modalButtonClasses("secondary", "flex-1")}
-        >
-          Seguir como invitado
-        </button>
+      <div className="mt-6 flex flex-col gap-2">
         <button
           type="button"
           autoFocus
           onClick={() => openAuthModal("signup")}
-          className={modalButtonClasses("primary", "flex-1")}
+          className={modalButtonClasses("primary", "h-11 w-full shrink-0")}
         >
-          <Sparkles className="size-4" strokeWidth={2} aria-hidden="true" />
           Crear cuenta gratis
+        </button>
+        <button
+          type="button"
+          onClick={closeUpgradeModal}
+          className={modalButtonClasses("secondary", "h-11 w-full shrink-0")}
+        >
+          Seguir como invitado
         </button>
       </div>
     </Modal>

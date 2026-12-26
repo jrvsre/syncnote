@@ -630,7 +630,6 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
   const updateNoteContent = useNotesStore((state) => state.updateNoteContent);
   const deleteNote = useNotesStore((state) => state.deleteNote);
   const archiveEmptyDraft = useNotesStore((state) => state.archiveEmptyDraft);
-  const isGuest = useNotesStore((state) => state.authStatus !== "authenticated");
   const textSize = useNotesStore((state) => state.editorTextSize);
   const textSizeClass = EDITOR_TEXT_SIZE_CLASS[textSize];
 
@@ -1614,11 +1613,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
       <ConfirmDialog
         open={confirmDelete}
         title="¿Eliminar esta nota?"
-        description={
-          isGuest
-            ? "El contenido se borrará de este navegador. Esta acción no se puede deshacer."
-            : "El contenido se borrará de tu cuenta. Esta acción no se puede deshacer."
-        }
+        description="La nota irá a la papelera durante 10 días. Después se eliminará de forma indefinida, o puedes vaciar la papelera antes."
         confirmLabel="Eliminar nota"
         tone="danger"
         onClose={() => setConfirmDelete(false)}
