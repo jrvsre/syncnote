@@ -10,7 +10,13 @@ import {
   normalizeMarks,
   parseStoredMarks,
   reconcileMarksAfterTextChange,
+  continueParagraphTabOnEnter,
+  hasSubstantiveNoteText,
+  paragraphIndexesInRange,
+  paragraphTabsActive,
+  removeParagraphTabOnBackspace,
   toggleMark,
+  toggleParagraphTabs,
 } from "./formatting";
 import type { TextMark } from "./formatting";
 
@@ -353,5 +359,72 @@ describe("buildTextSegments", () => {
       { text: "ab", marks: ["code"] },
       { text: "c", marks: [] },
     ]);
+  });
+});
+
+describe("paragraph tabulation", () => {
+  it("tabs the caret paragraph and each selected paragraph on its own", () => {
+    const caret = toggleParagraphTabs("uno\ndos", [], 1, 1);
+    expect(caret.content).toBe("• uno\ndos");
+    expect(caret.active).toBe(true);
+
+    const both = toggleParagraphTabs("uno\ndos", [], 0, 7);
+    expect(both.content).toBe("• uno\n• dos");
+    expect(both.content.split("\n")).toEqual(["• uno", "• dos"]);
+    expect(paragraphTabsActive(both.content, 0, both.content.length)).toBe(
+      true,
+    );
+  });
+
+  it("does not let one dot cover two paragraphs", () => {
+    const result = toggleParagraphTabs("alpha\nbeta", [], 0, 10);
+    expect(result.content.startsWith("• alpha\n• beta")).toBe(true);
+    expect(result.content.includes("• alpha\nbeta")).toBe(false);
+  });
+
+  it("removes the dots when every affected paragraph is already tabulated", () => {
+    const result = toggleParagraphTabs("• uno\n• dos", [], 0, 11);
+    expect(result.content).toBe("uno\ndos");
+    expect(result.active).toBe(false);
+  });
+
+  it("tabs a mixed selection instead of clearing the paragraphs that already have a dot", () => {
+    const result = toggleParagraphTabs("• uno\ndos", [], 0, 9);
+    expect(result.content).toBe("• uno\n• dos");
+  });
+
+  it("keeps inline marks on the paragraph text when the dot is inserted", () => {
+    const result = toggleParagraphTabs("hola", [mark("bold", 0, 4)], 0, 4);
+    expect(result.content).toBe("• hola");
+    expect(result.marks).toEqual([mark("bold", 2, 6)]);
+  });
+
+  it("treats a trailing newline as its own empty paragraph", () => {
+    expect(paragraphIndexesInRange("uno\n", 4, 4)).toEqual([1]);
+    const result = toggleParagraphTabs("uno\n", [], 4, 4);
+    expect(result.content).toBe("uno\n• ");
+  });
+
+  it("continues the dot on Enter and exits from an empty tabulated paragraph", () => {
+    const continued = continueParagraphTabOnEnter("• uno", [], 5);
+    expect(continued?.content).toBe("• uno\n• ");
+    expect(continued?.start).toBe("• uno\n• ".length);
+
+    const exited = continueParagraphTabOnEnter("• uno\n• ", [], 8);
+    expect(exited?.content).toBe("• uno\n");
+    expect(exited?.active).toBe(false);
+  });
+
+  it("removes the dot when backspacing right after it", () => {
+    const result = removeParagraphTabOnBackspace("• hola", [], 2);
+    expect(result?.content).toBe("hola");
+    expect(result?.start).toBe(0);
+    expect(removeParagraphTabOnBackspace("• hola", [], 3)).toBeNull();
+  });
+
+  it("does not treat a tab-only draft as substantive text", () => {
+    expect(hasSubstantiveNoteText("• ")).toBe(false);
+    expect(hasSubstantiveNoteText("• \n• ")).toBe(false);
+    expect(hasSubstantiveNoteText("• hola")).toBe(true);
   });
 });

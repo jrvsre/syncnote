@@ -250,6 +250,16 @@ describe("ephemeral draft lifecycle (FAB +)", () => {
     expect(readSnapshot()).toBeNull();
   });
 
+  it("keeps a tab-only draft ephemeral until real text is written", () => {
+    useNotesStore.getState().startNewNote();
+    useNotesStore.getState().updateDraftContent("• ");
+
+    const state = useNotesStore.getState();
+    expect(state.draft?.content).toBe("• ");
+    expect(state.notes).toHaveLength(0);
+    expect(readSnapshot()).toBeNull();
+  });
+
   it("persists the note as soon as real text is written and lists it", async () => {
     useNotesStore.getState().startNewNote();
     useNotesStore.getState().updateDraftContent("Mi primera idea");

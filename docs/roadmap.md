@@ -66,6 +66,9 @@ Cuentas reales, sincronización y migración de datos locales:
   siendo texto plano; el formato se guarda como rangos `marks` en la nota
   (ADR 0005 y 0006) y el resaltado cambia por tema (amarillo pastel en claro,
   menta pastel en oscuro). `firestore.rules` admite `marks` (lista ≤ 2000).
+  La tabulación es por párrafo: el botón de puntos, `Tab` y `Shift+Tab`
+  añaden o quitan un `• ` al inicio de cada párrafo afectado. Dos párrafos
+  seleccionados reciben dos puntos.
 
 ### Deuda conocida / candidatos a limpieza
 
@@ -100,7 +103,8 @@ Cuentas reales, sincronización y migración de datos locales:
   Firestore). Magic link no se usa por límites del plan Spark.
 - No guardar ni exponer HTML enriquecido: el cuerpo de la nota es texto plano
   y el formato inline se persiste como rangos `marks` (nunca HTML). Pegar,
-  copiar y cortar usan solo `text/plain`.
+  copiar y cortar usan solo `text/plain`. La tabulación usa un `• ` por
+  párrafo dentro de ese texto plano.
 - No duplicar límites de negocio fuera de `src/domain/notes.ts` ni reglas de
   formato fuera de `src/domain/formatting.ts`; si cambia una regla persistida,
   actualiza también `firestore.rules` y republica.

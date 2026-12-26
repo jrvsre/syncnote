@@ -485,3 +485,340 @@ export function buildTextSegments(
 
   return segments;
 }
+
+/* -------------------------------------------------------------------------- */
+/*                         Paragraph tabulation dots                          */
+/* -------------------------------------------------------------------------- */
+
+/** Visible prefix stored in the plain-text body for one tabulated paragraph. */
+export const PARAGRAPH_TAB_PREFIX = "• ";
+
+export interface ParagraphSpan {
+  index: number;
+  /** Inclusive offset of the paragraph start. */
+  start: number;
+  /** Exclusive offset of the paragraph end, not including the newline. */
+  end: number;
+}
+
+export interface ParagraphTabEdit {
+  content: string;
+  marks: TextMark[];
+  start: number;
+  end: number;
+  /** True when every affected paragraph is tabulated after the edit. */
+  active: boolean;
+}
+
+/** Splits the note into paragraphs. A trailing newline yields a final empty paragraph. */
+export function splitParagraphs(content: string): ParagraphSpan[] {
+  const paragraphs: ParagraphSpan[] = [];
+  let start = 0;
+  let index = 0;
+  for (let offset = 0; offset <= content.length; offset += 1) {
+    if (offset === content.length || content.charCodeAt(offset) === 10) {
+      paragraphs.push({ index, start, end: offset });
+      index += 1;
+      start = offset + 1;
+    }
+  }
+  return paragraphs;
+}
+
+export function paragraphHasTab(paragraph: string): boolean {
+  return (
+    paragraph === "•" || paragraph.startsWith(PARAGRAPH_TAB_PREFIX)
+  );
+}
+
+export function paragraphTabPrefixLength(paragraph: string): number {
+  if (paragraph.startsWith(PARAGRAPH_TAB_PREFIX)) {
+    return PARAGRAPH_TAB_PREFIX.length;
+  }
+  if (paragraph === "•") return 1;
+  return 0;
+}
+
+export function stripParagraphTab(paragraph: string): string {
+  return paragraph.slice(paragraphTabPrefixLength(paragraph));
+}
+
+/**
+ * True when the body contains text beyond whitespace and tabulation dots.
+ * A draft made only of `• ` prefixes stays ephemeral.
+ */
+export function hasSubstantiveNoteText(content: string): boolean {
+  return content
+    .split("\n")
+    .some((line) => stripParagraphTab(line).trim().length > 0);
+}
+
+function paragraphIndexAtOffset(
+  paragraphs: readonly ParagraphSpan[],
+  offset: number,
+): number {
+  const position = Math.max(0, Math.floor(offset));
+  for (const paragraph of paragraphs) {
+    if (position >= paragraph.start && position <= paragraph.end) {
+      return paragraph.index;
+    }
+  }
+  return Math.max(0, paragraphs.length - 1);
+}
+
+/**
+ * Paragraphs touched by a selection. A collapsed caret affects only its own
+ * paragraph. A range affects every paragraph it overlaps, never a neighbour
+ * that only shares the boundary newline.
+ */
+export function paragraphIndexesInRange(
+  content: string,
+  start: number,
+  end: number,
+): number[] {
+  const paragraphs = splitParagraphs(content);
+  const rangeStart = Math.max(0, Math.min(Math.floor(start), content.length));
+  const rangeEnd = Math.max(
+    rangeStart,
+    Math.min(Math.floor(end), content.length),
+  );
+
+  if (rangeStart === rangeEnd) {
+    return [paragraphIndexAtOffset(paragraphs, rangeStart)];
+  }
+
+  return paragraphs
+    .filter((paragraph) => {
+      if (paragraph.start === paragraph.end) {
+        return rangeStart <= paragraph.start && rangeEnd > paragraph.start;
+      }
+      return paragraph.end > rangeStart && paragraph.start < rangeEnd;
+    })
+    .map((paragraph) => paragraph.index);
+}
+
+export function paragraphTabsActive(
+  content: string,
+  start: number,
+  end: number,
+): boolean {
+  const indexes = paragraphIndexesInRange(content, start, end);
+  if (indexes.length === 0) return false;
+  const lines = content.split("\n");
+  return indexes.every((index) => paragraphHasTab(lines[index] ?? ""));
+}
+
+function shiftOffsetForEdit(
+  offset: number,
+  editStart: number,
+  removed: number,
+  inserted: number,
+): number {
+  if (offset < editStart) return offset;
+  if (removed === 0) return offset + inserted;
+  if (offset <= editStart + removed) return editStart + inserted;
+  return offset - removed + inserted;
+}
+
+function applyParagraphPrefixEdit(
+  content: string,
+  marks: readonly TextMark[],
+  editStart: number,
+  removed: number,
+  insertedText: string,
+  selectionStart: number,
+  selectionEnd: number,
+): {
+  content: string;
+  marks: TextMark[];
+  start: number;
+  end: number;
+} {
+  const nextContent =
+    content.slice(0, editStart) +
+    insertedText +
+    content.slice(editStart + removed);
+  const nextMarks = applyMarksForEdit(marks, {
+    start: editStart,
+    end: editStart + removed,
+    insertedLength: insertedText.length,
+    inheritFormatting: false,
+  });
+  return {
+    content: nextContent,
+    marks: nextMarks,
+    start: shiftOffsetForEdit(
+      selectionStart,
+      editStart,
+      removed,
+      insertedText.length,
+    ),
+    end: shiftOffsetForEdit(
+      selectionEnd,
+      editStart,
+      removed,
+      insertedText.length,
+    ),
+  };
+}
+
+/**
+ * Adds or removes a tabulation dot on each affected paragraph. Two selected
+ * paragraphs become two independent dots, never one mark covering both lines.
+ */
+export function setParagraphTabs(
+  content: string,
+  marks: readonly TextMark[],
+  start: number,
+  end: number,
+  enabled: boolean,
+): ParagraphTabEdit {
+  const indexes = paragraphIndexesInRange(content, start, end);
+  const shouldTab = enabled;
+
+  let nextContent = content;
+  let nextMarks = normalizeMarks(marks, content.length);
+  let nextStart = start;
+  let nextEnd = end;
+
+  for (const index of [...indexes].reverse()) {
+    const paragraph = splitParagraphs(nextContent)[index];
+    if (!paragraph) continue;
+    const line = nextContent.slice(paragraph.start, paragraph.end);
+    const prefixLength = paragraphTabPrefixLength(line);
+
+    if (shouldTab && prefixLength === 0) {
+      const edited = applyParagraphPrefixEdit(
+        nextContent,
+        nextMarks,
+        paragraph.start,
+        0,
+        PARAGRAPH_TAB_PREFIX,
+        nextStart,
+        nextEnd,
+      );
+      nextContent = edited.content;
+      nextMarks = edited.marks;
+      nextStart = edited.start;
+      nextEnd = edited.end;
+    } else if (!shouldTab && prefixLength > 0) {
+      const edited = applyParagraphPrefixEdit(
+        nextContent,
+        nextMarks,
+        paragraph.start,
+        prefixLength,
+        "",
+        nextStart,
+        nextEnd,
+      );
+      nextContent = edited.content;
+      nextMarks = edited.marks;
+      nextStart = edited.start;
+      nextEnd = edited.end;
+    }
+  }
+
+  return {
+    content: nextContent,
+    marks: nextMarks,
+    start: nextStart,
+    end: nextEnd,
+    active: shouldTab,
+  };
+}
+
+/**
+ * Toggles a tabulation dot on each affected paragraph. A mixed selection tabs
+ * every paragraph; a fully tabulated selection clears those dots.
+ */
+export function toggleParagraphTabs(
+  content: string,
+  marks: readonly TextMark[],
+  start: number,
+  end: number,
+): ParagraphTabEdit {
+  return setParagraphTabs(
+    content,
+    marks,
+    start,
+    end,
+    !paragraphTabsActive(content, start, end),
+  );
+}
+
+/**
+ * Enter on a tabulated paragraph continues the dot on the next line. Enter on
+ * an empty tabulated paragraph removes the dot and leaves a blank line.
+ */
+export function continueParagraphTabOnEnter(
+  content: string,
+  marks: readonly TextMark[],
+  caret: number,
+): ParagraphTabEdit | null {
+  const paragraphs = splitParagraphs(content);
+  const index = paragraphIndexAtOffset(paragraphs, caret);
+  const paragraph = paragraphs[index];
+  if (!paragraph) return null;
+  const line = content.slice(paragraph.start, paragraph.end);
+  if (!paragraphHasTab(line)) return null;
+
+  if (stripParagraphTab(line).trim().length === 0) {
+    const edited = applyParagraphPrefixEdit(
+      content,
+      marks,
+      paragraph.start,
+      paragraphTabPrefixLength(line),
+      "",
+      caret,
+      caret,
+    );
+    return { ...edited, active: false };
+  }
+
+  const edited = applyParagraphPrefixEdit(
+    content,
+    marks,
+    caret,
+    0,
+    `\n${PARAGRAPH_TAB_PREFIX}`,
+    caret,
+    caret,
+  );
+  return {
+    ...edited,
+    start: edited.start,
+    end: edited.start,
+    active: true,
+  };
+}
+
+/**
+ * Backspace immediately after a paragraph dot removes that paragraph's
+ * tabulation and keeps the rest of the line.
+ */
+export function removeParagraphTabOnBackspace(
+  content: string,
+  marks: readonly TextMark[],
+  caret: number,
+): ParagraphTabEdit | null {
+  const paragraphs = splitParagraphs(content);
+  const index = paragraphIndexAtOffset(paragraphs, caret);
+  const paragraph = paragraphs[index];
+  if (!paragraph) return null;
+  const line = content.slice(paragraph.start, paragraph.end);
+  const prefixLength = paragraphTabPrefixLength(line);
+  if (prefixLength === 0 || caret !== paragraph.start + prefixLength) {
+    return null;
+  }
+
+  const edited = applyParagraphPrefixEdit(
+    content,
+    marks,
+    paragraph.start,
+    prefixLength,
+    "",
+    caret,
+    caret,
+  );
+  return { ...edited, active: false };
+}

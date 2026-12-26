@@ -71,7 +71,10 @@ Firebase; el modo invitado local sigue funcionando.
 - **Pegado y copiado en texto plano**: se intercepta el pegado y solo se lee
   `text/plain` en la posición del cursor. Al copiar o cortar solo se expone
   `text/plain`, también en modo oscuro; el botón «Copiar» de la nota copia
-  siempre texto plano.
+  siempre texto plano. El formato de la nota no viaja en el portapapeles.
+- **Tabulación por párrafos**: el botón de puntos, `Tab` y `Shift+Tab`
+  tabulan la línea del cursor o cada párrafo de la selección. Cada párrafo
+  lleva su propio `• `; dos párrafos producen dos puntos.
 - **Panel lateral colapsable** con árbol de carpetas y notas, tarjeta de
   cuenta/invitado, cambio de tema y drawer en móvil. Con sesión muestra el
   usuario y permite cerrar sesión.
