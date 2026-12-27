@@ -58,7 +58,9 @@ Firebase; el modo invitado local sigue funcionando.
 - **Migración automática invitado → nube**: si la cuenta no tiene notas y hay
   datos locales, se suben en un único batch atómico conservando ids y después
   se limpia el almacenamiento local. Si el batch falla, no se borra nada local.
-  Si la cuenta ya tiene datos, no se sobrescribe ni se duplica; se avisa.
+  Si la cuenta ya tiene datos, se pregunta si subir las notas de invitado que
+  quepan. Lo que alcance el límite máximo de carpetas, notas o papelera se
+  queda en este navegador; hay que cerrar sesión para verlas.
 - **Editor de texto plano** con borrador efímero en memoria: crear una nota no
   escribe nada hasta que tecleas el primer carácter. Si sales sin escribir, el
   borrador se descarta sin dejar huérfanos.

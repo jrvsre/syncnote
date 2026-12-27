@@ -47,7 +47,8 @@ Cuentas reales, sincronización y migración de datos locales:
 - Migración invitado → nube: si la cuenta está vacía, `importGuestSnapshot()`
   escribe todo en un único batch atómico con los ids originales y solo
   entonces se limpia lo local. Si falla, se conservan los datos locales. Si la
-  nube ya tiene datos, no se sobrescribe ni duplica; se avisa al usuario.
+  nube ya tiene datos, se pregunta si subir lo que quepa; el resto permanece
+  en el navegador hasta cerrar sesión.
 - `deleteFolder` en Firestore borra una carpeta vacía o mueve a la papelera
   una carpeta con notas, en un batch atómico; las mutaciones se serializan.
 - Security Rules versionadas en `firestore.rules` (+ `firebase.json`):

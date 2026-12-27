@@ -11,6 +11,8 @@ import { useNotesStore } from "@/store/notes-store";
 import { AppToaster } from "./AppToaster";
 import { DragProvider } from "./DragProvider";
 import { Editor } from "./Editor";
+import { GuestMergeDialog } from "./GuestMergeDialog";
+import { GuestNotesBanner } from "./GuestNotesBanner";
 import { GuestUpgradeModal } from "./GuestUpgradeModal";
 import { NewNoteFab } from "./NewNoteFab";
 import { Sidebar } from "./Sidebar";
@@ -87,11 +89,13 @@ export function NotesApp() {
         )}
 
         <main className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-canvas">
+          <GuestNotesBanner />
           <Editor />
           <NewNoteFab />
         </main>
 
         <GuestUpgradeModal />
+        <GuestMergeDialog />
         <AuthDialog />
       </div>
       <AppToaster />

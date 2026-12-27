@@ -67,7 +67,8 @@ Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
 - Migración invitado → nube: al iniciar sesión, si la nube está vacía y hay
   datos locales se importa el snapshot en un único batch atómico y luego se
   limpia el almacenamiento local; si falla, no se borran los datos locales; si
-  la cuenta ya tiene datos, no se sobrescribe ni se duplica nada.
+  la cuenta ya tiene datos, se pregunta antes de subir las notas de invitado
+  que quepan; lo que exceda un límite se queda en el navegador.
 - `firestore.rules` (versionado en la raíz) es la segunda capa de validación en
   Firestore: propiedad por `request.auth.uid`, campos permitidos, tipos,
   longitudes, `depth` 1–5 y `createdAt` inmutable en updates. Si cambias una

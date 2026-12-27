@@ -8,6 +8,7 @@ import {
   validateRestoreFolder,
   validateRestoreNote,
   deriveNoteTitle,
+  planGuestMerge,
   getDescendantFolderIds,
   getFolderPath,
   getNotesInFolder,
@@ -452,6 +453,54 @@ describe("trash and folder move", () => {
       parentId: "a",
       depth: 3,
     });
+  });
+});
+
+describe("guest merge plan", () => {
+  it("imports loose guest notes while the destination still has room", () => {
+    const plan = planGuestMerge(
+      [],
+      [makeNote("cloud", null, 0, "Cuenta")],
+      [],
+      [makeNote("guest", null, 0, "Invitado")],
+    );
+    expect(plan.notes.map((item) => item.id)).toEqual(["guest"]);
+    expect(plan.leftoverNotes).toEqual([]);
+  });
+
+  it("keeps a guest folder locally when the account already has the folder limit", () => {
+    const cloudFolders = [
+      makeFolder("a", null, 1),
+      makeFolder("b", null, 1),
+      makeFolder("c", null, 1),
+    ];
+    const plan = planGuestMerge(
+      cloudFolders,
+      [],
+      [makeFolder("guest-folder", null, 1)],
+      [makeNote("guest-note", "guest-folder", 0)],
+    );
+    expect(plan.folders).toEqual([]);
+    expect(plan.notes).toEqual([]);
+    expect(plan.leftoverFolders.map((item) => item.id)).toEqual(["guest-folder"]);
+    expect(plan.leftoverNotes.map((item) => item.id)).toEqual(["guest-note"]);
+    expect(plan.blockedBy).toContain("folders");
+  });
+
+  it("keeps a guest note locally when its destination folder is full", () => {
+    const plan = planGuestMerge(
+      [],
+      [
+        makeNote("n1", null, 0),
+        makeNote("n2", null, 1),
+        makeNote("n3", null, 2),
+      ],
+      [],
+      [makeNote("guest", null, 0)],
+    );
+    expect(plan.notes).toEqual([]);
+    expect(plan.leftoverNotes.map((item) => item.id)).toEqual(["guest"]);
+    expect(plan.blockedBy).toContain("notes");
   });
 });
 

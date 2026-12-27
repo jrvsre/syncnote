@@ -79,7 +79,7 @@ Notas:
 
 | Capa | Qué cubrir |
 | --- | --- |
-| `src/domain/notes.ts` | Límites (`NOTE_LIMITS`), validadores (`validateCreateFolder`, `validateNewNote`, `validateMoveNote`, `validateMoveFolder`, `validateFolderName`), transiciones (`moveNoteInList`, `applyFolderDeletion`, `applyFolderMove`), papelera (`isTrashExpired`) y queries (`getFolderPath`, `deriveNoteTitle`, etc.) incluyendo casos límite y entradas inválidas. |
+| `src/domain/notes.ts` | Límites (`NOTE_LIMITS`), validadores (`validateCreateFolder`, `validateNewNote`, `validateMoveNote`, `validateMoveFolder`, `validateFolderName`), transiciones (`moveNoteInList`, `applyFolderDeletion`, `applyFolderMove`), papelera (`isTrashExpired`) y queries (`getFolderPath`, `deriveNoteTitle`, etc.) incluyendo casos límite y entradas inválidas, y `planGuestMerge`. |
 | `src/domain/formatting.ts` | `normalizeMarks`, `parseStoredMarks`, `toggleMark`, `clearMarksInRange`, `getActiveMarkTypes`, `getMarkTypesAtOffset`, `applyMarksForEdit` (incluida herencia explícita en el cursor), `reconcileMarksAfterTextChange`, `diffTextEdit`, `buildTextSegments`, `sliceMarks`, tabulación por párrafo (`indentParagraphs`, `outdentParagraphs`), listas con puntos (`toggleParagraphBullets`, continuar/quitar el punto) y límites de `marks`, incluyendo rangos fuera de límites, solapes, splits y pegado sin herencia. |
 | `src/lib/clipboard-formatting.ts` | Serializar marcas a HTML semántico, leer código/negrita/cursiva/subrayado/resaltado desde HTML de Slack (incluidas `c-mrkdwn__code` y `data-stringify-type`), markdown del portapapeles, acentos graves de código en texto plano, saltos de línea, y el fallback a texto plano. |
 | `src/lib/account-avatar.ts` | Inicial única a partir del nombre o del correo. |
@@ -88,7 +88,7 @@ Notas:
 | `src/lib/i18n.ts` | Diccionario inglés/español e interpolación |
 | `src/lib/device.ts` | Detección de teléfono para los botones de deshacer/rehacer |
 | `src/data/MemoryFirestoreDriver.ts` | Infraestructura de tests: no se prueba en aislamiento; replica `list`/`set`/`delete`/`commit` atómico y fallos simulados. |
-| `src/store/notes-store.ts` | Hidratación, borrador efímero (no se persiste vacío), CRUD optimista con rollback, `marks` al materializar/editar/limpiar, tamaño de texto del editor persistido, DnD y reordenado, tema/sidebar persistidos, cupos de invitado, login/logout, carga de notas de la cuenta, cambios remotos en tiempo real, migración local→nube (éxito, fallo y nube con datos), errores de auth y apertura del diálogo de auth desde límites. |
+| `src/store/notes-store.ts` | Hidratación, borrador efímero (no se persiste vacío), CRUD optimista con rollback, `marks` al materializar/editar/limpiar, tamaño de texto del editor persistido, DnD y reordenado, tema/sidebar persistidos, cupos de invitado, login/logout, carga de notas de la cuenta, cambios remotos en tiempo real, migración local→nube (éxito, fallo, nube con datos y subida parcial), errores de auth y apertura del diálogo de auth desde límites. |
 | `src/app/**` | Solo si se añaden route handlers/server actions con lógica propia; las reglas seguirán viviendo en `domain` y se probarán allí. |
 
 ## Tests de integración

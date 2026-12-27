@@ -199,6 +199,8 @@ function resetStoreState() {
     authModalMode: "signup",
     authError: null,
     authBusy: false,
+    guestNotesPending: false,
+    guestMergePromptOpen: false,
   });
 }
 
@@ -748,9 +750,39 @@ describe("cloud accounts and guest migration", () => {
     expect((await cloud.getNotes()).map((n) => n.content)).toEqual([
       "Nota en la nube",
     ]);
-    // Guest notes remain local instead of silently merging or disappearing.
+    // Guest notes remain local until the user chooses what to upload.
     expect(readSnapshot()?.notes).toHaveLength(1);
-    expect(toast.info).toHaveBeenCalled();
+    expect(state.guestNotesPending).toBe(true);
+    expect(state.guestMergePromptOpen).toBe(true);
+  });
+
+  it("uploads guest notes that fit and keeps the rest in the browser", async () => {
+    await freshStore();
+    const cloud = ctx.cloudFor("email-uid");
+    await cloud.createFolder("Uno");
+    await cloud.createFolder("Dos");
+    await cloud.createFolder("Tres");
+    const folderId = (await useNotesStore
+      .getState()
+      .createFolder(null, "Local")) as string;
+    useNotesStore.getState().setRenamingFolderId(null);
+    typeNewNote("Nota local");
+
+    void useNotesStore.getState().signInWithEmail("ana@example.com", "secret1");
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().guestMergePromptOpen).toBe(true);
+    });
+
+    await useNotesStore.getState().uploadFittingGuestNotes();
+
+    expect(useNotesStore.getState().guestNotesPending).toBe(true);
+    expect(readSnapshot()?.folders.map((folder) => folder.id)).toEqual([folderId]);
+    expect(readSnapshot()?.notes.map((note) => note.content)).toEqual([
+      "Nota local",
+    ]);
+    expect(toast.info).toHaveBeenCalledWith(
+      "Nothing was uploaded. The maximum folder limit was reached. Sign out to see the guest notes in this browser.",
+    );
   });
 
   it("drops guest quotas for authenticated accounts but keeps folder capacity", async () => {
