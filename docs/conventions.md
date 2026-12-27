@@ -119,8 +119,9 @@ Reglas de ubicación:
 - Sesión y auth: `AuthDialog` solo dispara acciones del store
   (`signInWithGoogle`, `signInWithEmail`, `signUpWithEmail`). El store expone
   `user`, `authStatus`, `authBusy`, `authError` y `openAuthModal`. La tarjeta
-  de cuenta del `Sidebar` muestra el usuario autenticado o el modo invitado y
-  ofrece `signOut`.
+  de cuenta del `Sidebar` muestra el usuario autenticado o el modo invitado.
+  `signOut` se ofrece en el menú de configuración y pide confirmación en ese
+  mismo menú.
 - Textos de "este navegador" vs "tu cuenta": usa `authStatus === "authenticated"`
   (o `isGuest`) para elegir el copy; no asumas modo invitado fijo.
 - No añadas estado global nuevo fuera del store sin justificarlo.
