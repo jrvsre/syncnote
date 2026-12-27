@@ -396,10 +396,12 @@ function GuestQuotaMeter({
 }: {
   label: string;
   used: number;
-  max: number;
+  /** When omitted, the meter is a total count rather than a quota. */
+  max?: number;
 }) {
-  const ratio = max <= 0 ? 0 : Math.min(1, used / max);
-  const full = used >= max;
+  const hasLimit = typeof max === "number";
+  const ratio = !hasLimit || max <= 0 ? 0 : Math.min(1, used / max);
+  const full = hasLimit && used >= max;
 
   return (
     <div
@@ -418,21 +420,23 @@ function GuestQuotaMeter({
             full ? "text-accent" : "text-ink",
           )}
         >
-          {used}/{max}
+          {hasLimit ? `${used}/${max}` : used}
         </span>
       </div>
-      <div
-        className="mt-1 h-1.5 overflow-hidden rounded-full bg-line"
-        aria-hidden="true"
-      >
+      {hasLimit ? (
         <div
-          className={cn(
-            "h-full rounded-full bg-accent-solid transition-[width] duration-300 ease-out",
-            full && "animate-soft-pulse",
-          )}
-          style={{ width: `${ratio * 100}%` }}
-        />
-      </div>
+          className="mt-1 h-1.5 overflow-hidden rounded-full bg-line"
+          aria-hidden="true"
+        >
+          <div
+            className={cn(
+              "h-full rounded-full bg-accent-solid transition-[width] duration-300 ease-out",
+              full && "animate-soft-pulse",
+            )}
+            style={{ width: `${ratio * 100}%` }}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -442,10 +446,6 @@ function AccountQuotaMeters() {
   const folders = useNotesStore((state) => state.folders);
   const notes = useNotesStore((state) => state.notes);
   const trashedNotes = useNotesStore((state) => state.trashedNotes);
-  const selectedFolderId = useNotesStore((state) => state.selectedFolderId);
-  const notesInScope = notes.filter(
-    (note) => note.folderId === selectedFolderId,
-  ).length;
 
   return (
     <div className="mt-2.5 grid grid-cols-2 gap-1.5">
@@ -454,11 +454,7 @@ function AccountQuotaMeters() {
         used={folders.length}
         max={NOTE_LIMITS.ACCOUNT_MAX_FOLDERS}
       />
-      <GuestQuotaMeter
-        label={t("notes")}
-        used={notesInScope}
-        max={NOTE_LIMITS.MAX_NOTES_PER_FOLDER}
-      />
+      <GuestQuotaMeter label={t("notes")} used={notes.length} />
       <div className="col-span-2">
         <GuestQuotaMeter
           label={t("trash")}
