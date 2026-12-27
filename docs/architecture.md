@@ -178,8 +178,9 @@ Claves de almacenamiento locales (no romper sin migración):
    barra de formato aplica/desactiva marcas sobre la selección; sin selección,
    activa o desactiva el formato de lo que se escriba a continuación.
    «Limpiar formato» quita las marcas del rango seleccionado o, si no hay
-   selección, de toda la nota. La tabulación actúa por párrafo: cada línea
-   afectada recibe o pierde su propio prefijo `• ` en el texto plano. La
+   selección, de toda la nota. La tabulación actúa por párrafo: `Tab` añade un
+   `\t` inicial y `Shift+Tab` lo quita, sin puntos. El menú de formato añade o
+   quita `• ` en cada línea afectada. La
    edición, el borrado y el pegado reconcilian los rangos
    (`src/domain/formatting.ts`); el deshacer/rehacer es propio del editor. Actualización optimista + `repo.saveNote`; si falla y no
    hay tecleo más reciente, se revierte contenido y formato. El resaltado usa

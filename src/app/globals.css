@@ -159,6 +159,7 @@ button:disabled {
 .note-editor {
   caret-color: var(--accent-solid);
   white-space: pre-wrap;
+  tab-size: 4;
   overflow-wrap: anywhere;
   scrollbar-width: thin;
   scrollbar-color: var(--scroll-thumb) transparent;

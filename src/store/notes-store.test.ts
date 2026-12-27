@@ -258,6 +258,10 @@ describe("ephemeral draft lifecycle (FAB +)", () => {
     expect(state.draft?.content).toBe("• ");
     expect(state.notes).toHaveLength(0);
     expect(readSnapshot()).toBeNull();
+
+    useNotesStore.getState().updateDraftContent("\t");
+    expect(useNotesStore.getState().draft?.content).toBe("\t");
+    expect(useNotesStore.getState().notes).toHaveLength(0);
   });
 
   it("persists the note as soon as real text is written and lists it", async () => {

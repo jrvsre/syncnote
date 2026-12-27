@@ -160,10 +160,11 @@ Reglas de ubicación:
   editor copia y pega los formatos soportados mediante HTML semántico en el
   portapapeles, y convierte ese HTML a `marks` al pegar. También lee las
   marcas de Slack y el markdown del portapapeles. El HTML no se persiste. La
-  tabulación escribe un `• ` por párrafo en el texto plano.
+  tabulación escribe un `\t` por nivel al inicio del párrafo; los puntos `• `
+  son un prefijo aparte, elegido en el menú de formato.
 - Las reglas de formato inline (normalizar, activar/desactivar, limpiar rango,
-  marcas en el cursor, reconciliar ediciones, construir segmentos y tabular
-  párrafos con un punto `• ` por línea) viven en `src/domain/formatting.ts`,
+  marcas en el cursor, reconciliar ediciones, construir segmentos, tabular
+  párrafos y listas con puntos) viven en `src/domain/formatting.ts`,
   son puras y se testean en `formatting.test.ts`.
   El editor no debe construir el DOM de la nota con `innerHTML`. El HTML del
   portapapeles se parsea a texto y `marks`; no se inserta en la nota.

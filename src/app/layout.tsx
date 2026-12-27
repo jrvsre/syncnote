@@ -3,7 +3,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Notas — Minimalista",
+  title: "SyncNote — Free Online Notes Taker — Notepad Online",
   description:
     "Un bloc de notas rápido, ligero y sin distracciones. Captura ideas y organízalas en carpetas.",
   applicationName: "Notas",

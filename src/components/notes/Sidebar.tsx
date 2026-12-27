@@ -17,6 +17,7 @@ import {
   Sun,
   Trash2,
   RotateCcw,
+  User,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -30,6 +31,7 @@ import {
   folderSubtreeIds,
   trashRootFolders,
 } from "@/domain/notes";
+import { accountAvatarInitial } from "@/lib/account-avatar";
 import { cn } from "@/lib/cn";
 import { useI18n } from "@/lib/use-i18n";
 import { useNotesStore } from "@/store/notes-store";
@@ -252,16 +254,6 @@ function TrashSection() {
   );
 }
 
-function getInitials(label: string): string {
-  const clean = label.trim();
-  if (!clean) return "TÚ";
-  const namePart = clean.includes("@") ? clean.split("@")[0] : clean;
-  const parts = namePart.split(/[\s._-]+/).filter(Boolean);
-  if (parts.length === 0) return "TÚ";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-}
-
 function SettingsMenu() {
   const { t, locale } = useI18n();
   const theme = useNotesStore((state) => state.theme);
@@ -354,6 +346,54 @@ function SettingsMenu() {
   );
 }
 
+function GuestQuotaMeter({
+  label,
+  used,
+  max,
+}: {
+  label: string;
+  used: number;
+  max: number;
+}) {
+  const ratio = max <= 0 ? 0 : Math.min(1, used / max);
+  const full = used >= max;
+
+  return (
+    <div
+      className={cn(
+        "rounded-lg px-2 py-1.5",
+        full ? "bg-accent-soft" : "bg-raised",
+      )}
+    >
+      <div className="flex items-center justify-between gap-1 text-[11px]">
+        <span className={full ? "font-medium text-accent" : "text-ink-soft"}>
+          {label}
+        </span>
+        <span
+          className={cn(
+            "font-semibold tabular-nums",
+            full ? "text-accent" : "text-ink",
+          )}
+        >
+          {used}/{max}
+        </span>
+      </div>
+      <div
+        className="mt-1 h-1.5 overflow-hidden rounded-full bg-line"
+        aria-hidden="true"
+      >
+        <div
+          className={cn(
+            "h-full rounded-full bg-accent-solid transition-[width] duration-300 ease-out",
+            full && "animate-soft-pulse",
+          )}
+          style={{ width: `${ratio * 100}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
 function AccountPanel() {
   const { t } = useI18n();
   const user = useNotesStore((state) => state.user);
@@ -376,7 +416,9 @@ function AccountPanel() {
             className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-semibold text-accent"
             aria-hidden="true"
           >
-            {getInitials(primary)}
+            {accountAvatarInitial(primary) || (
+              <User className="size-4" strokeWidth={1.9} aria-hidden="true" />
+            )}
           </div>
           <div className="min-w-0 flex-1">
             <p
@@ -419,8 +461,11 @@ function AccountPanel() {
   return (
     <div className="rounded-xl border border-line bg-surface/70 p-3">
       <div className="flex items-center gap-2.5">
-        <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-semibold text-accent">
-          TÚ
+        <div
+          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent"
+          aria-hidden="true"
+        >
+          <User className="size-4" strokeWidth={1.9} />
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-xs font-medium text-ink">
@@ -433,19 +478,17 @@ function AccountPanel() {
         <SettingsMenu />
       </div>
 
-      <div className="mt-2.5 grid grid-cols-2 gap-1.5 text-[11px]">
-        <div className="flex items-center justify-between gap-1 rounded-lg bg-raised px-2 py-1 text-muted">
-          <span>{t("folders")}</span>
-          <span className="font-medium tabular-nums text-ink-soft">
-            {folders.length}/{NOTE_LIMITS.GUEST_MAX_FOLDERS}
-          </span>
-        </div>
-        <div className="flex items-center justify-between gap-1 rounded-lg bg-raised px-2 py-1 text-muted">
-          <span>{t("notes")}</span>
-          <span className="font-medium tabular-nums text-ink-soft">
-            {notes.length}/{NOTE_LIMITS.GUEST_MAX_NOTES}
-          </span>
-        </div>
+      <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+        <GuestQuotaMeter
+          label={t("folders")}
+          used={folders.length}
+          max={NOTE_LIMITS.GUEST_MAX_FOLDERS}
+        />
+        <GuestQuotaMeter
+          label={t("notes")}
+          used={notes.length}
+          max={NOTE_LIMITS.GUEST_MAX_NOTES}
+        />
       </div>
 
       <button

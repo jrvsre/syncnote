@@ -73,9 +73,10 @@ Firebase; el modo invitado local sigue funcionando.
   resaltado y código). Al pegar desde Slack u otra app, esos mismos formatos
   se conservan. El cuerpo sigue siendo texto plano; el HTML del portapapeles
   no se guarda.
-- **Tabulación por párrafos**: el botón de puntos, `Tab` y `Shift+Tab`
-  tabulan la línea del cursor o cada párrafo de la selección. Cada párrafo
-  lleva su propio `• `; dos párrafos producen dos puntos.
+- **Tabulación por párrafos**: `Tab`, `Shift+Tab` y el botón de tabular
+  sangran o desangran la línea del cursor o cada párrafo de la selección,
+  sin añadir puntos. El botón de lista del menú de formato es el que pone
+  `• ` en cada párrafo.
 - **Panel lateral colapsable** con árbol de carpetas y notas, tarjeta de
   cuenta/invitado, cambio de tema y drawer en móvil. Con sesión muestra el
   usuario y permite cerrar sesión.
