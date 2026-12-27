@@ -45,8 +45,8 @@ Cuentas reales, sincronización y migración de datos locales:
 - Backend inyectado en el store (`configureNotesBackend()` /
   `createFirebaseBackend()`): el repositorio activo cambia entre
   `LocalGuestRepository` (sin sesión) y `FirebaseRepository(uid)` (con sesión).
-- Cuentas autenticadas: 3 carpetas, 3 notas por carpeta, 5 en papelera y
-  profundidad 5. El invitado conserva 1 carpeta / 2 notas / 2 en papelera.
+- Cuentas autenticadas: 3 carpetas, 3 notas por carpeta, 3 notas sin carpeta
+  (12 en total), 5 en papelera y profundidad 5. El invitado conserva 1 carpeta / 2 notas / 2 en papelera.
 - Interfaz en inglés por defecto, con español seleccionable desde
   Configuración. El tema claro/oscuro también vive en ese menú.
 - Migración invitado → nube: si la cuenta está vacía, `importGuestSnapshot()`

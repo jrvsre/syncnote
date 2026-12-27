@@ -191,6 +191,32 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
     expect(await repo.getNotes(target.id)).toHaveLength(3);
   });
 
+  it("enforces the 3 unfiled notes capacity on create, move, and restore", async () => {
+    const repo = createRepo();
+    const target = await repo.createFolder("Carpeta");
+    const filed = await repo.saveNote({ folderId: target.id, content: "Dentro" });
+    const trashed = await repo.saveNote({ content: "Papelera" });
+    await repo.deleteNote(trashed.id);
+    const first = await repo.saveNote({ content: "R1" });
+    await repo.saveNote({ content: "R2" });
+    await repo.saveNote({ content: "R3" });
+
+    await expect(repo.saveNote({ content: "R4" })).rejects.toMatchObject({
+      code: "UNFILED_CAPACITY_LIMIT",
+    });
+    await expect(
+      repo.saveNote({ id: filed.id, folderId: null }),
+    ).rejects.toMatchObject({ code: "UNFILED_CAPACITY_LIMIT" });
+    await expect(repo.restoreNote(trashed.id)).rejects.toMatchObject({
+      code: "UNFILED_CAPACITY_LIMIT",
+    });
+    await expect(
+      repo.saveNote({ id: first.id, content: "R1 editada" }),
+    ).resolves.toMatchObject({ content: "R1 editada" });
+
+    expect(await repo.getNotes(null)).toHaveLength(3);
+  });
+
   it("limits authenticated accounts to 3 folders", async () => {
     const repo = createRepo();
     await repo.createFolder("Uno");
@@ -205,9 +231,15 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
 
   it("limits authenticated trash to 5 notes", async () => {
     const repo = createRepo();
+    const target = await repo.createFolder("Carpeta");
     const notes = [];
     for (let i = 1; i <= 6; i += 1) {
-      notes.push(await repo.saveNote({ content: `N${i}` }));
+      notes.push(
+        await repo.saveNote({
+          folderId: i <= 3 ? target.id : null,
+          content: `N${i}`,
+        }),
+      );
     }
     for (let i = 0; i < 5; i += 1) {
       await repo.deleteNote(notes[i].id);
@@ -377,5 +409,12 @@ describe("FirebaseRepository guest snapshot import", () => {
         notes,
       }),
     ).rejects.toMatchObject({ code: "FOLDER_CAPACITY_LIMIT" });
+
+    await expect(
+      repo.importGuestSnapshot({
+        folders: [],
+        notes: notes.map((item) => ({ ...item, folderId: null })),
+      }),
+    ).rejects.toMatchObject({ code: "UNFILED_CAPACITY_LIMIT" });
   });
 });

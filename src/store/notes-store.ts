@@ -390,6 +390,9 @@ function ruleFailureToUi(
   if (code === "ACCOUNT_FOLDER_LIMIT") return { upgradeReason: "folders" };
   if (code === "ACCOUNT_TRASH_LIMIT") return { upgradeReason: "trash" };
   if (code === "FOLDER_CAPACITY_LIMIT") return { upgradeReason: "capacity" };
+  if (code === "UNFILED_CAPACITY_LIMIT") {
+    return { upgradeReason: "unfiledCapacity" };
+  }
   if (code === "EMPTY_FOLDER_NAME") {
     return { toastMessage: uiText(locale, "errorEmptyFolderName") };
   }
@@ -1059,6 +1062,10 @@ export const useNotesStore = create<NotesState>()((set, get) => {
           }
           if (error.code === "GUEST_FOLDER_LIMIT") {
             set({ upgradeModal: { reason: "folders" } });
+            return;
+          }
+          if (error.code === "UNFILED_CAPACITY_LIMIT") {
+            set({ upgradeModal: { reason: "unfiledCapacity" } });
             return;
           }
           toast.error(error.message);

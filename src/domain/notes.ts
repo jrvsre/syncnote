@@ -18,6 +18,8 @@ export const NOTE_LIMITS = {
   GUEST_MAX_NOTES: 2,
   GUEST_MAX_TRASH: 2,
   ACCOUNT_MAX_FOLDERS: 3,
+  /** 3 notes in each of the 3 folders plus 3 notes without a folder. */
+  ACCOUNT_MAX_NOTES: 12,
   ACCOUNT_MAX_TRASH: 5,
   MAX_FOLDER_NAME_LENGTH: 80,
   MAX_NOTE_TITLE_LENGTH: 120,
@@ -31,7 +33,8 @@ export type UpgradeReason =
   | "folders"
   | "notes"
   | "trash"
-  | "capacity";
+  | "capacity"
+  | "unfiledCapacity";
 
 export interface Folder {
   id: string;
@@ -74,6 +77,7 @@ export type RuleErrorCode =
   | "ACCOUNT_TRASH_LIMIT"
   | "FOLDER_DEPTH_LIMIT"
   | "FOLDER_CAPACITY_LIMIT"
+  | "UNFILED_CAPACITY_LIMIT"
   | "EMPTY_FOLDER_NAME"
   | "FOLDER_NAME_TOO_LONG"
   | "FOLDER_NOT_FOUND"
@@ -329,6 +333,24 @@ export function validateCreateFolder({
   return ruleOk();
 }
 
+/** Error for a folder, or the unfiled root, that already holds the maximum notes. */
+export function noteCapacityFailure(
+  folderId: string | null,
+): { ok: false; code: RuleErrorCode; message: string } {
+  if (folderId === null) {
+    return {
+      ok: false,
+      code: "UNFILED_CAPACITY_LIMIT",
+      message: `Se admiten como máximo ${NOTE_LIMITS.MAX_NOTES_PER_FOLDER} notas sin carpeta.`,
+    };
+  }
+  return {
+    ok: false,
+    code: "FOLDER_CAPACITY_LIMIT",
+    message: `Una carpeta admite como máximo ${NOTE_LIMITS.MAX_NOTES_PER_FOLDER} notas.`,
+  };
+}
+
 export interface NewNoteInput {
   folders: readonly Folder[];
   notes: readonly Note[];
@@ -359,13 +381,9 @@ export function validateNewNote({
   }
 
   if (
-    folderId !== null &&
     getNotesInFolder(notes, folderId).length >= NOTE_LIMITS.MAX_NOTES_PER_FOLDER
   ) {
-    return ruleFail(
-      "FOLDER_CAPACITY_LIMIT",
-      `Una carpeta admite como máximo ${NOTE_LIMITS.MAX_NOTES_PER_FOLDER} notas.`,
-    );
+    return noteCapacityFailure(folderId);
   }
 
   return ruleOk();
@@ -488,6 +506,7 @@ export function validateMoveNote({
         !isNoteTrashed(item),
     ).length;
     if (occupancy >= NOTE_LIMITS.MAX_NOTES_PER_FOLDER) {
+      if (targetFolderId === null) return noteCapacityFailure(null);
       return ruleFail(
         "FOLDER_CAPACITY_LIMIT",
         `La carpeta destino ya tiene ${NOTE_LIMITS.MAX_NOTES_PER_FOLDER} notas.`,
@@ -761,15 +780,12 @@ export function validateRestoreNote({
     );
   }
 
-  const folder =
-    note.folderId === null
-      ? null
-      : folders.find((item) => item.id === note.folderId);
-  if (!folder || isFolderTrashed(folder)) return ruleOk();
-
+  const targetFolderId = restoreNoteFolderId(folders, note);
   if (
-    getNotesInFolder(notes, folder.id).length >= NOTE_LIMITS.MAX_NOTES_PER_FOLDER
+    getNotesInFolder(notes, targetFolderId).length >=
+    NOTE_LIMITS.MAX_NOTES_PER_FOLDER
   ) {
+    if (targetFolderId === null) return noteCapacityFailure(null);
     return ruleFail(
       "FOLDER_CAPACITY_LIMIT",
       `La carpeta destino ya tiene ${NOTE_LIMITS.MAX_NOTES_PER_FOLDER} notas.`,

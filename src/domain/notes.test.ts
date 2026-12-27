@@ -213,10 +213,17 @@ describe("note validators", () => {
       }),
     ).toEqual({ ok: true });
 
-    // Unfiled notes ("Sin carpeta") are not capped by the per-folder limit.
-    const rootNotes = Array.from({ length: 4 }, (_, index) =>
+    const rootNotes = Array.from({ length: 3 }, (_, index) =>
       makeNote(`r${index}`, null, index),
     );
+    expect(
+      validateNewNote({
+        folders,
+        notes: rootNotes.slice(0, 2),
+        folderId: null,
+        isGuest: false,
+      }),
+    ).toEqual({ ok: true });
     expect(
       validateNewNote({
         folders,
@@ -224,7 +231,13 @@ describe("note validators", () => {
         folderId: null,
         isGuest: false,
       }),
-    ).toEqual({ ok: true });
+    ).toMatchObject({ ok: false, code: "UNFILED_CAPACITY_LIMIT" });
+  });
+
+  it("derives the account note total from folders and the unfiled root", () => {
+    expect(NOTE_LIMITS.ACCOUNT_MAX_NOTES).toBe(
+      (NOTE_LIMITS.ACCOUNT_MAX_FOLDERS + 1) * NOTE_LIMITS.MAX_NOTES_PER_FOLDER,
+    );
   });
 
   it("limits guest trash to 2 notes and account trash to 5", () => {
@@ -283,6 +296,25 @@ describe("note validators", () => {
         targetFolderId: "empty",
       }),
     ).toEqual({ ok: true });
+  });
+
+  it("rejects moving a note into a full unfiled root", () => {
+    const folders = [makeFolder("f1", null, 1)];
+    const notes = [
+      ...Array.from({ length: 3 }, (_, index) =>
+        makeNote(`r${index}`, null, index),
+      ),
+      makeNote("moving", "f1", 0),
+    ];
+
+    expect(
+      validateMoveNote({
+        folders,
+        notes,
+        noteId: "moving",
+        targetFolderId: null,
+      }),
+    ).toMatchObject({ ok: false, code: "UNFILED_CAPACITY_LIMIT" });
   });
 });
 
@@ -421,6 +453,32 @@ describe("applyFolderDeletion", () => {
         isGuest: false,
       }),
     ).toMatchObject({ ok: false, code: "FOLDER_CAPACITY_LIMIT" });
+  });
+
+  it("blocks restoring a note into a full unfiled root", () => {
+    const folders = [{ ...makeFolder("gone", null, 1), deletedAt: NOW }];
+    const rootNotes = Array.from({ length: 3 }, (_, index) =>
+      makeNote(`r${index}`, null, index),
+    );
+    for (const folderId of [null, "gone"]) {
+      const trashed = { ...makeNote("trashed", folderId, 3), deletedAt: NOW };
+      expect(
+        validateRestoreNote({
+          folders,
+          notes: [...rootNotes, trashed],
+          noteId: "trashed",
+          isGuest: false,
+        }),
+      ).toMatchObject({ ok: false, code: "UNFILED_CAPACITY_LIMIT" });
+      expect(
+        validateRestoreNote({
+          folders,
+          notes: [...rootNotes.slice(0, 2), trashed],
+          noteId: "trashed",
+          isGuest: false,
+        }),
+      ).toEqual({ ok: true });
+    }
   });
 });
 
