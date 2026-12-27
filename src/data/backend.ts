@@ -1,3 +1,5 @@
+import { FirestoreAccountActivity } from "./account-activity";
+import type { AccountActivityStore } from "./account-activity";
 import type { AuthService } from "./auth-service";
 import { FirebaseAuthService } from "./firebase-auth";
 import { FirebaseRepository } from "./FirebaseRepository";
@@ -17,14 +19,17 @@ export interface NotesBackend {
   auth: AuthService;
   getGuestRepository(): GuestRepository;
   createCloudRepository(userId: string): CloudNotesRepository;
+  accountActivity?: AccountActivityStore;
 }
 
 /** Production backend: Firebase Auth + Cloud Firestore. */
 export function createFirebaseBackend(): NotesBackend {
   let guestRepository: GuestRepository | null = null;
+  const driver = new WebFirestoreDriver();
 
   return {
     auth: new FirebaseAuthService(),
+    accountActivity: new FirestoreAccountActivity(driver),
     getGuestRepository() {
       if (!guestRepository) {
         guestRepository = getLocalGuestRepository();
@@ -32,7 +37,7 @@ export function createFirebaseBackend(): NotesBackend {
       return guestRepository;
     },
     createCloudRepository(userId) {
-      return new FirebaseRepository(userId, new WebFirestoreDriver());
+      return new FirebaseRepository(userId, driver);
     },
   };
 }

@@ -25,4 +25,6 @@ export interface AuthService {
   signInWithEmail(email: string, password: string): Promise<void>;
   signUpWithEmail(email: string, password: string): Promise<void>;
   signOut(): Promise<void>;
+  /** Deletes the signed-in Auth user. Used after a 12-month inactivity wipe. */
+  deleteCurrentUser?(): Promise<void>;
 }

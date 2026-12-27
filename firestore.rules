@@ -57,6 +57,35 @@ service cloud.firestore {
       allow delete: if isOwner(userId);
     }
 
+    function isValidProfile(data) {
+      return data.keys().hasOnly(['createdAt', 'lastActiveAt'])
+        && data.keys().hasAll(['createdAt', 'lastActiveAt'])
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.lastActiveAt);
+    }
+
+    function isValidActivityDay(day, data) {
+      return data.keys().hasOnly(['day', 'updatedAt'])
+        && data.keys().hasAll(['day', 'updatedAt'])
+        && data.day == day
+        && data.day.size() == 10
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    match /users/{userId}/meta/{docId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && docId == 'profile'
+        && isValidProfile(request.resource.data);
+      allow delete: if isOwner(userId);
+    }
+
+    match /users/{userId}/activity/{day} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId) && isValidActivityDay(day, request.resource.data);
+      allow delete: if isOwner(userId);
+    }
+
     match /users/{userId}/notes/{noteId} {
       allow read: if isOwner(userId);
       allow create: if isOwner(userId) && isValidNote(request.resource.data);

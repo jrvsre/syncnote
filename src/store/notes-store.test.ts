@@ -10,6 +10,7 @@ vi.mock("sonner", () => ({
 
 import { toast } from "sonner";
 
+import { FirestoreAccountActivity } from "@/data/account-activity";
 import type { AuthService, AuthUser } from "@/data/auth-service";
 import type { NotesBackend } from "@/data/backend";
 import { FirebaseRepository } from "@/data/FirebaseRepository";
@@ -133,6 +134,9 @@ function createFakeAuth() {
       }
       setUser(null);
     },
+    async deleteCurrentUser() {
+      setUser(null);
+    },
   };
 
   return {
@@ -173,6 +177,7 @@ function createTestBackend(): TestBackend {
     auth: auth.service,
     getGuestRepository: () => guestRepo,
     createCloudRepository: (userId) => cloudFor(userId),
+    accountActivity: new FirestoreAccountActivity(driver),
   };
 
   return { backend, auth, driver, guestRepo, cloudFor };
@@ -881,6 +886,48 @@ describe("cloud accounts and guest migration", () => {
     expect(state.user).toBeNull();
     expect(state.notes).toEqual([]);
     expect(readSnapshot()).toBeNull();
+  });
+
+  it("rejects sign-up emails outside the allowed providers", async () => {
+    await freshStore();
+    useNotesStore.getState().openAuthModal("signup");
+    await useNotesStore
+      .getState()
+      .signUpWithEmail("ana@loquesea.com", "secret1");
+
+    expect(useNotesStore.getState().authStatus).toBe("guest");
+    expect(useNotesStore.getState().authError).toBe(
+      "Use a popular email provider such as Gmail, Hotmail, Outlook, Yahoo or iCloud.",
+    );
+  });
+
+  it("deletes cloud notes when the account has been inactive for 12 months", async () => {
+    await freshStore();
+    await ctx.driver.set("users/email-uid/meta", "profile", {
+      createdAt: "2024-01-01T00:00:00.000Z",
+      lastActiveAt: "2024-12-01T00:00:00.000Z",
+    });
+    await ctx.driver.set("users/email-uid/notes", "old", {
+      folderId: null,
+      content: "Nota vieja",
+      marks: [],
+      position: 0,
+      createdAt: "2024-12-01T00:00:00.000Z",
+      updatedAt: "2024-12-01T00:00:00.000Z",
+    });
+
+    void useNotesStore.getState().signInWithEmail("ana@example.com", "secret1");
+    await vi.waitFor(() => {
+      expect(toast.info).toHaveBeenCalledWith(
+        "This account had no activity for 12 months, so its notes were deleted.",
+      );
+      expect(useNotesStore.getState().authStatus).toBe("guest");
+    });
+
+    expect(ctx.driver.dump("users/email-uid/notes")).toEqual({});
+    expect(toast.info).toHaveBeenCalledWith(
+      "This account had no activity for 12 months, so its notes were deleted.",
+    );
   });
 
   it("shows auth errors and keeps the modal open for retry", async () => {

@@ -83,6 +83,9 @@ Notas:
 | `src/domain/formatting.ts` | `normalizeMarks`, `parseStoredMarks`, `toggleMark`, `clearMarksInRange`, `getActiveMarkTypes`, `getMarkTypesAtOffset`, `applyMarksForEdit` (incluida herencia explícita en el cursor), `reconcileMarksAfterTextChange`, `diffTextEdit`, `buildTextSegments`, `sliceMarks`, tabulación por párrafo (`indentParagraphs`, `outdentParagraphs`), listas con puntos (`toggleParagraphBullets`, continuar/quitar el punto) y límites de `marks`, incluyendo rangos fuera de límites, solapes, splits y pegado sin herencia. |
 | `src/lib/clipboard-formatting.ts` | Serializar marcas a HTML semántico, leer código/negrita/cursiva/subrayado/resaltado desde HTML de Slack (incluidas `c-mrkdwn__code` y `data-stringify-type`), markdown del portapapeles, acentos graves de código en texto plano, saltos de línea, y el fallback a texto plano. |
 | `src/lib/account-avatar.ts` | Inicial única a partir del nombre o del correo. |
+| `src/domain/email-domain.ts` | Dominios de correo permitidos al crear una cuenta. |
+| `src/domain/account-activity.ts` | Día de actividad e inactividad de 12 meses. |
+| `src/data/account-activity.ts` | Perfil, día activo y borrado de notas tras 12 meses sin actividad. |
 | `src/data/LocalGuestRepository.ts` | Persistencia entre instancias, validación duplicada de reglas con `DomainRuleError`, corrupción/ausencia de storage, notas antiguas sin `marks`, `dump` / `bulkInsert` / `clear`. Comparte la suite de contrato. |
 | `src/data/FirebaseRepository.ts` | Suite de contrato + cupo de cuenta (3 folders, 3 notas por carpeta, 5 en papelera), serialización de escrituras, rollback de batch al borrar carpeta, forma de los documentos (incluido `marks` como rangos), notas antiguas sin `marks`, `marks` corruptos, documentos corruptos, `importGuestSnapshot` (éxito atómico con `marks`, fallo sin efectos, validación previa) y `subscribeLibrary`. |
 | `src/lib/i18n.ts` | Diccionario inglés/español e interpolación |

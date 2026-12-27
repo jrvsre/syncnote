@@ -60,6 +60,7 @@ import {
   t,
 } from "@/lib/i18n";
 import type { Locale, MessageKey } from "@/lib/i18n";
+import { isAllowedSignupEmail } from "@/domain/email-domain";
 
 export const THEME_STORAGE_KEY = "mynotes:theme";
 export const SIDEBAR_STORAGE_KEY = "mynotes:sidebar";
@@ -524,6 +525,25 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     stopCloudSync();
     const cloudRepo = backend.createCloudRepository(authUser.uid);
     activeRepository = cloudRepo;
+
+    if (backend.accountActivity) {
+      try {
+        const wiped = await backend.accountActivity.enforceAndRecord(authUser.uid);
+        if (wiped) {
+          if (epoch !== sessionEpoch) return;
+          toast.info(t(readLanguagePreference(), "toastAccountInactive"));
+          try {
+            await backend.auth.deleteCurrentUser?.();
+          } catch (error) {
+            console.error("No se pudo borrar la cuenta inactiva.", error);
+          }
+          await backend.auth.signOut();
+          return;
+        }
+      } catch (error) {
+        console.error("No se pudo revisar la actividad de la cuenta.", error);
+      }
+    }
 
     let cloudFolders: Folder[];
     let cloudTrashedFolders: Folder[];
@@ -1775,6 +1795,13 @@ export const useNotesStore = create<NotesState>()((set, get) => {
 
     signUpWithEmail: async (email, password) => {
       if (get().authBusy) return;
+      if (!isAllowedSignupEmail(email)) {
+        set({
+          authError: t(get().language, "authEmailDomain"),
+          authModalOpen: true,
+        });
+        return;
+      }
       set({ authBusy: true, authError: null });
       try {
         await backend.auth.signUpWithEmail(email, password);
