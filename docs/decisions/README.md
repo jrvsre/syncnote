@@ -23,6 +23,7 @@ anterior (no se reescribe el historial).
 - [0015 — Tabulación sin puntos automáticos](0015-tabulacion-sin-puntos-automaticos.md)
 - [0016 — Sincronización en tiempo real y caché offline de la cuenta](0016-sincronizacion-tiempo-real-y-offline.md)
 - [0017 — Fusión de notas de invitado cuando la cuenta ya tiene datos](0017-fusion-notas-invitado-con-cuenta.md)
+- [0018 — Dominio de correo, cupos de cuenta e inactividad](0018-dominio-correo-actividad-e-inactividad.md)
 
 > Nota: el ADR 0005 precisa la regla «sin HTML enriquecido» de los ADR
 > anteriores: el cuerpo sigue siendo texto plano y el formato se guarda como

@@ -128,6 +128,7 @@ Restringen lectura/escritura al propietario
 tipos, longitudes, `depth` 1–5, timestamps y `createdAt` inmutable en updates.
 No usan `exists()` ni conteos: los límites de profundidad y capacidad se
 validan en `FirebaseRepository` (y en el dominio) como capa de aplicación.
+También protegen `users/{uid}/meta/profile` y `users/{uid}/activity/{día}`.
 
 ## Autenticación y sesión
 

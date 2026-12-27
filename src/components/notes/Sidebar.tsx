@@ -402,6 +402,39 @@ function GuestQuotaMeter({
   );
 }
 
+function AccountQuotaMeters() {
+  const { t } = useI18n();
+  const folders = useNotesStore((state) => state.folders);
+  const notes = useNotesStore((state) => state.notes);
+  const trashedNotes = useNotesStore((state) => state.trashedNotes);
+  const selectedFolderId = useNotesStore((state) => state.selectedFolderId);
+  const notesInScope = notes.filter(
+    (note) => note.folderId === selectedFolderId,
+  ).length;
+
+  return (
+    <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+      <GuestQuotaMeter
+        label={t("folders")}
+        used={folders.length}
+        max={NOTE_LIMITS.ACCOUNT_MAX_FOLDERS}
+      />
+      <GuestQuotaMeter
+        label={t("notes")}
+        used={notesInScope}
+        max={NOTE_LIMITS.MAX_NOTES_PER_FOLDER}
+      />
+      <div className="col-span-2">
+        <GuestQuotaMeter
+          label={t("trash")}
+          used={trashedNotes.length}
+          max={NOTE_LIMITS.ACCOUNT_MAX_TRASH}
+        />
+      </div>
+    </div>
+  );
+}
+
 function AccountPanel() {
   const { t } = useI18n();
   const user = useNotesStore((state) => state.user);
@@ -452,6 +485,8 @@ function AccountPanel() {
           </div>
           <SettingsMenu />
         </div>
+
+        <AccountQuotaMeters />
 
         <button
           type="button"

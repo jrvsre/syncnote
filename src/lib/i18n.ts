@@ -216,7 +216,7 @@ const en = {
     "If the account is empty, the guest notes are uploaded. If the account already has notes, you can upload the ones that fit. Anything that does not fit stays in this browser. Sign out to see those guest notes again.",
   faqInactiveQ: "If I leave my account inactive, when is it deleted?",
   faqInactiveA:
-    "Inactive accounts and their notes are not deleted automatically today. Guest notes are not stored on our servers; they live only on the device where they were written.",
+    "An account is inactive when it has not been opened or edited while signed in for 12 months. After that, its cloud notes are deleted the next time someone tries to use it. Guest notes are not stored on our servers; they live only on the device where they were written.",
   faqSyncQ: "How do I see my computer notes on my phone?",
   faqSyncA:
     "Sign in with the same account on both devices. Changes usually appear in less than a second, without refreshing.",
@@ -285,6 +285,10 @@ const en = {
     "This domain is not authorized in Firebase Authentication.",
   authCredentialInUse: "That account is already linked to another user.",
   authMissingEmail: "Enter your email address.",
+  authEmailDomain:
+    "Use a popular email provider such as Gmail, Hotmail, Outlook, Yahoo or iCloud.",
+  toastAccountInactive:
+    "This account had no activity for 12 months, so its notes were deleted.",
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -501,7 +505,7 @@ const es: Record<MessageKey, string> = {
     "Si la cuenta está vacía, las notas de invitado se suben. Si la cuenta ya tiene notas, puedes subir las que quepan. Lo que no quepa se queda en este navegador. Cierra sesión para volver a ver esas notas de invitado.",
   faqInactiveQ: "Si dejo mi cuenta inactiva, ¿cuándo se borra?",
   faqInactiveA:
-    "Hoy las cuentas inactivas y sus notas no se borran automáticamente. Las notas de invitado no se guardan en nuestros servidores: viven solo en el dispositivo donde se escribieron.",
+    "Una cuenta está inactiva cuando no se ha abierto ni editado con la sesión iniciada durante 12 meses. Después de eso, sus notas en la nube se borran la próxima vez que alguien intente usarla. Las notas de invitado no se guardan en nuestros servidores: viven solo en el dispositivo donde se escribieron.",
   faqSyncQ: "¿Cómo veo en el celular las notas del computador?",
   faqSyncA:
     "Inicia sesión con la misma cuenta en los dos dispositivos. Los cambios suelen aparecer en menos de un segundo, sin recargar.",
@@ -572,6 +576,10 @@ const es: Record<MessageKey, string> = {
     "Este dominio no está autorizado en Firebase Authentication.",
   authCredentialInUse: "Esa cuenta ya está vinculada a otro usuario.",
   authMissingEmail: "Escribe tu correo electrónico.",
+  authEmailDomain:
+    "Usa un proveedor de correo conocido, como Gmail, Hotmail, Outlook, Yahoo o iCloud.",
+  toastAccountInactive:
+    "Esta cuenta no tuvo actividad durante 12 meses, así que se borraron sus notas.",
 };
 
 const dictionaries: Record<Locale, Record<MessageKey, string>> = { en, es };

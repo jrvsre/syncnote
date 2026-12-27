@@ -1,5 +1,6 @@
 import {
   createUserWithEmailAndPassword,
+  deleteUser,
   getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
@@ -111,6 +112,12 @@ export class FirebaseAuthService implements AuthService {
         authErrorMessage(error, t(readLanguagePreference(), "toastSignUp")),
       );
     }
+  }
+
+  async deleteCurrentUser(): Promise<void> {
+    const user = getFirebaseAuth().currentUser;
+    if (!user) return;
+    await deleteUser(user);
   }
 
   async signOut(): Promise<void> {
