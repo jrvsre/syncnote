@@ -82,7 +82,7 @@ const en = {
   renameFolder: "Rename folder {name}",
   delete: "Delete",
   deleteFolder: "Delete folder {name}",
-  notesInFolder: "{count} of {max} notes",
+  notesInFolder: "{count} {unit}",
   emptyFolder: "Empty folder",
   deleteFolderTitle: "Delete the folder “{name}”?",
   deleteFolderBody:
@@ -109,11 +109,10 @@ const en = {
   deleteNoteBody:
     "The note will stay in the trash for 10 days. After that it is deleted permanently, or you can empty the trash sooner.",
   notesInFolderSummary:
-    "{count} of {max} {unit} in this folder. Drag a note here to move it.",
+    "{count} {unit} in this folder. Drag a note here to move it.",
   note: "note",
   notesLower: "notes",
   newNoteInFolder: "New note in this folder",
-  folderFull: "This folder reached the limit of {max} notes.",
   home: "Home",
   emptyHeroTitle: "Your ideas, without noise.",
   emptyHeroBody:
@@ -144,23 +143,20 @@ const en = {
   limitFoldersTitle: "Folder limit reached",
   limitFoldersGuest:
     "Guest mode can save up to 1 folder in this browser. Create a free account to organize your notes in more folders.",
-  limitFoldersAccount: "This account can save up to 3 folders.",
+  limitFoldersAccount: "This account can save up to {max} folders.",
   limitNotesTitle: "Note limit reached",
   limitNotesGuest:
-    "Guest mode can save up to 2 notes in this browser. Create a free account to write without this limit and keep your notes with you.",
+    "Guest mode can save up to 2 notes in this browser. Create a free account to save up to {max} notes and keep them with you.",
+  limitNotesAccount:
+    "This account can save up to {max} notes. Delete a note you no longer need to make room.",
   limitTrashTitle: "Trash limit reached",
   limitTrashGuest:
     "Guest mode can keep up to 2 notes in the trash. Empty the trash or create a free account to keep more.",
-  limitTrashAccount: "The trash can hold up to 5 deleted notes.",
-  limitCapacityTitle: "Folder is full",
-  limitCapacityAccount: "A folder can hold up to 3 notes.",
-  limitUnfiledCapacityTitle: "No room left outside folders",
-  limitUnfiledCapacityAccount:
-    "You can keep up to 3 notes without a folder. Create or open a folder to add more notes.",
+  limitTrashAccount: "The trash can hold up to {max} deleted notes.",
   limitGeneralTitle: "Take your notes further",
   limitGeneralGuest:
     "You are exploring guest mode: your notes live only in this browser, with room for 1 folder and 2 notes. A free account lets you save more and sync them.",
-  benefitMoreSpace: "More space: beyond the guest limit",
+  benefitMoreSpace: "More space: up to {notes} notes and {folders} folders",
   benefitSync: "Cloud sync across devices",
   benefitAccess: "Access from any browser with your account",
   continueAsGuest: "Continue as guest",
@@ -207,7 +203,7 @@ const en = {
   toastGuestMergeNone:
     "Nothing was uploaded. {reason} Sign out to see the guest notes in this browser.",
   toastGuestLimitFolders: "The maximum folder limit was reached.",
-  toastGuestLimitNotes: "The maximum number of notes in a folder was reached.",
+  toastGuestLimitNotes: "The maximum number of notes was reached.",
   toastGuestLimitTrash: "The trash limit was reached.",
   faqTitle: "Questions",
   faqBack: "Back to notes",
@@ -216,7 +212,7 @@ const en = {
     "Guest mode can save 1 folder, 2 notes, and 2 notes in the trash. Those notes stay only in this browser.",
   faqAccountLimitQ: "What limit do I have with an account?",
   faqAccountLimitA:
-    "An account can save 3 folders and up to 12 notes: 3 in each folder and 3 without a folder. The trash holds 5 notes. Notes sync across devices while you are signed in.",
+    "An account can save up to {notes} notes and {folders} folders. You can organize those notes in any folder or without one. The trash holds {trash} notes. Notes sync across devices while you are signed in.",
   faqGuestAfterSignInQ:
     "If I sign in and already had guest notes, where do those guest notes go?",
   faqGuestAfterSignInA:
@@ -264,7 +260,6 @@ const en = {
   errorFolderNotFound: "The destination folder does not exist.",
   errorNoteNotFound: "The note no longer exists.",
   errorFolderDepth: "Only up to {max} folder levels are allowed.",
-  errorFolderCapacity: "A folder can hold at most {max} notes.",
   errorFolderMoveCycle: "A folder cannot be moved inside itself.",
   errorFolderMoveDescendant:
     "A folder cannot be moved inside one of its subfolders.",
@@ -411,7 +406,7 @@ const es: Record<MessageKey, string> = {
   renameFolder: "Renombrar carpeta {name}",
   delete: "Eliminar",
   deleteFolder: "Eliminar carpeta {name}",
-  notesInFolder: "{count} de {max} notas",
+  notesInFolder: "{count} {unit}",
   emptyFolder: "Carpeta vacía",
   deleteFolderTitle: "¿Eliminar la carpeta «{name}»?",
   deleteFolderBody:
@@ -439,11 +434,10 @@ const es: Record<MessageKey, string> = {
   deleteNoteBody:
     "La nota irá a la papelera durante 10 días. Después se eliminará de forma indefinida, o puedes vaciar la papelera antes.",
   notesInFolderSummary:
-    "{count} de {max} {unit} en esta carpeta. Arrastra una nota hasta aquí para moverla.",
+    "{count} {unit} en esta carpeta. Arrastra una nota hasta aquí para moverla.",
   note: "nota",
   notesLower: "notas",
   newNoteInFolder: "Nueva nota en esta carpeta",
-  folderFull: "Esta carpeta alcanzó el límite de {max} notas.",
   home: "Inicio",
   emptyHeroTitle: "Tus ideas, sin ruido.",
   emptyHeroBody:
@@ -474,23 +468,20 @@ const es: Record<MessageKey, string> = {
   limitFoldersTitle: "Límite de carpetas alcanzado",
   limitFoldersGuest:
     "El modo invitado permite guardar hasta 1 carpeta en este navegador. Crea una cuenta gratuita para organizar tus notas en más carpetas.",
-  limitFoldersAccount: "Esta cuenta puede guardar hasta 3 carpetas.",
+  limitFoldersAccount: "Esta cuenta puede guardar hasta {max} carpetas.",
   limitNotesTitle: "Límite de notas alcanzado",
   limitNotesGuest:
-    "El modo invitado permite guardar hasta 2 notas en este navegador. Crea una cuenta gratuita para escribir sin límites y tener tus notas siempre contigo.",
+    "El modo invitado permite guardar hasta 2 notas en este navegador. Crea una cuenta gratuita para guardar hasta {max} notas y tenerlas siempre contigo.",
+  limitNotesAccount:
+    "Esta cuenta puede guardar hasta {max} notas. Elimina una nota que ya no necesites para liberar espacio.",
   limitTrashTitle: "Límite de la papelera alcanzado",
   limitTrashGuest:
     "El modo invitado permite guardar hasta 2 notas en la papelera. Vacía la papelera o crea una cuenta gratuita para guardar más.",
-  limitTrashAccount: "La papelera admite hasta 5 notas eliminadas.",
-  limitCapacityTitle: "La carpeta está llena",
-  limitCapacityAccount: "Una carpeta admite como máximo 3 notas.",
-  limitUnfiledCapacityTitle: "No queda espacio fuera de las carpetas",
-  limitUnfiledCapacityAccount:
-    "Puedes guardar hasta 3 notas sin carpeta. Crea o abre una carpeta para añadir más notas.",
+  limitTrashAccount: "La papelera admite hasta {max} notas eliminadas.",
   limitGeneralTitle: "Lleva tus notas más lejos",
   limitGeneralGuest:
     "Estás explorando el modo invitado: tus notas viven solo en este navegador, con espacio para 1 carpeta y 2 notas. Con una cuenta gratuita podrás guardar más y sincronizarlas.",
-  benefitMoreSpace: "Más espacio: sin el límite de invitado",
+  benefitMoreSpace: "Más espacio: hasta {notes} notas y {folders} carpetas",
   benefitSync: "Sincronización en la nube entre dispositivos",
   benefitAccess: "Acceso desde cualquier navegador con tu cuenta",
   continueAsGuest: "Seguir como invitado",
@@ -538,7 +529,7 @@ const es: Record<MessageKey, string> = {
   toastGuestMergeNone:
     "No se subió nada. {reason} Cierra sesión para ver las notas de invitado en este navegador.",
   toastGuestLimitFolders: "Se alcanzó el límite máximo de carpetas.",
-  toastGuestLimitNotes: "Se alcanzó el límite máximo de notas en una carpeta.",
+  toastGuestLimitNotes: "Se alcanzó el límite máximo de notas.",
   toastGuestLimitTrash: "Se alcanzó el límite máximo de la papelera.",
   faqTitle: "Preguntas",
   faqBack: "Volver a las notas",
@@ -547,7 +538,7 @@ const es: Record<MessageKey, string> = {
     "El modo invitado puede guardar 1 carpeta, 2 notas y 2 notas en la papelera. Esas notas viven solo en este navegador.",
   faqAccountLimitQ: "¿Qué límite tengo con una cuenta registrada?",
   faqAccountLimitA:
-    "Una cuenta puede guardar 3 carpetas y hasta 12 notas: 3 en cada carpeta y 3 sin carpeta. La papelera admite 5 notas. Las notas se sincronizan entre dispositivos mientras tienes la sesión iniciada.",
+    "Una cuenta puede guardar hasta {notes} notas y {folders} carpetas. Puedes organizar esas notas en cualquier carpeta o sin carpeta. La papelera admite {trash} notas. Las notas se sincronizan entre dispositivos mientras tienes la sesión iniciada.",
   faqGuestAfterSignInQ:
     "Si inicio sesión y tenía notas como invitado, ¿dónde quedan esas notas?",
   faqGuestAfterSignInA:
@@ -595,7 +586,6 @@ const es: Record<MessageKey, string> = {
   errorFolderNotFound: "La carpeta destino no existe.",
   errorNoteNotFound: "La nota ya no existe.",
   errorFolderDepth: "Solo se permiten hasta {max} niveles de carpetas.",
-  errorFolderCapacity: "Una carpeta admite como máximo {max} notas.",
   errorFolderMoveCycle: "Una carpeta no puede moverse dentro de sí misma.",
   errorFolderMoveDescendant:
     "Una carpeta no puede moverse dentro de una de sus subcarpetas.",

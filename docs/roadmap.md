@@ -45,8 +45,8 @@ Cuentas reales, sincronización y migración de datos locales:
 - Backend inyectado en el store (`configureNotesBackend()` /
   `createFirebaseBackend()`): el repositorio activo cambia entre
   `LocalGuestRepository` (sin sesión) y `FirebaseRepository(uid)` (con sesión).
-- Cuentas autenticadas: 3 carpetas, 3 notas por carpeta, 3 notas sin carpeta
-  (12 en total), 5 en papelera y profundidad 5. El invitado conserva 1 carpeta / 2 notas / 2 en papelera.
+- Cuentas autenticadas: 20 carpetas, 100 notas en total sin tope por carpeta,
+  100 en papelera y profundidad 5 (ADR 0025). El invitado conserva 1 carpeta / 2 notas / 2 en papelera.
 - Interfaz en inglés por defecto, con español seleccionable desde
   Configuración. El tema claro/oscuro también vive en ese menú.
 - Migración invitado → nube: si la cuenta está vacía, `importGuestSnapshot()`
@@ -88,14 +88,15 @@ Cuentas reales, sincronización y migración de datos locales:
 - Cuentas: listeners en tiempo real y caché offline de Firestore (ADR 0016).
   Un cambio en un dispositivo aparece en los demás sin recargar. Sin red, la
   cuenta guarda en el dispositivo y sincroniza al volver la conexión.
+- Guardado agrupado de ediciones y validaciones desde la sincronización en
+  tiempo real (ADR 0024).
+- Medición de retención con Firebase Analytics (ADR 0026).
 
 ### Deuda conocida / candidatos a limpieza
 
 - No hay tests de componentes (ver `docs/testing.md`).
-- `FirebaseRepository` relee la colección completa en cada validación de
-  capacidad/profundidad (necesario para mantener las reglas simples y sin
-  `exists()`/conteos en Security Rules). Si el volumen crece, valorar
-  contadores o validaciones en backend.
+- Los cupos se validan en el cliente. Antes de cobrar hará falta validarlos
+  en servidor o en las reglas de Firestore.
 - Si dos dispositivos editan la misma nota a la vez, gana el `updatedAt` más
   reciente; no hay fusión carácter a carácter.
 - La app desplegada necesita que el dominio de Vercel esté en Firebase Auth →
@@ -141,3 +142,4 @@ Cuentas reales, sincronización y migración de datos locales:
   (contexto, decisión y consecuencias), no solo aquí.
 - Si una tarea cambia de fase o se descarta, indícalo explícitamente.
 - Los pendientes sueltos, sin fase asignada, van en `docs/todo.md`.
+- El plan de retención, adquisición y monetización vive en `docs/growth-plan.md`.

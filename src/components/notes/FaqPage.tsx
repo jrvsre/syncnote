@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import { AppLogo } from "@/components/ui/AppLogo";
+import { NOTE_LIMITS } from "@/domain/notes";
 import { useI18n } from "@/lib/use-i18n";
 import type { MessageKey } from "@/lib/i18n";
 
@@ -16,6 +17,12 @@ const FAQ_ITEMS: { question: MessageKey; answer: MessageKey }[] = [
   { question: "faqMoneyQ", answer: "faqMoneyA" },
   { question: "faqMoreSpaceQ", answer: "faqMoreSpaceA" },
 ];
+
+const FAQ_LIMITS = {
+  folders: NOTE_LIMITS.ACCOUNT_MAX_FOLDERS,
+  notes: NOTE_LIMITS.ACCOUNT_MAX_NOTES,
+  trash: NOTE_LIMITS.ACCOUNT_MAX_TRASH,
+};
 
 export function FaqPage() {
   const { t } = useI18n();
@@ -41,7 +48,7 @@ export function FaqPage() {
           <section key={item.question}>
             <h2 className="text-sm font-semibold text-ink">{t(item.question)}</h2>
             <p className="mt-1.5 text-sm leading-relaxed text-muted">
-              {t(item.answer)}
+              {t(item.answer, FAQ_LIMITS)}
             </p>
           </section>
         ))}

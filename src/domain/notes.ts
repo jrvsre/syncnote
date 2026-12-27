@@ -13,14 +13,14 @@ export type { TextMark, TextMarkType } from "./formatting";
 
 export const NOTE_LIMITS = {
   MAX_FOLDER_DEPTH: 5,
-  MAX_NOTES_PER_FOLDER: 3,
   GUEST_MAX_FOLDERS: 1,
   GUEST_MAX_NOTES: 2,
   GUEST_MAX_TRASH: 2,
-  ACCOUNT_MAX_FOLDERS: 3,
-  /** 3 notes in each of the 3 folders plus 3 notes without a folder. */
-  ACCOUNT_MAX_NOTES: 12,
-  ACCOUNT_MAX_TRASH: 5,
+  ACCOUNT_MAX_FOLDERS: 20,
+  /** Total active notes, spread freely across folders and the unfiled root. */
+  ACCOUNT_MAX_NOTES: 100,
+  /** Matches the note total so any folder can be moved to an empty trash. */
+  ACCOUNT_MAX_TRASH: 100,
   MAX_FOLDER_NAME_LENGTH: 80,
   MAX_NOTE_TITLE_LENGTH: 120,
   TRASH_RETENTION_DAYS: 10,
@@ -32,9 +32,7 @@ export type UpgradeReason =
   | "general"
   | "folders"
   | "notes"
-  | "trash"
-  | "capacity"
-  | "unfiledCapacity";
+  | "trash";
 
 export interface Folder {
   id: string;
@@ -74,10 +72,9 @@ export type RuleErrorCode =
   | "GUEST_NOTE_LIMIT"
   | "GUEST_TRASH_LIMIT"
   | "ACCOUNT_FOLDER_LIMIT"
+  | "ACCOUNT_NOTE_LIMIT"
   | "ACCOUNT_TRASH_LIMIT"
   | "FOLDER_DEPTH_LIMIT"
-  | "FOLDER_CAPACITY_LIMIT"
-  | "UNFILED_CAPACITY_LIMIT"
   | "EMPTY_FOLDER_NAME"
   | "FOLDER_NAME_TOO_LONG"
   | "FOLDER_NOT_FOUND"
@@ -333,21 +330,25 @@ export function validateCreateFolder({
   return ruleOk();
 }
 
-/** Error for a folder, or the unfiled root, that already holds the maximum notes. */
-export function noteCapacityFailure(
-  folderId: string | null,
+export function noteLimitFor(isGuest: boolean): number {
+  return isGuest ? NOTE_LIMITS.GUEST_MAX_NOTES : NOTE_LIMITS.ACCOUNT_MAX_NOTES;
+}
+
+/** Error for a guest or account that would exceed its total of active notes. */
+export function noteLimitFailure(
+  isGuest: boolean,
 ): { ok: false; code: RuleErrorCode; message: string } {
-  if (folderId === null) {
+  if (isGuest) {
     return {
       ok: false,
-      code: "UNFILED_CAPACITY_LIMIT",
-      message: `Se admiten como máximo ${NOTE_LIMITS.MAX_NOTES_PER_FOLDER} notas sin carpeta.`,
+      code: "GUEST_NOTE_LIMIT",
+      message: `El modo invitado permite crear hasta ${NOTE_LIMITS.GUEST_MAX_NOTES} notas.`,
     };
   }
   return {
     ok: false,
-    code: "FOLDER_CAPACITY_LIMIT",
-    message: `Una carpeta admite como máximo ${NOTE_LIMITS.MAX_NOTES_PER_FOLDER} notas.`,
+    code: "ACCOUNT_NOTE_LIMIT",
+    message: `Una cuenta permite guardar hasta ${NOTE_LIMITS.ACCOUNT_MAX_NOTES} notas.`,
   };
 }
 
@@ -373,17 +374,8 @@ export function validateNewNote({
     }
   }
 
-  if (isGuest && activeNotes(notes).length >= NOTE_LIMITS.GUEST_MAX_NOTES) {
-    return ruleFail(
-      "GUEST_NOTE_LIMIT",
-      `El modo invitado permite crear hasta ${NOTE_LIMITS.GUEST_MAX_NOTES} notas.`,
-    );
-  }
-
-  if (
-    getNotesInFolder(notes, folderId).length >= NOTE_LIMITS.MAX_NOTES_PER_FOLDER
-  ) {
-    return noteCapacityFailure(folderId);
+  if (activeNotes(notes).length >= noteLimitFor(isGuest)) {
+    return noteLimitFailure(isGuest);
   }
 
   return ruleOk();
@@ -495,22 +487,6 @@ export function validateMoveNote({
     );
     if (!target) {
       return ruleFail("FOLDER_NOT_FOUND", "La carpeta destino no existe.");
-    }
-  }
-
-  if (targetFolderId !== note.folderId) {
-    const occupancy = notes.filter(
-      (item) =>
-        item.folderId === targetFolderId &&
-        item.id !== noteId &&
-        !isNoteTrashed(item),
-    ).length;
-    if (occupancy >= NOTE_LIMITS.MAX_NOTES_PER_FOLDER) {
-      if (targetFolderId === null) return noteCapacityFailure(null);
-      return ruleFail(
-        "FOLDER_CAPACITY_LIMIT",
-        `La carpeta destino ya tiene ${NOTE_LIMITS.MAX_NOTES_PER_FOLDER} notas.`,
-      );
     }
   }
 
@@ -664,23 +640,10 @@ export function validateRestoreFolder({
       isNoteTrashed(note),
   );
   if (
-    isGuest &&
-    activeNotes(notes).length + restoringNotes.length > NOTE_LIMITS.GUEST_MAX_NOTES
+    restoringNotes.length > 0 &&
+    activeNotes(notes).length + restoringNotes.length > noteLimitFor(isGuest)
   ) {
-    return ruleFail(
-      "GUEST_NOTE_LIMIT",
-      `El modo invitado permite crear hasta ${NOTE_LIMITS.GUEST_MAX_NOTES} notas.`,
-    );
-  }
-
-  for (const item of restoringFolders) {
-    const count = restoringNotes.filter((note) => note.folderId === item.id).length;
-    if (count > NOTE_LIMITS.MAX_NOTES_PER_FOLDER) {
-      return ruleFail(
-        "FOLDER_CAPACITY_LIMIT",
-        `Una carpeta admite como máximo ${NOTE_LIMITS.MAX_NOTES_PER_FOLDER} notas.`,
-      );
-    }
+    return noteLimitFailure(isGuest);
   }
 
   return ruleOk();
@@ -764,7 +727,6 @@ export interface RestoreNoteInput {
 }
 
 export function validateRestoreNote({
-  folders,
   notes,
   noteId,
   isGuest,
@@ -773,23 +735,8 @@ export function validateRestoreNote({
   if (!note || !isNoteTrashed(note)) {
     return ruleFail("NOTE_NOT_FOUND", "La nota ya no está en la papelera.");
   }
-  if (isGuest && activeNotes(notes).length >= NOTE_LIMITS.GUEST_MAX_NOTES) {
-    return ruleFail(
-      "GUEST_NOTE_LIMIT",
-      `El modo invitado permite crear hasta ${NOTE_LIMITS.GUEST_MAX_NOTES} notas.`,
-    );
-  }
-
-  const targetFolderId = restoreNoteFolderId(folders, note);
-  if (
-    getNotesInFolder(notes, targetFolderId).length >=
-    NOTE_LIMITS.MAX_NOTES_PER_FOLDER
-  ) {
-    if (targetFolderId === null) return noteCapacityFailure(null);
-    return ruleFail(
-      "FOLDER_CAPACITY_LIMIT",
-      `La carpeta destino ya tiene ${NOTE_LIMITS.MAX_NOTES_PER_FOLDER} notas.`,
-    );
+  if (activeNotes(notes).length >= noteLimitFor(isGuest)) {
+    return noteLimitFailure(isGuest);
   }
   return ruleOk();
 }
@@ -1000,10 +947,7 @@ export function planGuestMerge(
 
   let activeFolderCount = activeFolders(cloudFolders).length;
   let trashCount = trashedNotes(cloudNotes).length;
-  const occupancy = new Map<string | null, number>();
-  for (const note of activeNotes(cloudNotes)) {
-    occupancy.set(note.folderId, (occupancy.get(note.folderId) ?? 0) + 1);
-  }
+  let activeNoteCount = activeNotes(cloudNotes).length;
 
   const importedFolderIds = new Set<string>();
 
@@ -1051,13 +995,12 @@ export function planGuestMerge(
       blocked.add("folders");
       continue;
     }
-    const used = occupancy.get(note.folderId) ?? 0;
-    if (used >= NOTE_LIMITS.MAX_NOTES_PER_FOLDER) {
+    if (activeNoteCount >= NOTE_LIMITS.ACCOUNT_MAX_NOTES) {
       leftoverNotes.push(note);
       blocked.add("notes");
       continue;
     }
-    occupancy.set(note.folderId, used + 1);
+    activeNoteCount += 1;
     notes.push({ ...note });
   }
 

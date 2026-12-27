@@ -20,6 +20,7 @@ import {
 } from "@/domain/formatting";
 import type { EditorTextSize } from "@/domain/formatting";
 import {
+  activeFolders,
   activeNotes,
   applyFolderDeletion,
   applyFolderMove,
@@ -65,6 +66,9 @@ import { isAllowedSignupEmail } from "@/domain/email-domain";
 import { isAcceptableSignupPassword } from "@/domain/password";
 import { validateSuggestionDraft } from "@/domain/suggestions";
 import type { Suggestion } from "@/domain/suggestions";
+import { RetentionTracker } from "@/data/retention-tracker";
+
+import { NoteSaveScheduler } from "./note-save-scheduler";
 
 export const THEME_STORAGE_KEY = "mynotes:theme";
 export const SIDEBAR_STORAGE_KEY = "mynotes:sidebar";
@@ -124,6 +128,8 @@ export interface NotesState {
   startNewNote: () => void;
   updateDraftContent: (content: string, marks?: TextMark[]) => void;
   updateNoteContent: (noteId: string, content: string, marks?: TextMark[]) => void;
+  /** Saves any account edits still waiting for the autosave delay. */
+  flushPendingSaves: () => Promise<void>;
   deleteNote: (noteId: string) => Promise<void>;
   restoreNote: (noteId: string) => Promise<void>;
   restoreFolder: (folderId: string) => Promise<void>;
@@ -182,6 +188,25 @@ const pendingNoteSaves = new Map<string, number>();
 const seenRemoteFolderIds = new Set<string>();
 let connectivityBound = false;
 
+interface PendingEdit {
+  repo: NotesRepository;
+  baseline: Note;
+  content: string;
+  marks: TextMark[];
+}
+
+const pendingEdits = new NoteSaveScheduler<PendingEdit>();
+const SIGN_OUT_FLUSH_TIMEOUT_MS = 2000;
+
+function createRetentionTracker(target: NotesBackend): RetentionTracker | null {
+  if (!target.analytics) return null;
+  return new RetentionTracker(target.analytics, () =>
+    typeof window === "undefined" ? null : window.localStorage,
+  );
+}
+
+let retention = createRetentionTracker(backend);
+
 /**
  * Injects the backend used by the store.
  *
@@ -198,9 +223,11 @@ export function configureNotesBackend(nextBackend: NotesBackend): void {
   currentLoadPromise = null;
   activeRepository = null;
   stopCloudSync();
+  pendingEdits.clear();
   pendingNoteSaves.clear();
   seenRemoteFolderIds.clear();
   backend = nextBackend;
+  retention = createRetentionTracker(nextBackend);
 }
 
 function stopCloudSync(): void {
@@ -234,6 +261,15 @@ function bindConnectivity(): void {
   };
   window.addEventListener("online", refresh);
   window.addEventListener("offline", refresh);
+  const flush = () => {
+    void pendingEdits.flushAll();
+  };
+  window.addEventListener("pagehide", flush);
+  if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") flush();
+    });
+  }
 }
 
 function beginNoteSave(noteId: string): void {
@@ -384,15 +420,13 @@ function ruleFailureToUi(
   code: RuleErrorCode,
   locale: Locale,
 ): { upgradeReason?: UpgradeReason; toastMessage?: string } {
+  retention?.limitReached(code, useNotesStore.getState().user);
   if (code === "GUEST_FOLDER_LIMIT") return { upgradeReason: "folders" };
   if (code === "GUEST_NOTE_LIMIT") return { upgradeReason: "notes" };
   if (code === "GUEST_TRASH_LIMIT") return { upgradeReason: "trash" };
   if (code === "ACCOUNT_FOLDER_LIMIT") return { upgradeReason: "folders" };
   if (code === "ACCOUNT_TRASH_LIMIT") return { upgradeReason: "trash" };
-  if (code === "FOLDER_CAPACITY_LIMIT") return { upgradeReason: "capacity" };
-  if (code === "UNFILED_CAPACITY_LIMIT") {
-    return { upgradeReason: "unfiledCapacity" };
-  }
+  if (code === "ACCOUNT_NOTE_LIMIT") return { upgradeReason: "notes" };
   if (code === "EMPTY_FOLDER_NAME") {
     return { toastMessage: uiText(locale, "errorEmptyFolderName") };
   }
@@ -486,6 +520,7 @@ function loadedState(
 export const useNotesStore = create<NotesState>()((set, get) => {
   async function loadGuestSession(epoch: number): Promise<void> {
     stopCloudSync();
+    retention?.guestSession();
     const guestRepo = backend.getGuestRepository();
     activeRepository = guestRepo;
     const initial = get().authStatus === "initializing";
@@ -531,6 +566,8 @@ export const useNotesStore = create<NotesState>()((set, get) => {
   }
 
   async function applyAuthState(authUser: AuthUser | null): Promise<void> {
+    const signedInNow = get().authStatus === "guest";
+    void pendingEdits.flushAll();
     const epoch = ++sessionEpoch;
     if (get().hydrated) set({ hydrated: false });
 
@@ -571,13 +608,21 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     let cloudNotes: Note[];
     let cloudTrash: Note[];
     try {
-      await cloudRepo.purgeExpiredTrash();
-      [cloudFolders, cloudTrashedFolders, cloudNotes, cloudTrash] = await Promise.all([
-        cloudRepo.getFolders(),
-        cloudRepo.getTrashedFolders(),
-        cloudRepo.getNotes(),
-        cloudRepo.getTrashedNotes(),
-      ]);
+      if (cloudRepo.loadLibrary) {
+        const library = await cloudRepo.loadLibrary();
+        cloudFolders = activeFolders(library.folders);
+        cloudTrashedFolders = trashedFolders(library.folders);
+        cloudNotes = activeNotes(library.notes);
+        cloudTrash = trashedNotes(library.notes);
+      } else {
+        await cloudRepo.purgeExpiredTrash();
+        [cloudFolders, cloudTrashedFolders, cloudNotes, cloudTrash] = await Promise.all([
+          cloudRepo.getFolders(),
+          cloudRepo.getTrashedFolders(),
+          cloudRepo.getNotes(),
+          cloudRepo.getTrashedNotes(),
+        ]);
+      }
     } catch (error) {
       if (epoch !== sessionEpoch) return;
       console.error("No se pudieron cargar las notas de la cuenta.", error);
@@ -680,6 +725,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       guestNotesPending: guestStillLocal,
       guestMergePromptOpen: guestStillLocal,
     });
+    retention?.accountSession(authUser, { hadCloudData: !cloudEmpty, signedInNow });
     startCloudSync(cloudRepo, epoch);
   }
 
@@ -788,6 +834,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         currentLoadPromise = null;
         authUnsubscribe?.();
         bindConnectivity();
+        retention?.start();
         try {
           authUnsubscribe = backend.auth.subscribe(
             (authUser) => {
@@ -875,6 +922,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       if (folderId !== null && !state.folders.some((f) => f.id === folderId)) {
         return;
       }
+      void pendingEdits.flushAll();
       // Blank draft is discarded before navigating anywhere else.
       const draft =
         state.draft && hasSubstantiveNoteText(state.draft.content)
@@ -897,6 +945,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       const state = get();
       const note = state.notes.find((item) => item.id === noteId);
       if (!note) return;
+      void pendingEdits.flushAll();
 
       const draft =
         state.draft && hasSubstantiveNoteText(state.draft.content)
@@ -920,6 +969,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     /* -------------------------------- notes -------------------------------- */
 
     startNewNote: () => {
+      void pendingEdits.flushAll();
       const state = get();
 
       // Clicking "+" with a blank draft already open just focuses that buffer.
@@ -1042,7 +1092,14 @@ export const useNotesStore = create<NotesState>()((set, get) => {
 
       const repo = requireRepository();
       beginNoteSave(note.id);
-      repo.saveNote(note).catch((error: unknown) => {
+      const isFirstNote = state.notes.length === 0 && state.trashedNotes.length === 0;
+      repo.saveNote(note).then(() => {
+        retention?.noteWritten(state.user, isFirstNote);
+      }).catch((error: unknown) => {
+        if (pendingEdits.has(note.id)) {
+          pendingEdits.discard(note.id);
+          endNoteSave(note.id);
+        }
         const current = get();
         const currentNote = current.notes.find((item) => item.id === note.id);
         set({
@@ -1056,6 +1113,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
           },
         });
         if (isDomainRuleError(error)) {
+          retention?.limitReached(error.code, state.user);
           if (error.code === "GUEST_NOTE_LIMIT") {
             set({ upgradeModal: { reason: "notes" } });
             return;
@@ -1064,8 +1122,8 @@ export const useNotesStore = create<NotesState>()((set, get) => {
             set({ upgradeModal: { reason: "folders" } });
             return;
           }
-          if (error.code === "UNFILED_CAPACITY_LIMIT") {
-            set({ upgradeModal: { reason: "unfiledCapacity" } });
+          if (error.code === "ACCOUNT_NOTE_LIMIT") {
+            set({ upgradeModal: { reason: "notes" } });
             return;
           }
           toast.error(error.message);
@@ -1106,47 +1164,74 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         ),
       });
 
+      retention?.noteWritten(state.user, false);
+
       const repo = requireRepository();
-      beginNoteSave(noteId);
-      repo.saveNote({ id: noteId, content, marks: nextMarks }).catch((error: unknown) => {
-        const current = get();
-        const currentNote = current.notes.find((note) => note.id === noteId);
-        // Only roll back if the user has not typed something newer meanwhile.
-        if (
-          currentNote &&
-          currentNote.content === content &&
-          currentNote.marks === nextMarks
-        ) {
-          set({
-            notes: current.notes.map((note) =>
-              note.id === noteId
-                ? {
-                    ...note,
-                    content: existing.content,
-                    marks: existing.marks,
-                    updatedAt: existing.updatedAt,
-                  }
-                : note,
-            ),
+      const waiting = pendingEdits.get(noteId);
+      if (!waiting) beginNoteSave(noteId);
+      const edit: PendingEdit = {
+        repo,
+        baseline: waiting?.baseline ?? existing,
+        content,
+        marks: nextMarks,
+      };
+      const save = (pending: PendingEdit) =>
+        pending.repo
+          .saveNote({ id: noteId, content: pending.content, marks: pending.marks })
+          .then(() => undefined)
+          .catch((error: unknown) => {
+            if (activeRepository !== pending.repo) return;
+            const current = get();
+            const currentNote = current.notes.find((note) => note.id === noteId);
+            const newer = pendingEdits.get(noteId);
+            if (newer) {
+              newer.baseline = pending.baseline;
+            } else if (
+              // Only roll back if the user has not typed something newer meanwhile.
+              currentNote &&
+              currentNote.content === pending.content &&
+              currentNote.marks === pending.marks
+            ) {
+              set({
+                notes: current.notes.map((note) =>
+                  note.id === noteId
+                    ? {
+                        ...note,
+                        content: pending.baseline.content,
+                        marks: pending.baseline.marks,
+                        updatedAt: pending.baseline.updatedAt,
+                      }
+                    : note,
+                ),
+              });
+            }
+            if (isDomainRuleError(error)) {
+              const ui = ruleFailureToUi(error.code, get().language);
+              if (ui.upgradeReason) {
+                set({ upgradeModal: { reason: ui.upgradeReason } });
+              } else {
+                toast.error(ui.toastMessage ?? error.message);
+              }
+            } else {
+              toast.error(t(get().language, "toastSaveChange"));
+            }
+          })
+          .finally(() => {
+            endNoteSave(noteId);
           });
-        }
-        if (isDomainRuleError(error)) {
-          const ui = ruleFailureToUi(error.code, get().language);
-          if (ui.upgradeReason) {
-            set({ upgradeModal: { reason: ui.upgradeReason } });
-          } else {
-            toast.error(ui.toastMessage ?? error.message);
-          }
-        } else {
-          toast.error(t(get().language, "toastSaveChange"));
-        }
-      }).finally(() => {
-        endNoteSave(noteId);
-      });
+
+      if (isGuestSession(state)) {
+        void save(edit);
+        return;
+      }
+      pendingEdits.schedule(noteId, edit, save);
     },
+
+    flushPendingSaves: () => pendingEdits.flushAll(),
 
     deleteNote: async (noteId) => {
       const state = get();
+      void pendingEdits.flushAll();
       const note = state.notes.find((item) => item.id === noteId);
       if (!note) return;
 
@@ -1219,6 +1304,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
 
     restoreNote: async (noteId) => {
       const state = get();
+      void pendingEdits.flushAll();
       const note = state.trashedNotes.find((item) => item.id === noteId);
       if (!note) return;
       const repo = requireRepository();
@@ -1273,6 +1359,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
 
     restoreFolder: async (folderId) => {
       const state = get();
+      void pendingEdits.flushAll();
       if (!state.trashedFolders.some((folder) => folder.id === folderId)) return;
       const repo = requireRepository();
       const allFolders = [...state.folders, ...state.trashedFolders];
@@ -1327,6 +1414,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
 
     deleteNoteForever: async (noteId) => {
       const state = get();
+      void pendingEdits.flushAll();
       if (!state.trashedNotes.some((item) => item.id === noteId)) return;
       const repo = requireRepository();
       const previous = {
@@ -1366,6 +1454,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
 
     deleteFolderForever: async (folderId) => {
       const state = get();
+      void pendingEdits.flushAll();
       if (!state.trashedFolders.some((folder) => folder.id === folderId)) return;
       const repo = requireRepository();
       const removed = new Set<string>();
@@ -1399,6 +1488,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
 
     emptyTrash: async () => {
       const state = get();
+      void pendingEdits.flushAll();
       if (state.trashedNotes.length === 0 && state.trashedFolders.length === 0) {
         return;
       }
@@ -1420,6 +1510,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
 
     createFolder: async (parentId, name) => {
       const state = get();
+      void pendingEdits.flushAll();
       const repo = requireRepository();
       const trimmedName = (name ?? t(state.language, "defaultFolderName")).trim();
 
@@ -1490,6 +1581,9 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       } catch (error: unknown) {
         set(previous);
         if (isDomainRuleError(error)) {
+          if (error.code === "GUEST_FOLDER_LIMIT" || error.code === "GUEST_NOTE_LIMIT") {
+            retention?.limitReached(error.code, state.user);
+          }
           if (error.code === "GUEST_FOLDER_LIMIT") {
             set({ upgradeModal: { reason: "folders" } });
           } else if (error.code === "GUEST_NOTE_LIMIT") {
@@ -1509,6 +1603,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
 
     renameFolder: async (folderId, name) => {
       const state = get();
+      void pendingEdits.flushAll();
       const existing = state.folders.find((folder) => folder.id === folderId);
       if (!existing) return false;
       const repo = requireRepository();
@@ -1546,6 +1641,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
 
     deleteFolder: async (folderId) => {
       const state = get();
+      void pendingEdits.flushAll();
       const existing = state.folders.find((folder) => folder.id === folderId);
       if (!existing) return;
       const repo = requireRepository();
@@ -1637,6 +1733,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
 
     moveNote: async (noteId, targetFolderId, targetNoteId = null) => {
       const state = get();
+      void pendingEdits.flushAll();
       const note = state.notes.find((item) => item.id === noteId);
       if (!note) return;
       const repo = requireRepository();
@@ -1718,7 +1815,12 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       });
 
       try {
-        await Promise.all(changed.map((item) => repo.saveNote(item)));
+        const cloudRepo = repo as CloudNotesRepository;
+        if (!isGuestSession(state) && cloudRepo.saveNotePlacements) {
+          await cloudRepo.saveNotePlacements(changed);
+        } else {
+          await Promise.all(changed.map((item) => repo.saveNote(item)));
+        }
       } catch (error: unknown) {
         set(previous);
         toast.error(
@@ -1732,6 +1834,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
 
     moveFolder: async (folderId, parentId) => {
       const state = get();
+      void pendingEdits.flushAll();
       const folder = state.folders.find((item) => item.id === folderId);
       if (!folder) return;
       if (folder.parentId === parentId) return;
@@ -1952,6 +2055,15 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       if (get().authBusy) return;
       set({ authBusy: true, guestMergePromptOpen: false, guestNotesPending: false });
       try {
+        // Offline writes stay queued in Firestore, so do not block sign-out on them.
+        let timeout: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([
+          pendingEdits.flushAll(),
+          new Promise<void>((resolve) => {
+            timeout = setTimeout(resolve, SIGN_OUT_FLUSH_TIMEOUT_MS);
+          }),
+        ]);
+        clearTimeout(timeout);
         await backend.auth.signOut();
       } catch (error: unknown) {
         set({ authBusy: false });
@@ -2034,4 +2146,3 @@ export const useNotesStore = create<NotesState>()((set, get) => {
 
 /** Maximum depth constant re-exported for UI hints. */
 export const FOLDER_DEPTH_LIMIT = NOTE_LIMITS.MAX_FOLDER_DEPTH;
-export const NOTES_PER_FOLDER_LIMIT = NOTE_LIMITS.MAX_NOTES_PER_FOLDER;

@@ -2,7 +2,9 @@ import { FirestoreAccountActivity } from "./account-activity";
 import type { AccountActivityStore } from "./account-activity";
 import { FirestoreAdminAccounts } from "./admin-accounts";
 import type { AdminAccountStore } from "./admin-accounts";
+import type { AnalyticsService } from "./analytics";
 import type { AuthService } from "./auth-service";
+import { FirebaseAnalyticsService } from "./firebase-analytics";
 import { FirebaseAuthService } from "./firebase-auth";
 import { FirebaseRepository } from "./FirebaseRepository";
 import { WebFirestoreDriver } from "./firestore-web-driver";
@@ -26,6 +28,7 @@ export interface NotesBackend {
   accountActivity?: AccountActivityStore;
   suggestions?: SuggestionStore;
   adminAccounts?: AdminAccountStore;
+  analytics?: AnalyticsService;
 }
 
 /** Production backend: Firebase Auth + Cloud Firestore. */
@@ -39,6 +42,7 @@ export function createFirebaseBackend(): NotesBackend {
     accountActivity,
     suggestions: new FirestoreSuggestionStore(driver),
     adminAccounts: new FirestoreAdminAccounts(driver, accountActivity),
+    analytics: new FirebaseAnalyticsService(),
     getGuestRepository() {
       if (!guestRepository) {
         guestRepository = getLocalGuestRepository();

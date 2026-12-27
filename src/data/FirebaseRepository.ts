@@ -16,7 +16,7 @@ import {
   isNoteTrashed,
   NOTE_LIMITS,
   nextNotePosition,
-  noteCapacityFailure,
+  noteLimitFailure,
   purgeTrashSnapshot,
   restoreNoteFolderId,
   trashedFolders,
@@ -34,6 +34,7 @@ import {
 import type { Folder, Note, TextMark } from "@/domain/notes";
 
 import type { FirestoreDoc, FirestoreDriver, FirestoreWrite, StoredRecord } from "./firestore-driver";
+import { LiveCollectionDriver } from "./live-collection-driver";
 import type {
   CloudLibrarySnapshot,
   CloudNotesRepository,
@@ -156,7 +157,7 @@ export class FirebaseRepository implements CloudNotesRepository {
     options: FirebaseRepositoryOptions = {},
   ) {
     if (!userId) throw new Error("Se requiere un userId para el repositorio.");
-    this.driver = driver;
+    this.driver = new LiveCollectionDriver(driver);
     this.foldersPath = `users/${userId}/folders`;
     this.notesPath = `users/${userId}/notes`;
     this.now = options.now ?? (() => new Date().toISOString());
@@ -164,7 +165,7 @@ export class FirebaseRepository implements CloudNotesRepository {
   }
 
   /**
-   * Serializes mutations so rapid edits (e.g. every keystroke) reach Firestore
+   * Serializes mutations so consecutive edits reach Firestore
    * in call order and a later save can never be overwritten by an earlier one.
    */
   private enqueue<T>(operation: () => Promise<T>): Promise<T> {
@@ -193,6 +194,15 @@ export class FirebaseRepository implements CloudNotesRepository {
   }
 
   async purgeExpiredTrash(now = this.now()): Promise<void> {
+    await this.readLibrary(now);
+  }
+
+  async loadLibrary(): Promise<GuestSnapshot> {
+    return this.readLibrary();
+  }
+
+  /** Reads both collections once and drops expired trash. */
+  private async readLibrary(now = this.now()): Promise<GuestSnapshot> {
     const [folders, notes] = await Promise.all([
       this.listAllFolders(),
       this.listAllNotes(),
@@ -220,24 +230,23 @@ export class FirebaseRepository implements CloudNotesRepository {
         });
       }
     }
-    if (writes.length > 0) await this.driver.commit(writes);
+    if (writes.length === 0) return { folders, notes };
+    await this.driver.commit(writes);
+    return purged;
   }
 
   async getNotes(folderId?: string | null): Promise<Note[]> {
-    await this.purgeExpiredTrash();
-    const notes = activeNotes(await this.listAllNotes());
+    const notes = activeNotes((await this.readLibrary()).notes);
     if (folderId === undefined) return notes;
     return notes.filter((note) => note.folderId === folderId);
   }
 
   async getTrashedNotes(): Promise<Note[]> {
-    await this.purgeExpiredTrash();
-    return trashedNotes(await this.listAllNotes());
+    return trashedNotes((await this.readLibrary()).notes);
   }
 
   async getTrashedFolders(): Promise<Folder[]> {
-    await this.purgeExpiredTrash();
-    return trashedFolders(await this.listAllFolders());
+    return trashedFolders((await this.readLibrary()).folders);
   }
 
   subscribeLibrary(
@@ -363,11 +372,7 @@ export class FirebaseRepository implements CloudNotesRepository {
 
   async deleteFolder(id: string): Promise<void> {
     return this.enqueue(async () => {
-      await this.purgeExpiredTrash();
-      const [folders, notes] = await Promise.all([
-        this.listAllFolders(),
-        this.listAllNotes(),
-      ]);
+      const { folders, notes } = await this.readLibrary();
       if (!folders.some((folder) => folder.id === id && !isFolderTrashed(folder))) {
         return;
       }
@@ -427,11 +432,7 @@ export class FirebaseRepository implements CloudNotesRepository {
 
   async restoreFolder(id: string): Promise<void> {
     return this.enqueue(async () => {
-      await this.purgeExpiredTrash();
-      const [folders, notes] = await Promise.all([
-        this.listAllFolders(),
-        this.listAllNotes(),
-      ]);
+      const { folders, notes } = await this.readLibrary();
       const rule = validateRestoreFolder({
         folders,
         notes,
@@ -528,11 +529,7 @@ export class FirebaseRepository implements CloudNotesRepository {
 
   async saveNote(input: Partial<Note>): Promise<Note> {
     return this.enqueue(async () => {
-      await this.purgeExpiredTrash();
-      const [folders, allNotes] = await Promise.all([
-        this.listAllFolders(),
-        this.listAllNotes(),
-      ]);
+      const { folders, notes: allNotes } = await this.readLibrary();
       const notes = activeNotes(allNotes);
       const existing = input.id
         ? allNotes.find((note) => note.id === input.id)
@@ -625,6 +622,45 @@ export class FirebaseRepository implements CloudNotesRepository {
     });
   }
 
+  async saveNotePlacements(
+    placements: readonly Pick<Note, "id" | "folderId" | "position">[],
+  ): Promise<void> {
+    if (placements.length === 0) return;
+    return this.enqueue(async () => {
+      const { folders, notes: allNotes } = await this.readLibrary();
+      const byId = new Map(activeNotes(allNotes).map((note) => [note.id, note]));
+      const timestamp = this.now();
+      const writes: FirestoreWrite[] = [];
+      for (const placement of placements) {
+        const existing = byId.get(placement.id);
+        if (!existing) {
+          throw new DomainRuleError("NOTE_NOT_FOUND", "La nota ya no existe.");
+        }
+        if (placement.folderId !== existing.folderId) {
+          const rule = validateMoveNote({
+            folders,
+            notes: [existing],
+            noteId: existing.id,
+            targetFolderId: placement.folderId,
+          });
+          if (!rule.ok) throw new DomainRuleError(rule.code, rule.message);
+        }
+        writes.push({
+          type: "set",
+          path: this.notesPath,
+          id: existing.id,
+          data: toNoteData({
+            ...existing,
+            folderId: placement.folderId,
+            position: placement.position,
+            updatedAt: timestamp,
+          }),
+        });
+      }
+      await this.driver.commit(writes);
+    });
+  }
+
   async deleteNote(id: string): Promise<void> {
     return this.enqueue(async () => {
       const notes = await this.listAllNotes();
@@ -645,11 +681,9 @@ export class FirebaseRepository implements CloudNotesRepository {
 
   async restoreNote(id: string): Promise<Note> {
     return this.enqueue(async () => {
-      await this.purgeExpiredTrash();
-      const [folders, notes] = await Promise.all([
-        this.getFolders(),
-        this.listAllNotes(),
-      ]);
+      const library = await this.readLibrary();
+      const folders = activeFolders(library.folders);
+      const notes = library.notes;
       const existing = notes.find((note) => note.id === id);
       const rule = validateRestoreNote({
         folders,
@@ -781,7 +815,7 @@ export class FirebaseRepository implements CloudNotesRepository {
 
       const noteIds = new Set<string>();
       const normalizedMarks = new Map<string, TextMark[]>();
-      const occupancy = new Map<string | null, number>();
+      let activeCount = 0;
       for (const note of snapshot.notes) {
         if (noteIds.has(note.id)) {
           throw new DomainRuleError(
@@ -819,14 +853,13 @@ export class FirebaseRepository implements CloudNotesRepository {
         }
         normalizedMarks.set(note.id, marks);
 
-        const count = isNoteTrashed(note)
-          ? (occupancy.get(note.folderId) ?? 0)
-          : (occupancy.get(note.folderId) ?? 0) + 1;
-        if (!isNoteTrashed(note) && count > NOTE_LIMITS.MAX_NOTES_PER_FOLDER) {
-          const failure = noteCapacityFailure(note.folderId);
-          throw new DomainRuleError(failure.code, failure.message);
+        if (!isNoteTrashed(note)) {
+          activeCount += 1;
+          if (activeCount > NOTE_LIMITS.ACCOUNT_MAX_NOTES) {
+            const failure = noteLimitFailure(false);
+            throw new DomainRuleError(failure.code, failure.message);
+          }
         }
-        occupancy.set(note.folderId, count);
       }
 
       const writes: FirestoreWrite[] = [];

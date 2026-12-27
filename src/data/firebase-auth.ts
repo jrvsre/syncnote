@@ -17,11 +17,19 @@ import { authErrorMessage, getAuthErrorCode } from "./auth-errors";
 import type { AuthService, AuthUser } from "./auth-service";
 import { getFirebaseAuth } from "./firebase-client";
 
+function toIso(value: string | undefined): string | null {
+  const time = value ? Date.parse(value) : Number.NaN;
+  return Number.isFinite(time) ? new Date(time).toISOString() : null;
+}
+
 function toAuthUser(user: User): AuthUser {
   return {
     uid: user.uid,
     email: user.email,
     displayName: user.displayName,
+    createdAt: toIso(user.metadata.creationTime),
+    lastSignInAt: toIso(user.metadata.lastSignInTime),
+    provider: user.providerData[0]?.providerId ?? null,
   };
 }
 

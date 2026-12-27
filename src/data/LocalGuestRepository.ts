@@ -10,7 +10,6 @@ import {
   isFolderTrashed,
   isNoteTrashed,
   nextNotePosition,
-  noteCapacityFailure,
   NOTE_LIMITS,
   purgeTrashSnapshot,
   restoreNoteFolderId,
@@ -340,16 +339,6 @@ export class LocalGuestRepository implements GuestRepository {
             "La carpeta destino no existe.",
           );
         }
-        const occupancy = snapshot.notes.filter(
-          (note) =>
-            note.folderId === nextFolderId &&
-            note.id !== existing.id &&
-            !isNoteTrashed(note),
-        ).length;
-        if (occupancy >= NOTE_LIMITS.MAX_NOTES_PER_FOLDER) {
-          const failure = noteCapacityFailure(nextFolderId);
-          throw new DomainRuleError(failure.code, failure.message);
-        }
       }
 
       const nextContent = input.content ?? existing.content;
@@ -409,15 +398,6 @@ export class LocalGuestRepository implements GuestRepository {
         "GUEST_NOTE_LIMIT",
         `El modo invitado permite crear hasta ${NOTE_LIMITS.GUEST_MAX_NOTES} notas.`,
       );
-    }
-
-    if (
-      snapshot.notes.filter(
-        (note) => note.folderId === folderId && !isNoteTrashed(note),
-      ).length >= NOTE_LIMITS.MAX_NOTES_PER_FOLDER
-    ) {
-      const failure = noteCapacityFailure(folderId);
-      throw new DomainRuleError(failure.code, failure.message);
     }
 
     const id = input.id ?? this.newId();

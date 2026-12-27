@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { NOTE_LIMITS } from "@/domain/notes";
 import type { Folder, Note } from "@/domain/notes";
 
 import { FirebaseRepository } from "./FirebaseRepository";
@@ -173,82 +174,116 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
     );
   });
 
-  it("enforces the 3 notes per folder capacity on create and move", async () => {
+  it("enforces the account note total on create and restore", async () => {
     const repo = createRepo();
-    const target = await repo.createFolder("Llena");
-    const rootNote = await repo.saveNote({ content: "Raíz" });
-    for (let i = 1; i <= 3; i += 1) {
-      await repo.saveNote({ folderId: target.id, content: `N${i}` });
+    const seeded = Array.from(
+      { length: NOTE_LIMITS.ACCOUNT_MAX_NOTES },
+      (_, index) => note(`seed-${index}`, "f1", { position: index }),
+    );
+    await repo.importGuestSnapshot({
+      folders: [folder("f1")],
+      notes: [...seeded, note("trashed", null, { deletedAt: "2026-01-01T10:00:00.000Z" })],
+    });
+
+    await expect(
+      repo.saveNote({ folderId: "f1", content: "Otra" }),
+    ).rejects.toMatchObject({ code: "ACCOUNT_NOTE_LIMIT" });
+    await expect(repo.saveNote({ content: "Raíz" })).rejects.toMatchObject({
+      code: "ACCOUNT_NOTE_LIMIT",
+    });
+    await expect(repo.restoreNote("trashed")).rejects.toMatchObject({
+      code: "ACCOUNT_NOTE_LIMIT",
+    });
+    await expect(
+      repo.saveNote({ id: "seed-0", folderId: null, content: "Editada" }),
+    ).resolves.toMatchObject({ folderId: null, content: "Editada" });
+
+    expect(await repo.getNotes()).toHaveLength(NOTE_LIMITS.ACCOUNT_MAX_NOTES);
+  });
+
+  it("limits authenticated accounts to their folder quota", async () => {
+    const repo = createRepo();
+    for (let i = 0; i < NOTE_LIMITS.ACCOUNT_MAX_FOLDERS; i += 1) {
+      await repo.createFolder(`Carpeta ${i}`);
     }
 
-    await expect(
-      repo.saveNote({ folderId: target.id, content: "Cuarta" }),
-    ).rejects.toMatchObject({ code: "FOLDER_CAPACITY_LIMIT" });
-    await expect(
-      repo.saveNote({ id: rootNote.id, folderId: target.id }),
-    ).rejects.toMatchObject({ code: "FOLDER_CAPACITY_LIMIT" });
-
-    expect(await repo.getNotes(target.id)).toHaveLength(3);
-  });
-
-  it("enforces the 3 unfiled notes capacity on create, move, and restore", async () => {
-    const repo = createRepo();
-    const target = await repo.createFolder("Carpeta");
-    const filed = await repo.saveNote({ folderId: target.id, content: "Dentro" });
-    const trashed = await repo.saveNote({ content: "Papelera" });
-    await repo.deleteNote(trashed.id);
-    const first = await repo.saveNote({ content: "R1" });
-    await repo.saveNote({ content: "R2" });
-    await repo.saveNote({ content: "R3" });
-
-    await expect(repo.saveNote({ content: "R4" })).rejects.toMatchObject({
-      code: "UNFILED_CAPACITY_LIMIT",
-    });
-    await expect(
-      repo.saveNote({ id: filed.id, folderId: null }),
-    ).rejects.toMatchObject({ code: "UNFILED_CAPACITY_LIMIT" });
-    await expect(repo.restoreNote(trashed.id)).rejects.toMatchObject({
-      code: "UNFILED_CAPACITY_LIMIT",
-    });
-    await expect(
-      repo.saveNote({ id: first.id, content: "R1 editada" }),
-    ).resolves.toMatchObject({ content: "R1 editada" });
-
-    expect(await repo.getNotes(null)).toHaveLength(3);
-  });
-
-  it("limits authenticated accounts to 3 folders", async () => {
-    const repo = createRepo();
-    await repo.createFolder("Uno");
-    await repo.createFolder("Dos");
-    await repo.createFolder("Tres");
-
-    await expect(repo.createFolder("Cuatro")).rejects.toMatchObject({
+    await expect(repo.createFolder("Otra")).rejects.toMatchObject({
       code: "ACCOUNT_FOLDER_LIMIT",
     });
-    expect(await repo.getFolders()).toHaveLength(3);
+    expect(await repo.getFolders()).toHaveLength(NOTE_LIMITS.ACCOUNT_MAX_FOLDERS);
   });
 
-  it("limits authenticated trash to 5 notes", async () => {
+  it("limits authenticated trash to its quota", async () => {
     const repo = createRepo();
-    const target = await repo.createFolder("Carpeta");
-    const notes = [];
-    for (let i = 1; i <= 6; i += 1) {
-      notes.push(
-        await repo.saveNote({
-          folderId: i <= 3 ? target.id : null,
-          content: `N${i}`,
-        }),
-      );
-    }
-    for (let i = 0; i < 5; i += 1) {
-      await repo.deleteNote(notes[i].id);
-    }
-    await expect(repo.deleteNote(notes[5].id)).rejects.toMatchObject({
+    const trash = Array.from(
+      { length: NOTE_LIMITS.ACCOUNT_MAX_TRASH },
+      (_, index) =>
+        note(`t-${index}`, null, { deletedAt: "2026-01-01T10:00:00.000Z" }),
+    );
+    await repo.importGuestSnapshot({ folders: [], notes: [...trash, note("live")] });
+
+    await expect(repo.deleteNote("live")).rejects.toMatchObject({
       code: "ACCOUNT_TRASH_LIMIT",
     });
-    expect(await repo.getTrashedNotes()).toHaveLength(5);
+    expect(await repo.getTrashedNotes()).toHaveLength(NOTE_LIMITS.ACCOUNT_MAX_TRASH);
     expect(await repo.getNotes()).toHaveLength(1);
+  });
+
+  it("loads the whole library with one read per collection", async () => {
+    const repo = createRepo();
+    await repo.importGuestSnapshot({
+      folders: [folder("f1")],
+      notes: [note("n1", "f1")],
+    });
+    const list = vi.spyOn(driver, "list");
+
+    const library = await repo.loadLibrary();
+    expect(library.folders.map((item) => item.id)).toEqual(["f1"]);
+    expect(library.notes.map((item) => item.id)).toEqual(["n1"]);
+    expect(list).toHaveBeenCalledTimes(2);
+    list.mockRestore();
+  });
+
+  it("validates saves against the live snapshot instead of re-reading", async () => {
+    const repo = createRepo();
+    const created = await repo.saveNote({ content: "Hola" });
+    await new Promise<void>((resolve) => {
+      repo.subscribeLibrary(() => resolve());
+    });
+    const list = vi.spyOn(driver, "list");
+    await repo.getNotes();
+    expect(list).not.toHaveBeenCalled();
+    list.mockRestore();
+
+    await repo.saveNote({ id: created.id, content: "Hola mundo" });
+    const target = await repo.createFolder("Carpeta");
+    await repo.saveNote({ id: created.id, folderId: target.id });
+    await repo.deleteNote(created.id);
+    await repo.restoreNote(created.id);
+
+    expect(await repo.getNotes(target.id)).toMatchObject([
+      { id: created.id, content: "Hola mundo" },
+    ]);
+  });
+
+  it("saves several note placements in one batch and keeps their content", async () => {
+    const repo = createRepo();
+    const target = await repo.createFolder("Carpeta");
+    const a = await repo.saveNote({ content: "A" });
+    const b = await repo.saveNote({ content: "B" });
+    const commit = vi.spyOn(driver, "commit");
+
+    await repo.saveNotePlacements([
+      { id: a.id, folderId: target.id, position: 0 },
+      { id: b.id, folderId: null, position: 0 },
+    ]);
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(await repo.getNotes(target.id)).toMatchObject([{ id: a.id, content: "A" }]);
+    commit.mockRestore();
+
+    await expect(
+      repo.saveNotePlacements([{ id: "missing", folderId: null, position: 0 }]),
+    ).rejects.toMatchObject({ code: "NOTE_NOT_FOUND" });
   });
 
   it("notifies subscribers when another writer updates the library", async () => {
@@ -397,10 +432,11 @@ describe("FirebaseRepository guest snapshot import", () => {
     expect(await repo.getNotes()).toEqual([]);
   });
 
-  it("counts notes per folder when validating snapshots", async () => {
+  it("counts the note total when validating snapshots", async () => {
     const repo = createRepo();
-    const notes = Array.from({ length: 6 }, (_, index) =>
-      note(`n${index + 1}`, "f1", { position: index }),
+    const notes = Array.from(
+      { length: NOTE_LIMITS.ACCOUNT_MAX_NOTES + 1 },
+      (_, index) => note(`n${index + 1}`, index % 2 ? "f1" : null, { position: index }),
     );
 
     await expect(
@@ -408,13 +444,6 @@ describe("FirebaseRepository guest snapshot import", () => {
         folders: [folder("f1")],
         notes,
       }),
-    ).rejects.toMatchObject({ code: "FOLDER_CAPACITY_LIMIT" });
-
-    await expect(
-      repo.importGuestSnapshot({
-        folders: [],
-        notes: notes.map((item) => ({ ...item, folderId: null })),
-      }),
-    ).rejects.toMatchObject({ code: "UNFILED_CAPACITY_LIMIT" });
+    ).rejects.toMatchObject({ code: "ACCOUNT_NOTE_LIMIT" });
   });
 });

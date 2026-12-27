@@ -11,6 +11,7 @@ vi.mock("sonner", () => ({
 import { toast } from "sonner";
 
 import { FirestoreAccountActivity } from "@/data/account-activity";
+import type { AnalyticsEvent } from "@/data/analytics";
 import type { AuthService, AuthUser } from "@/data/auth-service";
 import type { NotesBackend } from "@/data/backend";
 import { FirebaseRepository } from "@/data/FirebaseRepository";
@@ -20,7 +21,7 @@ import {
   type StorageLike,
 } from "@/data/LocalGuestRepository";
 import { MemoryFirestoreDriver } from "@/data/MemoryFirestoreDriver";
-import { getNotesInFolder } from "@/domain/notes";
+import { getNotesInFolder, NOTE_LIMITS } from "@/domain/notes";
 import type { Folder, Note } from "@/domain/notes";
 import {
   configureNotesBackend,
@@ -764,9 +765,9 @@ describe("cloud accounts and guest migration", () => {
   it("uploads guest notes that fit and keeps the rest in the browser", async () => {
     await freshStore();
     const cloud = ctx.cloudFor("email-uid");
-    await cloud.createFolder("Uno");
-    await cloud.createFolder("Dos");
-    await cloud.createFolder("Tres");
+    for (let i = 0; i < NOTE_LIMITS.ACCOUNT_MAX_FOLDERS; i += 1) {
+      await cloud.createFolder(`Carpeta ${i}`);
+    }
     const folderId = (await useNotesStore
       .getState()
       .createFolder(null, "Local")) as string;
@@ -790,7 +791,7 @@ describe("cloud accounts and guest migration", () => {
     );
   });
 
-  it("drops guest quotas for authenticated accounts but keeps folder capacity", async () => {
+  it("drops guest quotas for authenticated accounts and enforces the account totals", async () => {
     await freshStore({
       uid: "user-1",
       email: "user@example.com",
@@ -798,43 +799,30 @@ describe("cloud accounts and guest migration", () => {
     });
     expect(useNotesStore.getState().authStatus).toBe("authenticated");
 
-    const firstFolder = await useNotesStore.getState().createFolder(null, "Uno");
-    const secondFolder = await useNotesStore.getState().createFolder(null, "Dos");
-    const thirdFolder = await useNotesStore.getState().createFolder(null, "Tres");
-    expect(firstFolder).toBeTruthy();
-    expect(secondFolder).toBeTruthy();
-    expect(thirdFolder).toBeTruthy();
-    const fourthFolder = await useNotesStore.getState().createFolder(null, "Cuatro");
-    expect(fourthFolder).toBeNull();
+    const folderIds: string[] = [];
+    for (let i = 0; i < NOTE_LIMITS.ACCOUNT_MAX_FOLDERS; i += 1) {
+      const id = await useNotesStore.getState().createFolder(null, `Carpeta ${i}`);
+      expect(id).toBeTruthy();
+      folderIds.push(id as string);
+    }
+    const extraFolder = await useNotesStore.getState().createFolder(null, "Otra");
+    expect(extraFolder).toBeNull();
     expect(useNotesStore.getState().upgradeModal).toEqual({ reason: "folders" });
     useNotesStore.getState().closeUpgradeModal();
     useNotesStore.getState().setRenamingFolderId(null);
-    useNotesStore.getState().selectFolder(firstFolder as string);
+    useNotesStore.getState().selectFolder(folderIds[0]);
 
-    typeNewNote("N1");
-    typeNewNote("N2");
-    typeNewNote("N3");
+    for (let i = 0; i < NOTE_LIMITS.ACCOUNT_MAX_NOTES; i += 1) {
+      typeNewNote(`N${i}`);
+    }
     const state = useNotesStore.getState();
-    expect(state.notes).toHaveLength(3);
+    expect(state.notes).toHaveLength(NOTE_LIMITS.ACCOUNT_MAX_NOTES);
     expect(state.upgradeModal).toBeNull();
 
-    typeNewNote("N4");
-    expect(useNotesStore.getState().notes).toHaveLength(3);
-    expect(useNotesStore.getState().upgradeModal).toEqual({ reason: "capacity" });
-    useNotesStore.getState().closeUpgradeModal();
-
     useNotesStore.getState().selectFolder(null);
-    typeNewNote("R1");
-    typeNewNote("R2");
-    typeNewNote("R3");
-    expect(useNotesStore.getState().notes).toHaveLength(6);
-    expect(useNotesStore.getState().upgradeModal).toBeNull();
-
-    typeNewNote("R4");
-    expect(useNotesStore.getState().notes).toHaveLength(6);
-    expect(useNotesStore.getState().upgradeModal).toEqual({
-      reason: "unfiledCapacity",
-    });
+    useNotesStore.getState().startNewNote();
+    expect(useNotesStore.getState().draft).toBeNull();
+    expect(useNotesStore.getState().upgradeModal).toEqual({ reason: "notes" });
   });
 
   it("keeps a single copy of a note restored while realtime sync is active", async () => {
@@ -874,11 +862,89 @@ describe("cloud accounts and guest migration", () => {
       expect(await ctx.cloudFor("user-2").getNotes()).toHaveLength(1);
     });
     useNotesStore.getState().updateNoteContent(note.id, "Editada en la nube");
+    await useNotesStore.getState().flushPendingSaves();
 
-    await vi.waitFor(async () => {
-      const remote = await ctx.cloudFor("user-2").getNotes();
-      expect(remote[0]?.content).toBe("Editada en la nube");
+    const remote = await ctx.cloudFor("user-2").getNotes();
+    expect(remote[0]?.content).toBe("Editada en la nube");
+  });
+
+  it("groups rapid account edits into one cloud write", async () => {
+    await freshStore({ uid: "user-batch", email: "b@example.com", displayName: null });
+    const note = typeNewNote("A");
+    await vi.waitFor(() => {
+      expect(ctx.driver.dump("users/user-batch/notes")[note.id]).toBeDefined();
     });
+    const write = vi.spyOn(ctx.driver, "set");
+
+    for (const content of ["AB", "ABC", "ABCD"]) {
+      useNotesStore.getState().updateNoteContent(note.id, content);
+    }
+    expect(useNotesStore.getState().notes[0]?.content).toBe("ABCD");
+    expect(write).not.toHaveBeenCalled();
+
+    await useNotesStore.getState().flushPendingSaves();
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(ctx.driver.dump("users/user-batch/notes")[note.id]?.content).toBe("ABCD");
+  });
+
+  it("keeps pending edits when moving, deleting, or signing out", async () => {
+    await freshStore({ uid: "user-flush", email: "f@example.com", displayName: null });
+    const folderId = (await useNotesStore.getState().createFolder(null, "F")) as string;
+    useNotesStore.getState().selectFolder(null);
+    const first = typeNewNote("Uno");
+    const second = typeNewNote("Dos");
+    const stored = () => ctx.driver.dump("users/user-flush/notes");
+
+    useNotesStore.getState().updateNoteContent(first.id, "Uno editado");
+    await useNotesStore.getState().moveNote(first.id, folderId);
+    expect(stored()[first.id]).toMatchObject({ content: "Uno editado", folderId });
+
+    useNotesStore.getState().updateNoteContent(first.id, "Uno final");
+    await useNotesStore.getState().deleteNote(first.id);
+    expect(stored()[first.id]?.content).toBe("Uno final");
+
+    useNotesStore.getState().updateNoteContent(second.id, "Dos editado");
+    await useNotesStore.getState().signOut();
+    expect(stored()[second.id]?.content).toBe("Dos editado");
+  });
+
+  it("rolls back a failed grouped save to the last saved content", async () => {
+    await freshStore({ uid: "user-fail", email: "x@example.com", displayName: null });
+    const note = typeNewNote("Base");
+    await vi.waitFor(() => {
+      expect(ctx.driver.dump("users/user-fail/notes")[note.id]).toBeDefined();
+    });
+
+    useNotesStore.getState().updateNoteContent(note.id, "Base 1");
+    useNotesStore.getState().updateNoteContent(note.id, "Base 12");
+    ctx.driver.failNextWrite = true;
+    await useNotesStore.getState().flushPendingSaves();
+    expect(useNotesStore.getState().notes[0]?.content).toBe("Base");
+  });
+
+  it("reports retention events without note content", async () => {
+    const events: AnalyticsEvent[] = [];
+    ctx.backend.analytics = {
+      start: () => undefined,
+      identify: () => undefined,
+      track: (event) => events.push(event),
+    };
+    configureNotesBackend(ctx.backend);
+    resetStoreState();
+    await useNotesStore.getState().hydrate();
+
+    typeNewNote("Secreto");
+    typeNewNote("Otro secreto");
+    useNotesStore.getState().startNewNote();
+
+    await vi.waitFor(() => {
+      expect(events.map((event) => event.name).sort()).toEqual([
+        "first_note_written",
+        "limit_reached",
+      ]);
+    });
+    expect(JSON.stringify(events)).not.toContain("secreto");
+    expect(JSON.stringify(events)).not.toContain("Secreto");
   });
 
   it("applies remote account changes without a manual refresh", async () => {
