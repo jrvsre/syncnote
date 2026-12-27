@@ -1249,7 +1249,11 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       try {
         const restored = await repo.restoreNote(noteId);
         set({
-          notes: [...get().notes, restored],
+          // Realtime sync may already have delivered the restored note.
+          notes: [
+            ...get().notes.filter((item) => item.id !== restored.id),
+            restored,
+          ],
           trashedNotes: get().trashedNotes.filter((item) => item.id !== noteId),
           selectedNoteId: restored.id,
           selectedFolderId: restored.folderId,

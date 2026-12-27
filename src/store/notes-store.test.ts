@@ -837,6 +837,32 @@ describe("cloud accounts and guest migration", () => {
     });
   });
 
+  it("keeps a single copy of a note restored while realtime sync is active", async () => {
+    await freshStore({
+      uid: "user-restore",
+      email: "restore@example.com",
+      displayName: null,
+    });
+    await ctx.driver.set("users/user-restore/notes", "trashed-note", {
+      folderId: null,
+      content: "Recuperable",
+      marks: [],
+      position: 0,
+      createdAt: "2026-01-01T09:00:00.000Z",
+      updatedAt: "2026-01-01T09:00:00.000Z",
+      deletedAt: "2026-01-01T09:00:00.000Z",
+    });
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().trashedNotes).toHaveLength(1);
+    });
+
+    await useNotesStore.getState().restoreNote("trashed-note");
+    expect(useNotesStore.getState().notes.map((item) => item.id)).toEqual([
+      "trashed-note",
+    ]);
+    expect(useNotesStore.getState().trashedNotes).toHaveLength(0);
+  });
+
   it("persists authenticated changes to the cloud repository", async () => {
     await freshStore({
       uid: "user-2",
