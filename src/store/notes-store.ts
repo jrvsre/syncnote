@@ -29,6 +29,7 @@ import {
   getNotesInFolder,
   isDomainRuleError,
   moveNoteInList,
+  planGuestMerge,
   nextNotePosition,
   NOTE_LIMITS,
   trashedFolders,
@@ -96,6 +97,9 @@ export interface NotesState {
   authModalMode: AuthModalMode;
   authError: string | null;
   authBusy: boolean;
+  /** Guest notes still stored in this browser after signing in. */
+  guestNotesPending: boolean;
+  guestMergePromptOpen: boolean;
 
   hydrate: () => Promise<void>;
   toggleSidebar: () => void;
@@ -143,6 +147,8 @@ export interface NotesState {
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signUpWithEmail: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
+  keepGuestNotesLocal: () => void;
+  uploadFittingGuestNotes: () => Promise<void>;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -266,6 +272,14 @@ function mergeRemoteLibrary(
   }
 
   return { folders, notes };
+}
+
+function mergeLimitMessage(
+  blockedBy: readonly string[],
+): "toastGuestLimitFolders" | "toastGuestLimitNotes" | "toastGuestLimitTrash" {
+  if (blockedBy.includes("folders")) return "toastGuestLimitFolders";
+  if (blockedBy.includes("trash")) return "toastGuestLimitTrash";
+  return "toastGuestLimitNotes";
 }
 
 function requireRepository(): NotesRepository {
@@ -432,6 +446,8 @@ function loadedState(
     authError: null,
     authBusy: false,
     hydrated: true,
+    guestNotesPending: false,
+    guestMergePromptOpen: false,
   };
 
   if (initial) {
@@ -587,20 +603,24 @@ export const useNotesStore = create<NotesState>()((set, get) => {
             toast.success(t(readLanguagePreference(), "toastMigrated"));
           }
         }
-      } else if (epoch === sessionEpoch) {
-        toast.info(t(readLanguagePreference(), "toastCloudHasNotes"));
       }
     }
 
     if (epoch !== sessionEpoch) return;
-    set(
-      loadedState(
+    const guestStillLocal =
+      guestSnapshot !== null &&
+      (guestSnapshot.folders.length > 0 || guestSnapshot.notes.length > 0) &&
+      !cloudEmpty;
+    set({
+      ...loadedState(
         [...cloudFolders, ...cloudTrashedFolders],
         [...cloudNotes, ...cloudTrash],
         { user: authUser, authStatus: "authenticated" },
         get().authStatus === "initializing",
       ),
-    );
+      guestNotesPending: guestStillLocal,
+      guestMergePromptOpen: guestStillLocal,
+    });
     startCloudSync(cloudRepo, epoch);
   }
 
@@ -685,6 +705,8 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     authModalMode: "signup",
     authError: null,
     authBusy: false,
+    guestNotesPending: false,
+    guestMergePromptOpen: false,
 
     /* ------------------------------ lifecycle ------------------------------ */
 
@@ -1768,9 +1790,85 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       }
     },
 
+    keepGuestNotesLocal: () => {
+      set({ guestMergePromptOpen: false, guestNotesPending: true });
+    },
+
+    uploadFittingGuestNotes: async () => {
+      const state = get();
+      if (state.authStatus !== "authenticated" || !state.user) return;
+      const cloudRepo = activeRepository as CloudNotesRepository;
+      if (!cloudRepo.mergeGuestSnapshot) return;
+
+      const guestRepo = backend.getGuestRepository();
+      let guestSnapshot: GuestSnapshot;
+      try {
+        guestSnapshot = await guestRepo.dump();
+      } catch (error) {
+        toast.error(getErrorMessage(error, t(state.language, "toastMigrateFail")));
+        return;
+      }
+
+      const plan = planGuestMerge(
+        [...state.folders, ...state.trashedFolders],
+        [...state.notes, ...state.trashedNotes],
+        guestSnapshot.folders,
+        guestSnapshot.notes,
+      );
+
+      try {
+        if (plan.folders.length > 0 || plan.notes.length > 0) {
+          await cloudRepo.mergeGuestSnapshot({
+            folders: plan.folders,
+            notes: plan.notes,
+          });
+        }
+        if (plan.leftoverFolders.length === 0 && plan.leftoverNotes.length === 0) {
+          await guestRepo.clear();
+        } else {
+          await guestRepo.bulkInsert({
+            folders: plan.leftoverFolders,
+            notes: plan.leftoverNotes,
+          });
+        }
+      } catch (error) {
+        toast.error(getErrorMessage(error, t(state.language, "toastMigrateFail")));
+        return;
+      }
+
+      const leftover =
+        plan.leftoverFolders.length > 0 || plan.leftoverNotes.length > 0;
+      set({
+        guestMergePromptOpen: false,
+        guestNotesPending: leftover,
+      });
+
+      const uploadedNotes = plan.notes.length;
+      const uploadedFolders = plan.folders.length;
+      if (uploadedNotes === 0 && uploadedFolders === 0) {
+        toast.info(
+          t(state.language, "toastGuestMergeNone", {
+            reason: t(state.language, mergeLimitMessage(plan.blockedBy)),
+          }),
+        );
+        return;
+      }
+      if (leftover) {
+        toast.info(
+          t(state.language, "toastGuestMergePartial", {
+            notes: uploadedNotes,
+            folders: uploadedFolders,
+            reason: t(state.language, mergeLimitMessage(plan.blockedBy)),
+          }),
+        );
+        return;
+      }
+      toast.success(t(state.language, "toastMigrated"));
+    },
+
     signOut: async () => {
       if (get().authBusy) return;
-      set({ authBusy: true });
+      set({ authBusy: true, guestMergePromptOpen: false, guestNotesPending: false });
       try {
         await backend.auth.signOut();
       } catch (error: unknown) {

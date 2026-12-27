@@ -859,4 +859,49 @@ export class FirebaseRepository implements CloudNotesRepository {
       if (writes.length > 0) await this.driver.commit(writes);
     });
   }
+
+  async mergeGuestSnapshot(snapshot: GuestSnapshot): Promise<void> {
+    return this.enqueue(async () => {
+      const [existingFolders, existingNotes] = await Promise.all([
+        this.listAllFolders(),
+        this.listAllNotes(),
+      ]);
+      const folderIds = new Set(existingFolders.map((folder) => folder.id));
+      const noteIds = new Set(existingNotes.map((note) => note.id));
+      const writes: FirestoreWrite[] = [];
+
+      for (const folder of snapshot.folders) {
+        if (folderIds.has(folder.id)) continue;
+        const nameCheck = validateFolderName(folder.name);
+        if (!nameCheck.ok) {
+          throw new DomainRuleError(nameCheck.code, nameCheck.message);
+        }
+        writes.push({
+          type: "set",
+          path: this.foldersPath,
+          id: folder.id,
+          data: toFolderData({ ...folder, name: folder.name.trim() }),
+        });
+      }
+
+      for (const note of snapshot.notes) {
+        if (noteIds.has(note.id)) continue;
+        const marks = parseStoredMarks(note.marks ?? [], note.content.length);
+        if (marks === null) {
+          throw new DomainRuleError(
+            "INVALID_SAVE",
+            "El snapshot contiene una nota con formato inválido.",
+          );
+        }
+        writes.push({
+          type: "set",
+          path: this.notesPath,
+          id: note.id,
+          data: toNoteData({ ...note, marks }),
+        });
+      }
+
+      if (writes.length > 0) await this.driver.commit(writes);
+    });
+  }
 }

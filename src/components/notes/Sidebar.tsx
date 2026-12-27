@@ -19,6 +19,7 @@ import {
   RotateCcw,
   User,
 } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { AppLogo } from "@/components/ui/AppLogo";
@@ -335,6 +336,13 @@ function SettingsMenu() {
               {locale === "es" ? t("languageSpanish") : t("languageEnglish")}
             </span>
           </button>
+          <Link
+            href="/faq"
+            onClick={() => setOpen(false)}
+            className="focus-ring flex w-full items-center rounded-lg px-2.5 py-2 text-left text-xs text-ink-soft transition-colors hover:bg-hover hover:text-ink"
+          >
+            {t("faqTitle")}
+          </Link>
         </div>
       )}
 

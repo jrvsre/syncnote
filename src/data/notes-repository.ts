@@ -61,6 +61,11 @@ export interface CloudNotesRepository extends NotesRepository {
    */
   importGuestSnapshot(snapshot: GuestSnapshot): Promise<void>;
   /**
+   * Adds guest folders and notes that are not already in the account.
+   * Existing cloud documents are left untouched.
+   */
+  mergeGuestSnapshot(snapshot: GuestSnapshot): Promise<void>;
+  /**
    * Live folders and notes for the signed-in account, including trash.
    * Returns an unsubscribe function.
    */

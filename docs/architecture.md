@@ -156,8 +156,10 @@ Al iniciar sesión con un usuario:
    `importGuestSnapshot()` (batch atómico) conservando ids originales.
 3. Solo si el batch tuvo éxito se ejecuta `clear()` en el almacenamiento local.
 4. Si el batch falla, se conservan las notas locales y se avisa con un toast.
-5. Si la cuenta ya tiene datos, no se sobrescribe ni se duplica nada: las
-   notas de invitado permanecen en el navegador y se informa al usuario.
+5. Si la cuenta ya tiene datos, no se fusiona en silencio. Se pregunta si
+   subir las notas de invitado que quepan. Lo que supere el límite de
+   carpetas, notas o papelera se queda en el navegador. Mientras queden notas
+   locales, la sesión indica que hay que cerrar sesión para verlas.
 
 Claves de almacenamiento locales (no romper sin migración):
 

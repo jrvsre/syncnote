@@ -953,6 +953,118 @@ export function applyFolderMove(
   });
 }
 
+export type GuestMergeBlock = "folders" | "notes" | "trash";
+
+export interface GuestMergePlan {
+  folders: Folder[];
+  notes: Note[];
+  leftoverFolders: Folder[];
+  leftoverNotes: Note[];
+  blockedBy: GuestMergeBlock[];
+}
+
+/**
+ * Chooses which guest folders and notes can join an account that already has
+ * data. Nothing already in the account is overwritten. Items that would pass
+ * a limit stay in the leftover snapshot.
+ */
+export function planGuestMerge(
+  cloudFolders: readonly Folder[],
+  cloudNotes: readonly Note[],
+  guestFolders: readonly Folder[],
+  guestNotes: readonly Note[],
+): GuestMergePlan {
+  const cloudFolderIds = new Set(cloudFolders.map((folder) => folder.id));
+  const cloudNoteIds = new Set(cloudNotes.map((note) => note.id));
+  const folders: Folder[] = [];
+  const notes: Note[] = [];
+  const leftoverFolders: Folder[] = [];
+  const leftoverNotes: Note[] = [];
+  const blocked = new Set<GuestMergeBlock>();
+
+  let activeFolderCount = activeFolders(cloudFolders).length;
+  let trashCount = trashedNotes(cloudNotes).length;
+  const occupancy = new Map<string | null, number>();
+  for (const note of activeNotes(cloudNotes)) {
+    occupancy.set(note.folderId, (occupancy.get(note.folderId) ?? 0) + 1);
+  }
+
+  const importedFolderIds = new Set<string>();
+
+  for (const folder of guestFolders) {
+    if (cloudFolderIds.has(folder.id)) {
+      leftoverFolders.push(folder);
+      continue;
+    }
+    if (!isFolderTrashed(folder)) {
+      if (activeFolderCount >= NOTE_LIMITS.ACCOUNT_MAX_FOLDERS) {
+        leftoverFolders.push(folder);
+        blocked.add("folders");
+        continue;
+      }
+      activeFolderCount += 1;
+    }
+    folders.push({ ...folder });
+    importedFolderIds.add(folder.id);
+  }
+
+  const canUseFolder = (folderId: string | null) =>
+    folderId === null ||
+    importedFolderIds.has(folderId) ||
+    cloudFolders.some(
+      (folder) => folder.id === folderId && !isFolderTrashed(folder),
+    );
+
+  for (const note of guestNotes) {
+    if (cloudNoteIds.has(note.id)) {
+      leftoverNotes.push(note);
+      continue;
+    }
+    if (isNoteTrashed(note)) {
+      if (trashCount >= NOTE_LIMITS.ACCOUNT_MAX_TRASH) {
+        leftoverNotes.push(note);
+        blocked.add("trash");
+        continue;
+      }
+      trashCount += 1;
+      notes.push({ ...note });
+      continue;
+    }
+    if (!canUseFolder(note.folderId)) {
+      leftoverNotes.push(note);
+      blocked.add("folders");
+      continue;
+    }
+    const used = occupancy.get(note.folderId) ?? 0;
+    if (used >= NOTE_LIMITS.MAX_NOTES_PER_FOLDER) {
+      leftoverNotes.push(note);
+      blocked.add("notes");
+      continue;
+    }
+    occupancy.set(note.folderId, used + 1);
+    notes.push({ ...note });
+  }
+
+  // A leftover note keeps its folder locally even if that folder was imported.
+  for (const note of leftoverNotes) {
+    if (
+      note.folderId &&
+      !leftoverFolders.some((folder) => folder.id === note.folderId)
+    ) {
+      const folder = guestFolders.find((item) => item.id === note.folderId);
+      if (folder) leftoverFolders.push(folder);
+    }
+  }
+
+  return {
+    folders,
+    notes,
+    leftoverFolders,
+    leftoverNotes,
+    blockedBy: [...blocked],
+  };
+}
+
 export function createClientId(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
     return crypto.randomUUID();

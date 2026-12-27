@@ -180,9 +180,10 @@ Reglas de ubicación:
 - Con sesión (`authStatus === "authenticated"`) los cupos de invitado no
   aplican; aplican 3 carpetas, 3 notas por carpeta, 5 en papelera y
   profundidad 5. Sin sesión, invitado 1 carpeta / 2 notas / 2 en papelera.
-- Migración invitado → nube: snapshot en un único batch atómico; `clear()`
-  local solo tras éxito; nunca sobrescribir ni duplicar si la nube ya tiene
-  datos; si falla, conservar lo local y avisar.
+- Migración invitado → nube: si la cuenta está vacía, snapshot en un único
+  batch atómico y `clear()` local solo tras éxito. Si la cuenta ya tiene
+  datos, preguntar y subir solo lo que quepa; lo que exceda un límite se
+  queda en el navegador. Si falla, conservar lo local y avisar.
 - No expongas claves privadas ni service accounts en `NEXT_PUBLIC_*`; solo la
   configuración pública documentada en `.env.example`.
 - Si cambias una regla de dominio que afecte a campos persistidos, actualiza

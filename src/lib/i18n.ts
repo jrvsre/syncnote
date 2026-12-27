@@ -175,7 +175,7 @@ const en = {
   signUpMigrate:
     "If you have guest notes in this browser, they will be uploaded to your account automatically.",
   signInMigrate:
-    "If this account has no notes yet, your guest notes will be migrated when you sign in.",
+    "If this account has no notes yet, your guest notes are uploaded when you sign in. If the account already has notes, you can choose whether to upload the guest notes that fit.",
   alreadyHaveAccountQuestion: "Already have an account?",
   noAccountQuestion: "Don't have an account yet?",
   createOneFree: "Create one for free",
@@ -186,6 +186,49 @@ const en = {
   toastMigrated: "Your local notes are now synced with your account.",
   toastCloudHasNotes:
     "Your account already has notes. Guest notes in this browser were left unchanged.",
+  guestMergeTitle: "Guest notes on this device",
+  guestMergeBody:
+    "This browser has guest notes, and your account already has notes. You can upload the guest notes that fit within the account limits, or keep them only in this browser.",
+  guestMergeUpload: "Upload what fits",
+  guestMergeKeep: "Keep in this browser",
+  guestNotesBanner:
+    "Some guest notes are still only in this browser. Sign out to see them here. They are not in your account.",
+  guestNotesUpload: "Upload what fits",
+  guestNotesFaq: "Questions",
+  toastGuestMergePartial:
+    "Uploaded {notes} notes and {folders} folders. {reason} Sign out to see what stayed in this browser.",
+  toastGuestMergeNone:
+    "Nothing was uploaded. {reason} Sign out to see the guest notes in this browser.",
+  toastGuestLimitFolders: "The maximum folder limit was reached.",
+  toastGuestLimitNotes: "The maximum number of notes in a folder was reached.",
+  toastGuestLimitTrash: "The trash limit was reached.",
+  faqTitle: "Questions",
+  faqBack: "Back to notes",
+  faqGuestLimitQ: "What limit do I have as a guest?",
+  faqGuestLimitA:
+    "Guest mode can save 1 folder, 2 notes, and 2 notes in the trash. Those notes stay only in this browser.",
+  faqAccountLimitQ: "What limit do I have with an account?",
+  faqAccountLimitA:
+    "An account can save 3 folders, 3 notes in each folder, and 5 notes in the trash. Notes sync across devices while you are signed in.",
+  faqGuestAfterSignInQ:
+    "If I sign in and already had guest notes, where do those guest notes go?",
+  faqGuestAfterSignInA:
+    "If the account is empty, the guest notes are uploaded. If the account already has notes, you can upload the ones that fit. Anything that does not fit stays in this browser. Sign out to see those guest notes again.",
+  faqInactiveQ: "If I leave my account inactive, when is it deleted?",
+  faqInactiveA:
+    "Inactive accounts and their notes are not deleted automatically today. Guest notes are not stored on our servers; they live only on the device where they were written.",
+  faqSyncQ: "How do I see my computer notes on my phone?",
+  faqSyncA:
+    "Sign in with the same account on both devices. Changes usually appear in less than a second, without refreshing.",
+  faqUndoQ: "How can I undo on a phone?",
+  faqUndoA:
+    "On a phone, the editor shows Undo and Redo buttons. Ctrl+Z works on a computer.",
+  faqMoneyQ: "How does this app make money?",
+  faqMoneyA:
+    "SyncNote is free to use today. It does not charge for an account and it does not show ads.",
+  faqMoreSpaceQ: "Does creating an account give me more space than guest mode?",
+  faqMoreSpaceA:
+    "Yes. Guest mode is limited to 1 folder and 2 notes in this browser. An account has more room and syncs those notes to your other devices.",
   toastFirebaseGuest: "Could not connect to the cloud. Using guest mode.",
   toastSaveNoteLocal: "Could not save the note in this browser.",
   toastSaveNoteCloud: "Could not save the note to your account.",
@@ -417,7 +460,7 @@ const es: Record<MessageKey, string> = {
   signUpMigrate:
     "Si tienes notas en modo invitado en este navegador, se subirán a tu cuenta automáticamente.",
   signInMigrate:
-    "Si esta cuenta aún no tiene notas, tus notas de invitado se migrarán al entrar.",
+    "Si esta cuenta aún no tiene notas, tus notas de invitado se suben al entrar. Si la cuenta ya tiene notas, puedes elegir si subir las notas de invitado que quepan.",
   alreadyHaveAccountQuestion: "¿Ya tienes cuenta?",
   noAccountQuestion: "¿Aún no tienes cuenta?",
   createOneFree: "Crea una gratis",
@@ -428,6 +471,49 @@ const es: Record<MessageKey, string> = {
   toastMigrated: "Tus notas locales ya están sincronizadas con tu cuenta.",
   toastCloudHasNotes:
     "Tu cuenta ya tiene notas. Las notas de invitado de este navegador se conservaron sin cambios.",
+  guestMergeTitle: "Notas de invitado en este dispositivo",
+  guestMergeBody:
+    "Este navegador tiene notas de invitado y tu cuenta ya tiene notas. Puedes subir las notas de invitado que quepan en los límites de la cuenta, o dejarlas solo en este navegador.",
+  guestMergeUpload: "Subir las que quepan",
+  guestMergeKeep: "Dejarlas en este navegador",
+  guestNotesBanner:
+    "Algunas notas de invitado siguen solo en este navegador. Cierra sesión para verlas aquí. No están en tu cuenta.",
+  guestNotesUpload: "Subir las que quepan",
+  guestNotesFaq: "Preguntas",
+  toastGuestMergePartial:
+    "Se subieron {notes} notas y {folders} carpetas. {reason} Cierra sesión para ver lo que quedó en este navegador.",
+  toastGuestMergeNone:
+    "No se subió nada. {reason} Cierra sesión para ver las notas de invitado en este navegador.",
+  toastGuestLimitFolders: "Se alcanzó el límite máximo de carpetas.",
+  toastGuestLimitNotes: "Se alcanzó el límite máximo de notas en una carpeta.",
+  toastGuestLimitTrash: "Se alcanzó el límite máximo de la papelera.",
+  faqTitle: "Preguntas",
+  faqBack: "Volver a las notas",
+  faqGuestLimitQ: "¿Qué límite tengo como invitado?",
+  faqGuestLimitA:
+    "El modo invitado puede guardar 1 carpeta, 2 notas y 2 notas en la papelera. Esas notas viven solo en este navegador.",
+  faqAccountLimitQ: "¿Qué límite tengo con una cuenta registrada?",
+  faqAccountLimitA:
+    "Una cuenta puede guardar 3 carpetas, 3 notas en cada carpeta y 5 notas en la papelera. Las notas se sincronizan entre dispositivos mientras tienes la sesión iniciada.",
+  faqGuestAfterSignInQ:
+    "Si inicio sesión y tenía notas como invitado, ¿dónde quedan esas notas?",
+  faqGuestAfterSignInA:
+    "Si la cuenta está vacía, las notas de invitado se suben. Si la cuenta ya tiene notas, puedes subir las que quepan. Lo que no quepa se queda en este navegador. Cierra sesión para volver a ver esas notas de invitado.",
+  faqInactiveQ: "Si dejo mi cuenta inactiva, ¿cuándo se borra?",
+  faqInactiveA:
+    "Hoy las cuentas inactivas y sus notas no se borran automáticamente. Las notas de invitado no se guardan en nuestros servidores: viven solo en el dispositivo donde se escribieron.",
+  faqSyncQ: "¿Cómo veo en el celular las notas del computador?",
+  faqSyncA:
+    "Inicia sesión con la misma cuenta en los dos dispositivos. Los cambios suelen aparecer en menos de un segundo, sin recargar.",
+  faqUndoQ: "¿Cómo puedo deshacer en el celular?",
+  faqUndoA:
+    "En el celular, el editor muestra botones de deshacer y rehacer. Ctrl+Z funciona en el computador.",
+  faqMoneyQ: "¿Cómo se monetiza esta aplicación?",
+  faqMoneyA:
+    "SyncNote es gratis hoy. No cobra por una cuenta y no muestra anuncios.",
+  faqMoreSpaceQ: "¿Crear una cuenta da más espacio que el modo invitado?",
+  faqMoreSpaceA:
+    "Sí. El modo invitado se limita a 1 carpeta y 2 notas en este navegador. Una cuenta tiene más espacio y sincroniza esas notas con tus otros dispositivos.",
   toastFirebaseGuest: "No se pudo conectar con la nube. Usando el modo invitado.",
   toastSaveNoteLocal: "No se pudo guardar la nota en este navegador.",
   toastSaveNoteCloud: "No se pudo guardar la nota en tu cuenta.",
