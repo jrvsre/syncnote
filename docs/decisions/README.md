@@ -27,6 +27,7 @@ anterior (no se reescribe el historial).
 - [0019 — Sugerencias, administración e inactividad visible](0019-sugerencias-y-administracion.md)
 - [0020 — Última actividad solo en el perfil de cuenta](0020-ultima-actividad-en-perfil.md)
 - [0021 — Silenciar el aviso BloomFilter de Firestore](0021-silenciar-aviso-bloomfilter-firestore.md)
+- [0022 — Contador total de notas en la tarjeta de cuenta](0022-contador-total-de-notas-de-cuenta.md)
 
 > Nota: el ADR 0005 precisa la regla «sin HTML enriquecido» de los ADR
 > anteriores: el cuerpo sigue siendo texto plano y el formato se guarda como
