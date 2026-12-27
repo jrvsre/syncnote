@@ -1,4 +1,4 @@
-# 0021 — Contador total de notas en la tarjeta de cuenta
+# 0022 — Contador total de notas en la tarjeta de cuenta
 
 - **Estado:** aceptada
 - **Fecha:** 2026-12-27

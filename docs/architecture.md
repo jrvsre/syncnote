@@ -123,6 +123,12 @@ Implementaciones:
     guardado pendiente de una nota, conserva el texto local.
   - Firestore usa caché persistente: sin red la cuenta sigue leyendo y
     escribiendo en el dispositivo y sincroniza al reconectar.
+  - Al reanudar una consulta en caché, el SDK puede emitir el aviso interno
+    `BloomFilter error` si el filtro de existencia del servidor no se puede
+    aplicar; entonces reconsulta por completo y los datos siguen correctos.
+    El cliente de Firestore se inicia con `setLogLevel("error")` para que ese
+    aviso no aparezca en consola; los errores reales de Firestore sí se
+    muestran.
 
 **Security Rules:** versionadas en `firestore.rules` (config `firebase.json`).
 Restringen lectura/escritura al propietario
@@ -146,6 +152,9 @@ guarda correo, `createdAt` y `lastActiveAt` para listar cuentas inactivas.
   `signInWithGoogle`, `signInWithEmail`, `signUpWithEmail`, `signOut`.
   `FirebaseAuthService` traduce errores de Firebase a mensajes en español
   (`auth-errors.ts`).
+- Cerrar sesión se pide en el menú de configuración y se confirma en ese
+  mismo menú: la lista de opciones se sustituye por el mensaje, con Volver,
+  la X y el clic fuera para cancelar.
 - El store mantiene `user`, `authStatus` (`initializing | guest |
   authenticated`) y el estado del diálogo de auth. El repositorio activo se
   elige según la sesión: `LocalGuestRepository` sin usuario,

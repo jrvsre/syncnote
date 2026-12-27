@@ -7,6 +7,7 @@ import {
   FileText,
   Folder,
   FolderPlus,
+  LoaderCircle,
   LogIn,
   LogOut,
   Moon,
@@ -17,6 +18,7 @@ import {
   Trash2,
   RotateCcw,
   User,
+  X,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -264,15 +266,27 @@ function SettingsMenu() {
   const signOut = useNotesStore((state) => state.signOut);
   const [open, setOpen] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const signOutBackRef = useRef<HTMLButtonElement>(null);
+
+  function closeMenu() {
+    setOpen(false);
+    setConfirmSignOut(false);
+  }
 
   useEffect(() => {
     if (!open) return;
     function handlePointer(event: MouseEvent) {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+      if (!rootRef.current?.contains(event.target as Node)) closeMenu();
     }
     function handleKey(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key !== "Escape") return;
+      if (confirmSignOut) {
+        setConfirmSignOut(false);
+        return;
+      }
+      closeMenu();
     }
     document.addEventListener("mousedown", handlePointer);
     document.addEventListener("keydown", handleKey);
@@ -280,13 +294,20 @@ function SettingsMenu() {
       document.removeEventListener("mousedown", handlePointer);
       document.removeEventListener("keydown", handleKey);
     };
-  }, [open]);
+  }, [open, confirmSignOut]);
+
+  useEffect(() => {
+    if (confirmSignOut) signOutBackRef.current?.focus();
+  }, [confirmSignOut]);
 
   return (
     <div ref={rootRef} className="relative shrink-0">
       <button
         type="button"
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          if (open) closeMenu();
+          else setOpen(true);
+        }}
         aria-label={t("settings")}
         aria-expanded={open}
         title={t("settings")}
@@ -296,88 +317,148 @@ function SettingsMenu() {
       </button>
 
       {open && (
-        <div className="absolute bottom-[calc(100%+8px)] right-0 z-20 w-56 rounded-xl border border-line bg-surface p-1.5 shadow-xl">
-          <div className="flex items-center justify-between gap-3 rounded-lg px-2.5 py-2">
-            <div className="flex items-center gap-2 text-xs text-ink-soft">
-              {theme === "dark" ? (
-                <Moon className="size-3.5 text-accent" strokeWidth={1.9} aria-hidden="true" />
-              ) : (
-                <Sun className="size-3.5 text-accent" strokeWidth={1.9} aria-hidden="true" />
-              )}
-              <span>{theme === "dark" ? t("darkTheme") : t("lightTheme")}</span>
+        <div className="absolute bottom-[calc(100%+8px)] right-0 z-20 w-56 overflow-hidden rounded-xl border border-line bg-surface p-1.5 shadow-xl">
+          {confirmSignOut && user ? (
+            <div
+              className="animate-pop-in px-1 py-0.5"
+              role="group"
+              aria-labelledby="sign-out-confirm-title"
+            >
+              <div className="flex items-start justify-between gap-2 px-1.5 pt-1">
+                <div className="min-w-0">
+                  <p
+                    id="sign-out-confirm-title"
+                    className="text-xs font-semibold text-ink"
+                  >
+                    {t("signOutConfirmTitle")}
+                  </p>
+                  <p className="mt-1 text-[11px] leading-relaxed text-muted">
+                    {t("signOutConfirmBody")}
+                  </p>
+                </div>
+                <button
+                  ref={signOutBackRef}
+                  type="button"
+                  onClick={() => setConfirmSignOut(false)}
+                  aria-label={t("signOutBackToSettings")}
+                  title={t("signOutBackToSettings")}
+                  className="focus-ring flex size-6 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-hover hover:text-ink"
+                >
+                  <X className="size-3.5" strokeWidth={2} aria-hidden="true" />
+                </button>
+              </div>
+              <div className="mt-2.5 flex flex-col gap-1">
+                <button
+                  type="button"
+                  disabled={authBusy}
+                  onClick={() => {
+                    closeMenu();
+                    void signOut();
+                  }}
+                  className="focus-ring flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-danger-soft text-xs font-medium text-danger transition-colors hover:opacity-90 disabled:pointer-events-none disabled:opacity-50"
+                >
+                  {authBusy ? (
+                    <LoaderCircle
+                      className="size-3.5 animate-spin"
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <LogOut className="size-3.5" strokeWidth={2} aria-hidden="true" />
+                  )}
+                  {t("signOut")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmSignOut(false)}
+                  className="focus-ring flex h-8 w-full items-center justify-center rounded-lg text-xs font-medium text-ink-soft transition-colors hover:bg-hover hover:text-ink"
+                >
+                  {t("signOutBack")}
+                </button>
+              </div>
             </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={theme === "dark"}
-              aria-label={t("darkTheme")}
-              title={theme === "dark" ? t("switchToLight") : t("switchToDark")}
-              onClick={toggleTheme}
-              className={cn(
-                "focus-ring relative h-6 w-11 shrink-0 rounded-full transition-colors",
-                theme === "dark" ? "bg-accent-solid" : "bg-active",
-              )}
-            >
-              <span
-                className={cn(
-                  "absolute left-0 top-0.5 size-5 rounded-full bg-white shadow-sm transition-transform",
-                  theme === "dark" ? "translate-x-[22px]" : "translate-x-0.5",
-                )}
-              />
-            </button>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setOpen(false);
-              setLanguageOpen(true);
-            }}
-            className="focus-ring flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs text-ink-soft transition-colors hover:bg-hover hover:text-ink"
-          >
-            <span>{t("language")}</span>
-            <span className="text-[11px] text-muted">
-              {locale === "es" ? t("languageSpanish") : t("languageEnglish")}
-            </span>
-          </button>
-          <Link
-            href="/faq"
-            onClick={() => setOpen(false)}
-            className="focus-ring flex w-full items-center rounded-lg px-2.5 py-2 text-left text-xs text-ink-soft transition-colors hover:bg-hover hover:text-ink"
-          >
-            {t("faqTitle")}
-          </Link>
-          {isAdmin ? (
-            <>
+          ) : (
+            <div className="animate-fade-in">
+              <div className="flex items-center justify-between gap-3 rounded-lg px-2.5 py-2">
+                <div className="flex items-center gap-2 text-xs text-ink-soft">
+                  {theme === "dark" ? (
+                    <Moon className="size-3.5 text-accent" strokeWidth={1.9} aria-hidden="true" />
+                  ) : (
+                    <Sun className="size-3.5 text-accent" strokeWidth={1.9} aria-hidden="true" />
+                  )}
+                  <span>{theme === "dark" ? t("darkTheme") : t("lightTheme")}</span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={theme === "dark"}
+                  aria-label={t("darkTheme")}
+                  title={theme === "dark" ? t("switchToLight") : t("switchToDark")}
+                  onClick={toggleTheme}
+                  className={cn(
+                    "focus-ring relative h-6 w-11 shrink-0 rounded-full transition-colors",
+                    theme === "dark" ? "bg-accent-solid" : "bg-active",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "absolute left-0 top-0.5 size-5 rounded-full bg-white shadow-sm transition-transform",
+                      theme === "dark" ? "translate-x-[22px]" : "translate-x-0.5",
+                    )}
+                  />
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  closeMenu();
+                  setLanguageOpen(true);
+                }}
+                className="focus-ring flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs text-ink-soft transition-colors hover:bg-hover hover:text-ink"
+              >
+                <span>{t("language")}</span>
+                <span className="text-[11px] text-muted">
+                  {locale === "es" ? t("languageSpanish") : t("languageEnglish")}
+                </span>
+              </button>
               <Link
-                href="/admin/suggestions"
-                onClick={() => setOpen(false)}
+                href="/faq"
+                onClick={() => closeMenu()}
                 className="focus-ring flex w-full items-center rounded-lg px-2.5 py-2 text-left text-xs text-ink-soft transition-colors hover:bg-hover hover:text-ink"
               >
-                {t("adminSuggestions")}
+                {t("faqTitle")}
               </Link>
-              <Link
-                href="/admin/users"
-                onClick={() => setOpen(false)}
-                className="focus-ring flex w-full items-center rounded-lg px-2.5 py-2 text-left text-xs text-ink-soft transition-colors hover:bg-hover hover:text-ink"
-              >
-                {t("adminUsers")}
-              </Link>
-            </>
-          ) : null}
-          {user ? (
-            <button
-              type="button"
-              disabled={authBusy}
-              onClick={() => {
-                setOpen(false);
-                void signOut();
-              }}
-              className="focus-ring flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-danger transition-colors hover:bg-danger-soft disabled:pointer-events-none disabled:opacity-50"
-            >
-              <LogOut className="size-3.5" strokeWidth={2} aria-hidden="true" />
-              {t("signOut")}
-            </button>
-          ) : null}
+              {isAdmin ? (
+                <>
+                  <Link
+                    href="/admin/suggestions"
+                    onClick={() => closeMenu()}
+                    className="focus-ring flex w-full items-center rounded-lg px-2.5 py-2 text-left text-xs text-ink-soft transition-colors hover:bg-hover hover:text-ink"
+                  >
+                    {t("adminSuggestions")}
+                  </Link>
+                  <Link
+                    href="/admin/users"
+                    onClick={() => closeMenu()}
+                    className="focus-ring flex w-full items-center rounded-lg px-2.5 py-2 text-left text-xs text-ink-soft transition-colors hover:bg-hover hover:text-ink"
+                  >
+                    {t("adminUsers")}
+                  </Link>
+                </>
+              ) : null}
+              {user ? (
+                <button
+                  type="button"
+                  disabled={authBusy}
+                  onClick={() => setConfirmSignOut(true)}
+                  className="focus-ring flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-danger transition-colors hover:bg-danger-soft disabled:pointer-events-none disabled:opacity-50"
+                >
+                  <LogOut className="size-3.5" strokeWidth={2} aria-hidden="true" />
+                  {t("signOut")}
+                </button>
+              ) : null}
+            </div>
+          )}
         </div>
       )}
 

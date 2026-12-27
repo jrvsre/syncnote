@@ -36,7 +36,9 @@ Cuentas reales, sincronización y migración de datos locales:
   Spark).
 - `AuthDialog` reemplaza el antiguo modal informativo: `GuestUpgradeModal` y
   la tarjeta de cuenta del sidebar abren el login/registro real. Con sesión, el
-  sidebar muestra el usuario; cerrar sesión vive en el menú de configuración.
+  sidebar muestra el usuario; cerrar sesión vive en el menú de configuración
+  y pide confirmación dentro del mismo menú, sin un diálogo a pantalla
+  completa.
 - Invitados y cuentas pueden enviar sugerencias. El administrador las revisa
   en `/admin/suggestions` y ve solo las cuentas inactivas 12 meses en
   `/admin/users`.
