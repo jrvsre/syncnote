@@ -44,6 +44,12 @@ export class MemoryFirestoreDriver implements FirestoreDriver {
     }));
   }
 
+  async get(path: string, id: string): Promise<FirestoreDoc | null> {
+    const data = this.collections.get(path)?.get(id);
+    if (!data) return null;
+    return { id, data: cloneRecord(data) };
+  }
+
   async set(path: string, id: string, data: StoredRecord): Promise<void> {
     if (this.failNextWrite) {
       this.failNextWrite = false;

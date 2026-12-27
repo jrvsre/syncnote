@@ -30,6 +30,10 @@ src/lib/clipboard-formatting.test.ts         HTML del portapapeles: serializar y
 src/lib/account-avatar.test.ts               Inicial única del avatar de cuenta
 src/data/LocalGuestRepository.test.ts        Persistencia local + límites + migración
 src/data/FirebaseRepository.test.ts          Firestore fake: límites de cuenta, batch, snapshot
+src/data/suggestions-repository.test.ts      Buzón de sugerencias: alta, papelera y purga
+src/data/admin-accounts.test.ts              Solo cuentas inactivas 12 meses y flag de admin
+src/domain/password.test.ts                  Contraseña nueva: longitud, letra y número
+src/domain/suggestions.test.ts               Búsqueda, paginación y validación del buzón
 src/data/MemoryFirestoreDriver.ts            Driver Firestore en memoria para tests
 src/data/notes-repository.contract.ts        Suite de contrato compartida (no es *.test.ts)
 src/store/notes-store.test.ts                Store: sesión, migración, DnD, borrador, tema

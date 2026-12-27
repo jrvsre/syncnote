@@ -21,7 +21,7 @@ export function FaqPage() {
   const { t } = useI18n();
 
   return (
-    <div className="min-h-dvh bg-canvas text-ink">
+    <div className="h-dvh overflow-y-auto bg-canvas text-ink">
       <header className="border-b border-line px-5 py-4">
         <div className="mx-auto flex w-full max-w-2xl items-center justify-between gap-3">
           <div className="flex items-center gap-2">

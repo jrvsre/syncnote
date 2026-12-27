@@ -36,7 +36,10 @@ Cuentas reales, sincronización y migración de datos locales:
   Spark).
 - `AuthDialog` reemplaza el antiguo modal informativo: `GuestUpgradeModal` y
   la tarjeta de cuenta del sidebar abren el login/registro real. Con sesión, el
-  sidebar muestra el usuario y permite cerrar sesión.
+  sidebar muestra el usuario; cerrar sesión vive en el menú de configuración.
+- Invitados y cuentas pueden enviar sugerencias. El administrador las revisa
+  en `/admin/suggestions` y ve solo las cuentas inactivas 12 meses en
+  `/admin/users`.
 - Backend inyectado en el store (`configureNotesBackend()` /
   `createFirebaseBackend()`): el repositorio activo cambia entre
   `LocalGuestRepository` (sin sesión) y `FirebaseRepository(uid)` (con sesión).

@@ -19,6 +19,20 @@ describe("FirestoreAccountActivity", () => {
     });
   });
 
+  it("writes the account directory when an email is provided", async () => {
+    const driver = new MemoryFirestoreDriver();
+    const activity = new FirestoreAccountActivity(driver);
+    await activity.record(
+      "user-1",
+      "2026-12-26T10:00:00.000Z",
+      "ana@gmail.com",
+    );
+    expect(driver.dump("accountProfiles")["user-1"]).toMatchObject({
+      email: "ana@gmail.com",
+      lastActiveAt: "2026-12-26T10:00:00.000Z",
+    });
+  });
+
   it("deletes notes after 12 months without activity", async () => {
     const driver = new MemoryFirestoreDriver();
     await driver.set("users/user-1/meta", "profile", {

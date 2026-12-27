@@ -172,7 +172,7 @@ export function AuthDialog() {
             type="password"
             autoComplete={isSignUp ? "new-password" : "current-password"}
             required
-            minLength={isSignUp ? 6 : undefined}
+            minLength={isSignUp ? 8 : undefined}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             placeholder={isSignUp ? t("passwordMin") : t("passwordPlaceholder")}

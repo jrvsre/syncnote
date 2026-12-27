@@ -31,7 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className="h-dvh overflow-hidden">{children}</body>
+      <body className="min-h-dvh">{children}</body>
     </html>
   );
 }

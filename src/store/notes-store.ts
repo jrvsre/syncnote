@@ -60,7 +60,11 @@ import {
   t,
 } from "@/lib/i18n";
 import type { Locale, MessageKey } from "@/lib/i18n";
+import type { InactiveAccount } from "@/domain/account-activity";
 import { isAllowedSignupEmail } from "@/domain/email-domain";
+import { isAcceptableSignupPassword } from "@/domain/password";
+import { validateSuggestionDraft } from "@/domain/suggestions";
+import type { Suggestion } from "@/domain/suggestions";
 
 export const THEME_STORAGE_KEY = "mynotes:theme";
 export const SIDEBAR_STORAGE_KEY = "mynotes:sidebar";
@@ -101,6 +105,8 @@ export interface NotesState {
   /** Guest notes still stored in this browser after signing in. */
   guestNotesPending: boolean;
   guestMergePromptOpen: boolean;
+  /** True when the signed-in user has an `admins/{uid}` document. */
+  isAdmin: boolean;
 
   hydrate: () => Promise<void>;
   toggleSidebar: () => void;
@@ -150,6 +156,13 @@ export interface NotesState {
   signOut: () => Promise<void>;
   keepGuestNotesLocal: () => void;
   uploadFittingGuestNotes: () => Promise<void>;
+  submitSuggestion: (topic: string, body: string) => Promise<boolean>;
+  listSuggestions: () => Promise<Suggestion[]>;
+  moveSuggestionsToTrash: (ids: string[]) => Promise<void>;
+  restoreSuggestions: (ids: string[]) => Promise<void>;
+  deleteSuggestionsForever: (ids: string[]) => Promise<void>;
+  listInactiveAccounts: () => Promise<InactiveAccount[]>;
+  deleteInactiveAccount: (uid: string) => Promise<void>;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -442,6 +455,7 @@ function loadedState(
     upgradeModal: null,
     user: auth.user,
     authStatus: auth.authStatus,
+    isAdmin: false,
     syncStatus: currentSyncStatus(auth.authStatus),
     authModalOpen: false,
     authError: null,
@@ -528,7 +542,11 @@ export const useNotesStore = create<NotesState>()((set, get) => {
 
     if (backend.accountActivity) {
       try {
-        const wiped = await backend.accountActivity.enforceAndRecord(authUser.uid);
+        const wiped = await backend.accountActivity.enforceAndRecord(
+          authUser.uid,
+          undefined,
+          authUser.email,
+        );
         if (wiped) {
           if (epoch !== sessionEpoch) return;
           toast.info(t(readLanguagePreference(), "toastAccountInactive"));
@@ -561,18 +579,26 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       if (epoch !== sessionEpoch) return;
       console.error("No se pudieron cargar las notas de la cuenta.", error);
       toast.error(t(readLanguagePreference(), "toastLoadCloud"));
-      set(
-        {
-          ...loadedState(
-            [],
-            [],
-            { user: authUser, authStatus: "authenticated" },
-            get().authStatus === "initializing",
-          ),
-          trashedNotes: [],
-          trashedFolders: [],
-        },
-      );
+      let failedAdmin = false;
+      if (backend.adminAccounts) {
+        try {
+          failedAdmin = await backend.adminAccounts.isAdmin(authUser.uid);
+        } catch {
+          failedAdmin = false;
+        }
+      }
+      if (epoch !== sessionEpoch) return;
+      set({
+        ...loadedState(
+          [],
+          [],
+          { user: authUser, authStatus: "authenticated" },
+          get().authStatus === "initializing",
+        ),
+        isAdmin: failedAdmin,
+        trashedNotes: [],
+        trashedFolders: [],
+      });
       return;
     }
     if (epoch !== sessionEpoch) return;
@@ -631,6 +657,15 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       guestSnapshot !== null &&
       (guestSnapshot.folders.length > 0 || guestSnapshot.notes.length > 0) &&
       !cloudEmpty;
+    let isAdmin = false;
+    if (backend.adminAccounts) {
+      try {
+        isAdmin = await backend.adminAccounts.isAdmin(authUser.uid);
+      } catch {
+        isAdmin = false;
+      }
+    }
+    if (epoch !== sessionEpoch) return;
     set({
       ...loadedState(
         [...cloudFolders, ...cloudTrashedFolders],
@@ -638,6 +673,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         { user: authUser, authStatus: "authenticated" },
         get().authStatus === "initializing",
       ),
+      isAdmin,
       guestNotesPending: guestStillLocal,
       guestMergePromptOpen: guestStillLocal,
     });
@@ -727,6 +763,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     authBusy: false,
     guestNotesPending: false,
     guestMergePromptOpen: false,
+    isAdmin: false,
 
     /* ------------------------------ lifecycle ------------------------------ */
 
@@ -1802,6 +1839,13 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         });
         return;
       }
+      if (!isAcceptableSignupPassword(password)) {
+        set({
+          authError: t(get().language, "authPasswordRules"),
+          authModalOpen: true,
+        });
+        return;
+      }
       set({ authBusy: true, authError: null });
       try {
         await backend.auth.signUpWithEmail(email, password);
@@ -1907,6 +1951,72 @@ export const useNotesStore = create<NotesState>()((set, get) => {
           ),
         );
       }
+    },
+
+    submitSuggestion: async (topic, body) => {
+      const language = get().language;
+      const error = validateSuggestionDraft(topic, body);
+      if (error === "empty") {
+        toast.error(t(language, "suggestionEmpty"));
+        return false;
+      }
+      if (error === "topicLong") {
+        toast.error(t(language, "suggestionTopicLong"));
+        return false;
+      }
+      if (error === "bodyLong") {
+        toast.error(t(language, "suggestionBodyLong"));
+        return false;
+      }
+      if (!backend.suggestions) {
+        toast.error(t(language, "suggestionSendFail"));
+        return false;
+      }
+      const user = get().user;
+      try {
+        await backend.suggestions.submit({
+          topic,
+          body,
+          senderEmail: user?.email ?? null,
+          senderUid: user?.uid ?? null,
+        });
+        toast.success(t(language, "suggestionSent"));
+        return true;
+      } catch (caught: unknown) {
+        toast.error(getErrorMessage(caught, t(language, "suggestionSendFail")));
+        return false;
+      }
+    },
+
+    listSuggestions: async () => {
+      if (!get().isAdmin || !backend.suggestions) return [];
+      await backend.suggestions.purgeExpired();
+      return backend.suggestions.list();
+    },
+
+    moveSuggestionsToTrash: async (ids) => {
+      if (!get().isAdmin || !backend.suggestions || ids.length === 0) return;
+      await backend.suggestions.moveToTrash(ids);
+    },
+
+    restoreSuggestions: async (ids) => {
+      if (!get().isAdmin || !backend.suggestions || ids.length === 0) return;
+      await backend.suggestions.restore(ids);
+    },
+
+    deleteSuggestionsForever: async (ids) => {
+      if (!get().isAdmin || !backend.suggestions || ids.length === 0) return;
+      await backend.suggestions.deleteForever(ids);
+    },
+
+    listInactiveAccounts: async () => {
+      if (!get().isAdmin || !backend.adminAccounts) return [];
+      return backend.adminAccounts.listInactive();
+    },
+
+    deleteInactiveAccount: async (uid) => {
+      if (!get().isAdmin || !backend.adminAccounts) return;
+      await backend.adminAccounts.deleteAccountData(uid);
     },
   };
 });
