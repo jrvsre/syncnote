@@ -7,6 +7,7 @@ import {
   initializeFirestore,
   persistentLocalCache,
   persistentMultipleTabManager,
+  setLogLevel,
 } from "firebase/firestore";
 import type { Firestore } from "firebase/firestore";
 
@@ -73,6 +74,10 @@ export function getFirebaseAuth(): Auth {
 
 export function getFirebaseDb(): Firestore {
   if (!dbInstance) {
+    // Firestore logs a recoverable BloomFilter warning when a cached query
+    // resumes and the server's existence-filter payload cannot be applied.
+    // The SDK falls back to a full re-query; keep real errors visible.
+    setLogLevel("error");
     const app = getFirebaseApp();
     try {
       // Persist account data in IndexedDB so writes survive a dropped
