@@ -116,6 +116,11 @@ Implementaciones:
   - `getFolders`/`getNotes` hacen `getDocs` de la colección del usuario (sin
     `exists()` ni conteos en reglas) y añaden la latencia de red; la UI sigue
     siendo optimista.
+  - Con sesión, `subscribeLibrary` escucha las colecciones del usuario. El
+    store aplica los cambios remotos sin recargar. Si esta pestaña tiene un
+    guardado pendiente de una nota, conserva el texto local.
+  - Firestore usa caché persistente: sin red la cuenta sigue leyendo y
+    escribiendo en el dispositivo y sincroniza al reconectar.
 
 **Security Rules:** versionadas en `firestore.rules` (config `firebase.json`).
 Restringen lectura/escritura al propietario
@@ -138,9 +143,9 @@ validan en `FirebaseRepository` (y en el dominio) como capa de aplicación.
   elige según la sesión: `LocalGuestRepository` sin usuario,
   `FirebaseRepository(uid)` con usuario.
 - Al cambiar de usuario (login, logout, cambio de cuenta) se incrementa una
-  época de sesión, se descartan cargas antiguas y se recargan notas/carpetas
-  del repositorio correspondiente. `configureNotesBackend()` permite inyectar
-  un backend falso en tests.
+  época de sesión, se descartan cargas antiguas, se corta el listener anterior
+  y se recargan notas/carpetas del repositorio correspondiente.
+  `configureNotesBackend()` permite inyectar un backend falso en tests.
 
 ## Migración invitado → nube
 

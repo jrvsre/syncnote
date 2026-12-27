@@ -1,6 +1,7 @@
 import type {
   FirestoreDoc,
   FirestoreDriver,
+  FirestoreSnapshot,
   FirestoreWrite,
   StoredRecord,
 } from "./firestore-driver";
@@ -18,6 +19,10 @@ function cloneRecord(data: StoredRecord): StoredRecord {
  */
 export class MemoryFirestoreDriver implements FirestoreDriver {
   private readonly collections = new Map<string, Map<string, StoredRecord>>();
+  private readonly listeners = new Map<
+    string,
+    Set<(snapshot: FirestoreSnapshot) => void>
+  >();
   failNextCommit = false;
   failNextWrite = false;
 
@@ -45,6 +50,7 @@ export class MemoryFirestoreDriver implements FirestoreDriver {
       throw new Error("Simulated Firestore write failure");
     }
     this.collection(path).set(id, cloneRecord(data));
+    this.notify(path);
   }
 
   async delete(path: string, id: string): Promise<void> {
@@ -53,6 +59,7 @@ export class MemoryFirestoreDriver implements FirestoreDriver {
       throw new Error("Simulated Firestore delete failure");
     }
     this.collections.get(path)?.delete(id);
+    this.notify(path);
   }
 
   async commit(writes: FirestoreWrite[]): Promise<void> {
@@ -67,6 +74,36 @@ export class MemoryFirestoreDriver implements FirestoreDriver {
         this.collections.get(write.path)?.delete(write.id);
       }
     }
+    for (const path of new Set(writes.map((write) => write.path))) {
+      this.notify(path);
+    }
+  }
+
+  subscribe(
+    path: string,
+    listener: (snapshot: FirestoreSnapshot) => void,
+  ): () => void {
+    let pathListeners = this.listeners.get(path);
+    if (!pathListeners) {
+      pathListeners = new Set();
+      this.listeners.set(path, pathListeners);
+    }
+    pathListeners.add(listener);
+    void this.list(path).then((docs) => {
+      listener({ docs, fromCache: false });
+    });
+    return () => {
+      pathListeners?.delete(listener);
+    };
+  }
+
+  private notify(path: string): void {
+    const pathListeners = this.listeners.get(path);
+    if (!pathListeners || pathListeners.size === 0) return;
+    void this.list(path).then((docs) => {
+      const snapshot = { docs, fromCache: false };
+      for (const listener of pathListeners) listener(snapshot);
+    });
   }
 
   /** Test helper: raw snapshot of a collection. */
@@ -81,6 +118,7 @@ export class MemoryFirestoreDriver implements FirestoreDriver {
   /** Clears every collection and failure flag between tests. */
   reset(): void {
     this.collections.clear();
+    this.listeners.clear();
     this.failNextCommit = false;
     this.failNextWrite = false;
   }

@@ -50,7 +50,9 @@ Firebase; el modo invitado local sigue funcionando.
   link por límites del plan Spark.
 - **Sincronización en Cloud Firestore** por usuario:
   `users/{uid}/folders/{folderId}` y `users/{uid}/notes/{noteId}`. El SDK de
-  Firebase solo se importa dentro de `src/data/`.
+  Firebase solo se importa dentro de `src/data/`. Con sesión, los cambios de
+  otro dispositivo aparecen sin recargar. Si se cae la red, la nota queda en
+  este dispositivo y se sube al reconectar.
 - **Modo invitado como fallback**: sin sesión, las notas viven en
   `localStorage` (`mynotes:guest:v1`) con 1 carpeta y 2 notas como máximo.
 - **Migración automática invitado → nube**: si la cuenta no tiene notas y hay

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Folder, Note } from "@/domain/notes";
 
@@ -217,6 +217,24 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
     });
     expect(await repo.getTrashedNotes()).toHaveLength(5);
     expect(await repo.getNotes()).toHaveLength(1);
+  });
+
+  it("notifies subscribers when another writer updates the library", async () => {
+    const repo = createRepo();
+    const snapshots: string[][] = [];
+    const unsubscribe = repo.subscribeLibrary((snapshot) => {
+      snapshots.push(snapshot.notes.map((note) => note.content));
+    });
+
+    await repo.saveNote({ content: "Desde otro dispositivo" });
+    await vi.waitFor(() => {
+      expect(
+        snapshots.some((contents) =>
+          contents.includes("Desde otro dispositivo"),
+        ),
+      ).toBe(true);
+    });
+    unsubscribe();
   });
 
   it("serializes rapid edits so the last write wins", async () => {

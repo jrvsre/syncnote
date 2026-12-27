@@ -6,7 +6,12 @@ import { create } from "zustand";
 import type { AuthUser } from "@/data/auth-service";
 import { createFirebaseBackend } from "@/data/backend";
 import type { NotesBackend } from "@/data/backend";
-import type { GuestSnapshot, NotesRepository } from "@/data/notes-repository";
+import type {
+  CloudLibrarySnapshot,
+  CloudNotesRepository,
+  GuestSnapshot,
+  NotesRepository,
+} from "@/data/notes-repository";
 import {
   EDITOR_TEXT_SIZES,
   hasSubstantiveNoteText,
@@ -62,6 +67,7 @@ export { LANGUAGE_STORAGE_KEY } from "@/lib/i18n";
 
 export type AuthStatus = "initializing" | "guest" | "authenticated";
 export type AuthModalMode = "signin" | "signup";
+export type SyncStatus = "guest" | "synced" | "offline";
 
 export interface NotesState {
   hydrated: boolean;
@@ -84,6 +90,8 @@ export interface NotesState {
 
   user: AuthUser | null;
   authStatus: AuthStatus;
+  /** Account sync state. Guests stay local; accounts go offline without losing writes. */
+  syncStatus: SyncStatus;
   authModalOpen: boolean;
   authModalMode: AuthModalMode;
   authError: string | null;
@@ -145,10 +153,14 @@ let backend: NotesBackend = createFirebaseBackend();
 let activeRepository: NotesRepository | null = null;
 let hydrationPromise: Promise<void> | null = null;
 let authUnsubscribe: (() => void) | null = null;
+let cloudUnsubscribe: (() => void) | null = null;
 let sessionEpoch = 0;
 let hasSession = false;
 let activeUserId: string | null = null;
 let currentLoadPromise: Promise<void> | null = null;
+const pendingNoteSaves = new Map<string, number>();
+const seenRemoteFolderIds = new Set<string>();
+let connectivityBound = false;
 
 /**
  * Injects the backend used by the store.
@@ -165,7 +177,95 @@ export function configureNotesBackend(nextBackend: NotesBackend): void {
   activeUserId = null;
   currentLoadPromise = null;
   activeRepository = null;
+  stopCloudSync();
+  pendingNoteSaves.clear();
+  seenRemoteFolderIds.clear();
   backend = nextBackend;
+}
+
+function stopCloudSync(): void {
+  cloudUnsubscribe?.();
+  cloudUnsubscribe = null;
+  seenRemoteFolderIds.clear();
+}
+
+function isBrowserOnline(): boolean {
+  if (typeof navigator === "undefined") return true;
+  return navigator.onLine !== false;
+}
+
+function currentSyncStatus(authStatus: AuthStatus): SyncStatus {
+  if (authStatus !== "authenticated") return "guest";
+  return isBrowserOnline() ? "synced" : "offline";
+}
+
+function bindConnectivity(): void {
+  if (connectivityBound) return;
+  if (
+    typeof window === "undefined" ||
+    typeof window.addEventListener !== "function"
+  ) {
+    return;
+  }
+  connectivityBound = true;
+  const refresh = () => {
+    const state = useNotesStore.getState();
+    useNotesStore.setState({ syncStatus: currentSyncStatus(state.authStatus) });
+  };
+  window.addEventListener("online", refresh);
+  window.addEventListener("offline", refresh);
+}
+
+function beginNoteSave(noteId: string): void {
+  pendingNoteSaves.set(noteId, (pendingNoteSaves.get(noteId) ?? 0) + 1);
+}
+
+function endNoteSave(noteId: string): void {
+  const next = (pendingNoteSaves.get(noteId) ?? 1) - 1;
+  if (next <= 0) pendingNoteSaves.delete(noteId);
+  else pendingNoteSaves.set(noteId, next);
+}
+
+function mergeRemoteLibrary(
+  localFolders: Folder[],
+  localNotes: Note[],
+  localTrashedFolders: Folder[],
+  localTrashedNotes: Note[],
+  snapshot: CloudLibrarySnapshot,
+): { folders: Folder[]; notes: Note[] } {
+  const localNoteById = new Map(
+    [...localNotes, ...localTrashedNotes].map((note) => [note.id, note]),
+  );
+
+  for (const folder of snapshot.folders) seenRemoteFolderIds.add(folder.id);
+
+  const folders = snapshot.folders.map((folder) => ({ ...folder }));
+  for (const folder of [...localFolders, ...localTrashedFolders]) {
+    if (
+      !seenRemoteFolderIds.has(folder.id) &&
+      !folders.some((item) => item.id === folder.id)
+    ) {
+      folders.push(folder);
+    }
+  }
+
+  const notes = snapshot.notes.map((remote) => {
+    const local = localNoteById.get(remote.id);
+    if (!local) return remote;
+    if (pendingNoteSaves.has(local.id)) return local;
+    if (local.updatedAt > remote.updatedAt) return local;
+    return remote;
+  });
+  for (const note of [...localNotes, ...localTrashedNotes]) {
+    if (
+      pendingNoteSaves.has(note.id) &&
+      !notes.some((item) => item.id === note.id)
+    ) {
+      notes.push(note);
+    }
+  }
+
+  return { folders, notes };
 }
 
 function requireRepository(): NotesRepository {
@@ -327,6 +427,7 @@ function loadedState(
     upgradeModal: null,
     user: auth.user,
     authStatus: auth.authStatus,
+    syncStatus: currentSyncStatus(auth.authStatus),
     authModalOpen: false,
     authError: null,
     authBusy: false,
@@ -350,6 +451,7 @@ function loadedState(
 
 export const useNotesStore = create<NotesState>()((set, get) => {
   async function loadGuestSession(epoch: number): Promise<void> {
+    stopCloudSync();
     const guestRepo = backend.getGuestRepository();
     activeRepository = guestRepo;
     const initial = get().authStatus === "initializing";
@@ -403,6 +505,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       return;
     }
 
+    stopCloudSync();
     const cloudRepo = backend.createCloudRepository(authUser.uid);
     activeRepository = cloudRepo;
 
@@ -498,6 +601,52 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         get().authStatus === "initializing",
       ),
     );
+    startCloudSync(cloudRepo, epoch);
+  }
+
+  function startCloudSync(cloudRepo: CloudNotesRepository, epoch: number): void {
+    if (!cloudRepo.subscribeLibrary) return;
+    cloudUnsubscribe = cloudRepo.subscribeLibrary(
+      (snapshot) => {
+        if (epoch !== sessionEpoch) return;
+        if (get().authStatus !== "authenticated") return;
+        const state = get();
+        const merged = mergeRemoteLibrary(
+          state.folders,
+          state.notes,
+          state.trashedFolders,
+          state.trashedNotes,
+          snapshot,
+        );
+        const liveFolders = merged.folders.filter((folder) => !folder.deletedAt);
+        const liveNotes = activeNotes(merged.notes);
+        const selectedNoteId =
+          state.selectedNoteId &&
+          liveNotes.some((note) => note.id === state.selectedNoteId)
+            ? state.selectedNoteId
+            : null;
+        const selectedFolderId =
+          state.selectedFolderId &&
+          liveFolders.some((folder) => folder.id === state.selectedFolderId)
+            ? state.selectedFolderId
+            : selectedNoteId
+              ? (liveNotes.find((note) => note.id === selectedNoteId)?.folderId ??
+                null)
+              : null;
+        set({
+          folders: liveFolders,
+          notes: liveNotes,
+          trashedNotes: trashedNotes(merged.notes),
+          trashedFolders: trashedFolders(merged.folders),
+          selectedNoteId,
+          selectedFolderId,
+          syncStatus: currentSyncStatus("authenticated"),
+        });
+      },
+      (error) => {
+        console.error("No se pudo sincronizar la cuenta en tiempo real.", error);
+      },
+    );
   }
 
   function handleAuthCallback(authUser: AuthUser | null): Promise<void> {
@@ -531,6 +680,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     renamingFolderId: null,
     user: null,
     authStatus: "initializing",
+    syncStatus: "guest",
     authModalOpen: false,
     authModalMode: "signup",
     authError: null,
@@ -555,6 +705,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         activeUserId = null;
         currentLoadPromise = null;
         authUnsubscribe?.();
+        bindConnectivity();
         try {
           authUnsubscribe = backend.auth.subscribe(
             (authUser) => {
@@ -808,6 +959,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       });
 
       const repo = requireRepository();
+      beginNoteSave(note.id);
       repo.saveNote(note).catch((error: unknown) => {
         const current = get();
         const currentNote = current.notes.find((item) => item.id === note.id);
@@ -836,6 +988,8 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         toast.error(
           t(get().language, isGuest ? "toastSaveNoteLocal" : "toastSaveNoteCloud"),
         );
+      }).finally(() => {
+        endNoteSave(note.id);
       });
     },
 
@@ -867,6 +1021,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       });
 
       const repo = requireRepository();
+      beginNoteSave(noteId);
       repo.saveNote({ id: noteId, content, marks: nextMarks }).catch((error: unknown) => {
         const current = get();
         const currentNote = current.notes.find((note) => note.id === noteId);
@@ -899,6 +1054,8 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         } else {
           toast.error(t(get().language, "toastSaveChange"));
         }
+      }).finally(() => {
+        endNoteSave(noteId);
       });
     },
 

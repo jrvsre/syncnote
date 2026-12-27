@@ -57,8 +57,10 @@ Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
   `configureNotesBackend()`; en producción es `createFirebaseBackend()`
   (`src/data/backend.ts`) y en tests un fake determinista.
 - El SDK de `firebase` solo se importa dentro de `src/data/`
-  (`firebase-client.ts`, `firebase-auth.ts`, `firestore-web-driver.ts`).
-  Componentes, store y dominio nunca lo importan.
+ (`firebase-client.ts`, `firebase-auth.ts`, `firestore-web-driver.ts`).
+ Componentes, store y dominio nunca lo importan. Con sesión, Firestore
+ escucha cambios en tiempo real y guarda una caché local para seguir
+ escribiendo sin red.
 - Sin sesión el store usa `LocalGuestRepository` (1 carpeta / 2 notas / 2 en
   papelera). Con sesión usa `FirebaseRepository` (`isGuest: false`; 3 carpetas,
   3 notas por carpeta, 5 en papelera; profundidad 5).

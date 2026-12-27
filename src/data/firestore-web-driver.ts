@@ -3,6 +3,7 @@ import {
   deleteDoc,
   doc,
   getDocs,
+  onSnapshot,
   setDoc,
   writeBatch,
 } from "firebase/firestore";
@@ -12,6 +13,7 @@ import { getFirebaseDb } from "./firebase-client";
 import type {
   FirestoreDoc,
   FirestoreDriver,
+  FirestoreSnapshot,
   FirestoreWrite,
   StoredRecord,
 } from "./firestore-driver";
@@ -66,5 +68,27 @@ export class WebFirestoreDriver implements FirestoreDriver {
       }
     }
     await batch.commit();
+  }
+
+  subscribe(
+    path: string,
+    listener: (snapshot: FirestoreSnapshot) => void,
+    onError?: (error: Error) => void,
+  ): () => void {
+    return onSnapshot(
+      collection(this.getDb(), path),
+      (snapshot) => {
+        listener({
+          docs: snapshot.docs.map((item) => ({
+            id: item.id,
+            data: item.data(),
+          })),
+          fromCache: snapshot.metadata.fromCache,
+        });
+      },
+      (error) => {
+        onError?.(error);
+      },
+    );
   }
 }

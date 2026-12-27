@@ -47,6 +47,12 @@ export interface GuestRepository extends NotesRepository {
   clear(): Promise<void>;
 }
 
+export interface CloudLibrarySnapshot {
+  folders: Folder[];
+  notes: Note[];
+  fromCache: boolean;
+}
+
 /** Cloud persistence, which can also receive a guest snapshot atomically. */
 export interface CloudNotesRepository extends NotesRepository {
   /**
@@ -54,4 +60,12 @@ export interface CloudNotesRepository extends NotesRepository {
    * written; if it succeeds the caller may safely clear the local copy.
    */
   importGuestSnapshot(snapshot: GuestSnapshot): Promise<void>;
+  /**
+   * Live folders and notes for the signed-in account, including trash.
+   * Returns an unsubscribe function.
+   */
+  subscribeLibrary?(
+    listener: (snapshot: CloudLibrarySnapshot) => void,
+    onError?: (error: Error) => void,
+  ): () => void;
 }

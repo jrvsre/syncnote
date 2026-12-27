@@ -402,12 +402,15 @@ function AccountPanel() {
   const authBusy = useNotesStore((state) => state.authBusy);
   const openAuthModal = useNotesStore((state) => state.openAuthModal);
   const signOut = useNotesStore((state) => state.signOut);
+  const syncStatus = useNotesStore((state) => state.syncStatus);
 
   if (user) {
     const name = user.displayName?.trim() || "";
     const email = user.email?.trim() || "";
     const primary = name || email || t("yourAccount");
-    const secondary = name && email ? email : t("syncedCloud");
+    const syncLabel =
+      syncStatus === "offline" ? t("offlineSaved") : t("syncedCloud");
+    const secondary = name && email ? email : syncLabel;
 
     return (
       <div className="rounded-xl border border-line bg-surface/70 p-3">
@@ -433,6 +436,11 @@ function AccountPanel() {
             >
               {secondary}
             </p>
+            {name && email ? (
+              <p className="truncate text-[11px] text-muted" title={syncLabel}>
+                {syncLabel}
+              </p>
+            ) : null}
           </div>
           <SettingsMenu />
         </div>
