@@ -30,6 +30,10 @@ src/lib/clipboard-formatting.test.ts         HTML del portapapeles: serializar y
 src/lib/account-avatar.test.ts               Inicial única del avatar de cuenta
 src/data/LocalGuestRepository.test.ts        Persistencia local + límites + migración
 src/data/FirebaseRepository.test.ts          Firestore fake: límites de cuenta, batch, snapshot
+src/data/live-collection-driver.test.ts      Lecturas desde el snapshot en vivo
+src/data/pending-edit-journal.test.ts        Copia local de ediciones pendientes
+src/data/retention-tracker.test.ts           Eventos de retención y su deduplicación
+src/store/note-save-scheduler.test.ts        Agrupación de guardados
 src/data/suggestions-repository.test.ts      Buzón de sugerencias: alta, papelera y purga
 src/data/admin-accounts.test.ts              Solo cuentas inactivas 12 meses y flag de admin
 src/domain/password.test.ts                  Contraseña nueva: longitud, letra y número
@@ -91,11 +95,11 @@ Notas:
 | `src/domain/account-activity.ts` | Inactividad de 12 meses según `lastActiveAt`. |
 | `src/data/account-activity.ts` | `lastActiveAt` en `accountProfiles` y borrado de notas tras 12 meses. |
 | `src/data/LocalGuestRepository.ts` | Persistencia entre instancias, validación duplicada de reglas con `DomainRuleError`, corrupción/ausencia de storage, notas antiguas sin `marks`, `dump` / `bulkInsert` / `clear`. Comparte la suite de contrato. |
-| `src/data/FirebaseRepository.ts` | Suite de contrato + cupo de cuenta (3 folders, 3 notas por carpeta, 3 notas sin carpeta, 5 en papelera), serialización de escrituras, rollback de batch al borrar carpeta, forma de los documentos (incluido `marks` como rangos), notas antiguas sin `marks`, `marks` corruptos, documentos corruptos, `importGuestSnapshot` (éxito atómico con `marks`, fallo sin efectos, validación previa) y `subscribeLibrary`. |
+| `src/data/FirebaseRepository.ts` | Suite de contrato + cupo de cuenta (20 carpetas, 100 notas en total, 100 en papelera), `loadLibrary`, `saveNotePlacements`, serialización de escrituras, rollback de batch al borrar carpeta, forma de los documentos (incluido `marks` como rangos), notas antiguas sin `marks`, `marks` corruptos, documentos corruptos, `importGuestSnapshot` (éxito atómico con `marks`, fallo sin efectos, validación previa) y `subscribeLibrary`. |
 | `src/lib/i18n.ts` | Diccionario inglés/español e interpolación |
 | `src/lib/device.ts` | Detección de teléfono para los botones de deshacer/rehacer |
 | `src/data/MemoryFirestoreDriver.ts` | Infraestructura de tests: no se prueba en aislamiento; replica `list`/`set`/`delete`/`commit` atómico y fallos simulados. |
-| `src/store/notes-store.ts` | Hidratación, borrador efímero (no se persiste vacío), CRUD optimista con rollback, `marks` al materializar/editar/limpiar, tamaño de texto del editor persistido, DnD y reordenado, tema/sidebar persistidos, cupos de invitado, login/logout, carga de notas de la cuenta, cambios remotos en tiempo real, migración local→nube (éxito, fallo, nube con datos y subida parcial), errores de auth y apertura del diálogo de auth desde límites. |
+| `src/store/notes-store.ts` | Hidratación, borrador efímero (no se persiste vacío), CRUD optimista con rollback, `marks` al materializar/editar/limpiar, tamaño de texto del editor persistido, DnD y reordenado, tema/sidebar persistidos, cupos de invitado, login/logout, carga de notas de la cuenta, cambios remotos en tiempo real, guardado agrupado, migración local→nube (éxito, fallo, nube con datos y subida parcial), errores de auth y apertura del diálogo de auth desde límites. |
 | `src/app/**` | Solo si se añaden route handlers/server actions con lógica propia; las reglas seguirán viviendo en `domain` y se probarán allí. |
 
 ## Tests de integración

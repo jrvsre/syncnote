@@ -66,6 +66,15 @@ export interface CloudNotesRepository extends NotesRepository {
    */
   mergeGuestSnapshot(snapshot: GuestSnapshot): Promise<void>;
   /**
+   * Loads every folder and note, including trash, in one pass after
+   * removing expired trash.
+   */
+  loadLibrary?(): Promise<GuestSnapshot>;
+  /** Saves folder and position changes of several notes in one atomic write. */
+  saveNotePlacements?(
+    placements: readonly Pick<Note, "id" | "folderId" | "position">[],
+  ): Promise<void>;
+  /**
    * Live folders and notes for the signed-in account, including trash.
    * Returns an unsubscribe function.
    */

@@ -30,7 +30,7 @@ Requisitos: Node.js 20.9 o superior y npm.
    web de Firebase (Project settings → General → Your apps):
    `NEXT_PUBLIC_FIREBASE_API_KEY`, `AUTH_DOMAIN`, `PROJECT_ID`,
    `STORAGE_BUCKET`, `MESSAGING_SENDER_ID`, `APP_ID` y, opcionalmente,
-   `MEASUREMENT_ID`. Son identificadores públicos, no secretos; nunca pongas
+   `MEASUREMENT_ID` (activa Firebase Analytics en producción). Son identificadores públicos, no secretos; nunca pongas
    claves privadas ni service accounts en `NEXT_PUBLIC_*` ni las commitees.
 2. En Firebase Console → **Authentication** → Sign-in method, activa
    **Google** y **Correo electrónico/contraseña**.
@@ -138,16 +138,16 @@ Firebase ni repositorios directamente.
 
 | Concepto | Invitado (sin sesión) | Cuenta (con sesión) |
 | --- | --- | --- |
-| Carpetas | 1 | 3 |
-| Notas | 2 | 12 (3 por carpeta y 3 sin carpeta) |
+| Carpetas | 1 | 20 |
+| Notas | 2 | 100 en total, sin tope por carpeta |
+| Papelera | 2 | 100 |
 | Profundidad de carpetas | 5 | 5 |
-| Notas por carpeta | 3 | 3 |
 | Longitud de nombre | 80 | 80 |
 | Longitud de título | 120 | 120 |
 
 Al superar un límite de invitado se abre `GuestUpgradeModal`, que invita a
-crear cuenta y abre `AuthDialog`. Los límites de cuenta muestran un toast con
-el mensaje de la regla.
+crear cuenta y abre `AuthDialog`. Los límites de cuenta muestran el mismo diálogo
+con el cupo alcanzado.
 
 ## Seguridad
 
@@ -167,6 +167,7 @@ el mensaje de la regla.
 - [`docs/decisions/`](docs/decisions/README.md): ADRs con las decisiones tomadas.
 - [`docs/roadmap.md`](docs/roadmap.md): estado por fases y dirección del proyecto.
 - [`docs/todo.md`](docs/todo.md): backlog de pendientes.
+- [`docs/growth-plan.md`](docs/growth-plan.md): plan de retención, adquisición y monetización.
 
 ## Pruebas y calidad
 

@@ -10,6 +10,7 @@ import {
 import { useId } from "react";
 
 import { Modal, modalButtonClasses } from "@/components/ui/Modal";
+import { NOTE_LIMITS } from "@/domain/notes";
 import type { UpgradeReason } from "@/domain/notes";
 import { useI18n } from "@/lib/use-i18n";
 import { useNotesStore } from "@/store/notes-store";
@@ -29,36 +30,28 @@ export function GuestUpgradeModal() {
     if (current === "folders") {
       return {
         title: t("limitFoldersTitle"),
-        description: isGuest ? t("limitFoldersGuest") : t("limitFoldersAccount"),
+        description: isGuest
+          ? t("limitFoldersGuest")
+          : t("limitFoldersAccount", { max: NOTE_LIMITS.ACCOUNT_MAX_FOLDERS }),
         icon: FolderPlus,
       };
     }
     if (current === "notes") {
       return {
         title: t("limitNotesTitle"),
-        description: t("limitNotesGuest"),
+        description: t(isGuest ? "limitNotesGuest" : "limitNotesAccount", {
+          max: NOTE_LIMITS.ACCOUNT_MAX_NOTES,
+        }),
         icon: StickyNote,
       };
     }
     if (current === "trash") {
       return {
         title: t("limitTrashTitle"),
-        description: isGuest ? t("limitTrashGuest") : t("limitTrashAccount"),
+        description: isGuest
+          ? t("limitTrashGuest")
+          : t("limitTrashAccount", { max: NOTE_LIMITS.ACCOUNT_MAX_TRASH }),
         icon: Trash2,
-      };
-    }
-    if (current === "capacity") {
-      return {
-        title: t("limitCapacityTitle"),
-        description: t("limitCapacityAccount"),
-        icon: StickyNote,
-      };
-    }
-    if (current === "unfiledCapacity") {
-      return {
-        title: t("limitUnfiledCapacityTitle"),
-        description: t("limitUnfiledCapacityAccount"),
-        icon: StickyNote,
       };
     }
     return {
@@ -69,8 +62,7 @@ export function GuestUpgradeModal() {
   })();
 
   const Icon = copy.icon;
-  const showUpgrade =
-    isGuest && current !== "capacity" && current !== "unfiledCapacity";
+  const showUpgrade = isGuest;
 
   return (
     <Modal open={open} onClose={closeUpgradeModal} labelledBy={titleId}>
@@ -90,7 +82,14 @@ export function GuestUpgradeModal() {
 
       {showUpgrade && (
         <ul className="mt-5 space-y-2.5 rounded-xl border border-line bg-raised/60 p-4">
-          {[t("benefitMoreSpace"), t("benefitSync"), t("benefitAccess")].map(
+          {[
+            t("benefitMoreSpace", {
+              notes: NOTE_LIMITS.ACCOUNT_MAX_NOTES,
+              folders: NOTE_LIMITS.ACCOUNT_MAX_FOLDERS,
+            }),
+            t("benefitSync"),
+            t("benefitAccess"),
+          ].map(
             (benefit) => (
               <li
                 key={benefit}

@@ -44,6 +44,7 @@ Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
 | Añadir o mover tests | `docs/testing.md` |
 | Saber en qué fase estamos y qué NO toca aún | `docs/roadmap.md` |
 | Anotar o consultar pendientes del backlog | `docs/todo.md` |
+| Planear retención, adquisición o monetización | `docs/growth-plan.md` |
 | Conocer por qué se tomó una decisión | `docs/decisions/` |
 
 ## Reglas duras
@@ -57,14 +58,17 @@ Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
   `configureNotesBackend()`; en producción es `createFirebaseBackend()`
   (`src/data/backend.ts`) y en tests un fake determinista.
 - El SDK de `firebase` solo se importa dentro de `src/data/`
- (`firebase-client.ts`, `firebase-auth.ts`, `firestore-web-driver.ts`).
+ (`firebase-client.ts`, `firebase-auth.ts`, `firebase-analytics.ts`,
+ `firestore-web-driver.ts`).
  Componentes, store y dominio nunca lo importan. Con sesión, Firestore
  escucha cambios en tiempo real y guarda una caché local para seguir
  escribiendo sin red.
 - Sin sesión el store usa `LocalGuestRepository` (1 carpeta / 2 notas / 2 en
-  papelera). Con sesión usa `FirebaseRepository` (`isGuest: false`; 3 carpetas,
-  3 notas por carpeta, 3 notas sin carpeta (12 en total), 5 en papelera;
-  profundidad 5).
+  papelera). Con sesión usa `FirebaseRepository` (`isGuest: false`; 20 carpetas,
+  100 notas en total sin tope por carpeta, 100 en papelera; profundidad 5).
+  Con sesión, las ediciones del editor se agrupan antes de guardarse
+  (`src/store/note-save-scheduler.ts`) y se respaldan mientras tanto con
+  `PendingEditJournal`.
 - Migración invitado → nube: al iniciar sesión, si la nube está vacía y hay
   datos locales se importa el snapshot en un único batch atómico y luego se
   limpia el almacenamiento local; si falla, no se borran los datos locales; si
@@ -115,5 +119,9 @@ Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
 - Tests unitarios colocados junto al código con sufijo `*.test.ts`
   (`vitest.config.mts`, entorno `node`). Integración:
   `*.integration.test.ts`. No hay soporte para tests de componentes todavía.
+- Los eventos de analítica (`src/data/analytics.ts`) nunca incluyen contenido
+  de notas, nombres de carpetas ni correos.
+- Si avanzas un punto de `docs/growth-plan.md`, actualiza su estado en ese
+  archivo en el mismo cambio.
 - Si cambias una regla o decisión, actualiza el doc correspondiente en `docs/`
   en el mismo cambio.

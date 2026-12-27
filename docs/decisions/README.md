@@ -28,7 +28,10 @@ anterior (no se reescribe el historial).
 - [0020 — Última actividad solo en el perfil de cuenta](0020-ultima-actividad-en-perfil.md)
 - [0021 — Silenciar el aviso BloomFilter de Firestore](0021-silenciar-aviso-bloomfilter-firestore.md)
 - [0022 — Contador total de notas en la tarjeta de cuenta](0022-contador-total-de-notas-de-cuenta.md) (reemplazada por 0023)
-- [0023 — Cupo de 12 notas por cuenta](0023-cupo-de-12-notas-por-cuenta.md)
+- [0023 — Cupo de 12 notas por cuenta](0023-cupo-de-12-notas-por-cuenta.md) (reemplazada por 0025)
+- [0024 — Guardado agrupado y lecturas desde la sincronización](0024-guardado-agrupado-y-lecturas-desde-la-sincronizacion.md)
+- [0025 — Cupo total de 100 notas por cuenta](0025-cupo-total-de-100-notas-por-cuenta.md)
+- [0026 — Medición de retención con Firebase Analytics](0026-medicion-de-retencion-con-firebase-analytics.md)
 
 > Nota: el ADR 0005 precisa la regla «sin HTML enriquecido» de los ADR
 > anteriores: el cuerpo sigue siendo texto plano y el formato se guarda como

@@ -54,7 +54,6 @@ import type {
 import {
   countWords,
   getFolderPath,
-  NOTE_LIMITS,
 } from "@/domain/notes";
 import type { Folder } from "@/domain/notes";
 import {
@@ -1702,7 +1701,6 @@ function FolderOverview({ folder }: { folder: Folder }) {
     () => notes.filter((note) => note.folderId === folder.id).length,
     [notes, folder.id],
   );
-  const isFull = count >= NOTE_LIMITS.MAX_NOTES_PER_FOLDER;
 
   return (
     <>
@@ -1720,7 +1718,6 @@ function FolderOverview({ folder }: { folder: Folder }) {
         <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-muted">
           {t("notesInFolderSummary", {
             count,
-            max: NOTE_LIMITS.MAX_NOTES_PER_FOLDER,
             unit: count === 1 ? t("note") : t("notesLower"),
           })}
         </p>
@@ -1728,17 +1725,11 @@ function FolderOverview({ folder }: { folder: Folder }) {
         <button
           type="button"
           onClick={startNewNote}
-          disabled={isFull}
           className={modalButtonClasses("primary", "mt-5")}
         >
           <Plus className="size-4" strokeWidth={2.2} aria-hidden="true" />
           {t("newNoteInFolder")}
         </button>
-        {isFull && (
-          <p className="mt-2 text-xs text-muted">
-            {t("folderFull", { max: NOTE_LIMITS.MAX_NOTES_PER_FOLDER })}
-          </p>
-        )}
       </div>
     </>
   );

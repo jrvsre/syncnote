@@ -171,7 +171,7 @@ export function FolderNode({ folder, folders, notes }: FolderNodeProps) {
                 <span
                   title={t("notesInFolder", {
                     count: childNotes.length,
-                    max: NOTE_LIMITS.MAX_NOTES_PER_FOLDER,
+                    unit: childNotes.length === 1 ? t("note") : t("notesLower"),
                   })}
                   className="ml-0.5 shrink-0 rounded-full bg-hover px-1.5 py-px text-[10px] font-medium tabular-nums text-muted"
                 >

@@ -1,7 +1,8 @@
 # Todo
 
 Backlog de pendientes. Lista viva de cosas por hacer o por estudiar; se irá
-actualizando. El plan por fases vive en `docs/roadmap.md`.
+actualizando. El plan por fases vive en `docs/roadmap.md` y el de retención,
+adquisición y monetización en `docs/growth-plan.md`.
 
 Cuando un punto se cierre, márcalo como hecho o quítalo. Si se descarta,
 indícalo aquí.

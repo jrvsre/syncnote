@@ -103,9 +103,8 @@ Implementaciones:
     `{ type, start, end }` sobre `content`, nunca HTML. Las notas antiguas sin
     `marks` se leen con `marks: []`; `parseStoredMarks` rechaza rangos
     corruptos o fuera del texto.
-  - Revalida las reglas de dominio con `isGuest: false`: 3 carpetas, 3 notas
-    por carpeta, 3 notas sin carpeta, 5 notas en papelera, profundidad máxima 5
-    y nombre ≤ 80.
+  - Revalida las reglas de dominio con `isGuest: false`: 20 carpetas, 100
+    notas en total, 100 notas en papelera, profundidad máxima 5 y nombre ≤ 80.
   - `deleteFolder` aplica `applyFolderDeletion`: una carpeta vacía se borra;
     una carpeta con notas pasa a la papelera con esas notas, en un batch.
   - Serializa mutaciones en orden (cola interna) para que ediciones rápidas del
@@ -116,9 +115,10 @@ Implementaciones:
   - No importa el SDK: depende de `FirestoreDriver`
     (`firestore-driver.ts`). Producción usa `WebFirestoreDriver`
     (`firestore-web-driver.ts`); tests usan `MemoryFirestoreDriver`.
-  - `getFolders`/`getNotes` hacen `getDocs` de la colección del usuario (sin
-    `exists()` ni conteos en reglas) y añaden la latencia de red; la UI sigue
-    siendo optimista.
+  - `loadLibrary` lee cada colección una vez al iniciar la sesión. Mientras
+    `subscribeLibrary` está activo, `LiveCollectionDriver` sirve las lecturas
+    desde el último snapshot; sin suscripción se hace `getDocs`.
+  - `saveNotePlacements` guarda los movimientos de varias notas en un lote.
   - Con sesión, `subscribeLibrary` escucha las colecciones del usuario. El
     store aplica los cambios remotos sin recargar. Si esta pestaña tiene un
     guardado pendiente de una nota, conserva el texto local.
@@ -188,6 +188,8 @@ Claves de almacenamiento locales (no romper sin migración):
 | `mynotes:sidebar` | Preferencia de sidebar abierto/colapsado |
 | `mynotes:editor-text-size` | Tamaño de texto del editor (`sm` \| `md` \| `lg`) |
 | `mynotes:language` | Idioma de la interfaz (`en` \| `es`; por defecto `en`) |
+| `mynotes:pending-edits:v1` | Ediciones de cuenta que aún no llegan a Firestore |
+| `mynotes:retention:v1` | Deduplicación de eventos de retención |
 
 ## Flujos clave
 
@@ -207,8 +209,10 @@ Claves de almacenamiento locales (no romper sin migración):
    `\t` inicial y `Shift+Tab` lo quita, sin puntos. El menú de formato añade o
    quita `• ` en cada línea afectada. La
    edición, el borrado y el pegado reconcilian los rangos
-   (`src/domain/formatting.ts`); el deshacer/rehacer es propio del editor. Actualización optimista + `repo.saveNote`; si falla y no
-   hay tecleo más reciente, se revierte contenido y formato. El resaltado usa
+   (`src/domain/formatting.ts`); el deshacer/rehacer es propio del editor. Actualización optimista + `repo.saveNote`; con sesión las
+   ediciones se agrupan (1 s sin escribir, máximo 3 s) y se guardan antes de
+   navegar, de otra mutación, de cerrar sesión o de ocultar la página. Si
+   falla y no hay tecleo más reciente, se revierte contenido y formato. El resaltado usa
    tokens por tema (amarillo pastel en claro, menta pastel con tinta oscura en
    oscuro). El tamaño de texto (`sm | md | lg`) es una preferencia global de la
    UI persistida en `mynotes:editor-text-size`.
@@ -229,12 +233,16 @@ Claves de almacenamiento locales (no romper sin migración):
    papelera; una cuenta, 5.
 6. **Límites:** invitado 1 carpeta / 2 notas / 2 en papelera. El dominio
    devuelve `GUEST_FOLDER_LIMIT`, `GUEST_NOTE_LIMIT` o `GUEST_TRASH_LIMIT`; el
-   store lo traduce a `upgradeModal`. Las cuentas autenticadas tienen 3
-   carpetas, 3 notas por carpeta, 3 notas sin carpeta (12 en total), 5 en
-   papelera y profundidad 5 (`ACCOUNT_FOLDER_LIMIT`, `FOLDER_CAPACITY_LIMIT`,
-   `UNFILED_CAPACITY_LIMIT`, `ACCOUNT_TRASH_LIMIT`, `FOLDER_DEPTH_LIMIT`).
+   store lo traduce a `upgradeModal`. Las cuentas autenticadas tienen 20
+   carpetas, 100 notas en total sin tope por carpeta, 100 en papelera y
+   profundidad 5 (`ACCOUNT_FOLDER_LIMIT`, `ACCOUNT_NOTE_LIMIT`,
+   `ACCOUNT_TRASH_LIMIT`, `FOLDER_DEPTH_LIMIT`).
    La tarjeta de cuenta muestra el total de notas activas sobre
    `NOTE_LIMITS.ACCOUNT_MAX_NOTES`.
+
+7. **Analítica de retención:** el store avisa a `RetentionTracker`
+   (`src/data/retention-tracker.ts`), que envía eventos a `AnalyticsService`.
+   En producción es `FirebaseAnalyticsService`; los tests usan un fake.
 
 ## Principios
 
@@ -264,3 +272,4 @@ Claves de almacenamiento locales (no romper sin migración):
 - `docs/decisions/` — ADRs con las decisiones de arquitectura.
 - `docs/roadmap.md` — estado y dirección del proyecto.
 - `docs/todo.md` — backlog de pendientes.
+- `docs/growth-plan.md` — plan de retención, adquisición y monetización.

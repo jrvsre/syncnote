@@ -24,6 +24,7 @@ Si algo no encaja en la tabla, probablemente estés mezclando capas: consulta
 | Tests de integración | Junto al módulo o en `src/data/` / `src/store/` | `src/store/notes-store.test.ts` |
 | Documentación para agentes y humanos | `docs/` y `AGENTS.md` | este archivo |
 | Pendientes y backlog | `docs/todo.md` | lista viva de cosas por hacer |
+| Retención, adquisición y monetización | `docs/growth-plan.md` | plan vivo con estados |
 
 Reglas de ubicación:
 
@@ -33,7 +34,7 @@ Reglas de ubicación:
   `FirebaseRepository`) va en `src/data/` e implementa `NotesRepository`
   (y `GuestRepository`/`CloudNotesRepository` si aplica). El SDK de Firebase
   solo puede importarse dentro de `src/data/` (`firebase-client.ts`,
-  `firebase-auth.ts`, `firestore-web-driver.ts`).
+  `firebase-auth.ts`, `firebase-analytics.ts`, `firestore-web-driver.ts`).
 - `FirebaseRepository` no importa el SDK: depende de `FirestoreDriver`. Los
   tests usan `MemoryFirestoreDriver`; producción, `WebFirestoreDriver`.
 - Las Security Rules viven en `firestore.rules` (raíz) y se configuran con
@@ -147,8 +148,8 @@ Reglas de ubicación:
   `upgradeModal` o `toast.error`. Nunca dejes un error de regla sin feedback.
 - Códigos actuales en `RuleErrorCode`: `GUEST_FOLDER_LIMIT`,
   `GUEST_NOTE_LIMIT`, `GUEST_TRASH_LIMIT`, `ACCOUNT_FOLDER_LIMIT`,
-  `ACCOUNT_TRASH_LIMIT`, `FOLDER_DEPTH_LIMIT`, `FOLDER_CAPACITY_LIMIT`,
-  `UNFILED_CAPACITY_LIMIT`, `EMPTY_FOLDER_NAME`, `FOLDER_NAME_TOO_LONG`, `FOLDER_NOT_FOUND`,
+  `ACCOUNT_NOTE_LIMIT`, `ACCOUNT_TRASH_LIMIT`, `FOLDER_DEPTH_LIMIT`,
+  `EMPTY_FOLDER_NAME`, `FOLDER_NAME_TOO_LONG`, `FOLDER_NOT_FOUND`,
   `NOTE_NOT_FOUND`, `INVALID_SAVE`.
 - Para nuevas reglas: añade el código al union, implementa el validador puro en
   `domain`, revalídalo en el repositorio si aplica y añade tests en ambos lados.
@@ -175,15 +176,15 @@ Reglas de ubicación:
   texto; «Limpiar formato» sin selección limpia toda la nota.
 - Al eliminar una carpeta, sus notas se conservan en la raíz ("Sin carpeta").
 - Los límites de negocio viven en `NOTE_LIMITS` (`src/domain/notes.ts`):
-  profundidad 5, 3 notas por carpeta y 3 sin carpeta, invitado 1 carpeta /
-  2 notas / 2 en papelera, cuenta 3 carpetas / 12 notas / 5 en papelera,
+  profundidad 5, invitado 1 carpeta / 2 notas / 2 en papelera, cuenta
+  20 carpetas / 100 notas en total / 100 en papelera,
   nombre de carpeta 80, título 120.
 - El store usa el repositorio activo inyectado; nunca `localStorage` directo
   para notas/carpetas. La persistencia local del invitado sigue pasando por
   `LocalGuestRepository`.
 - Con sesión (`authStatus === "authenticated"`) los cupos de invitado no
-  aplican; aplican 3 carpetas, 3 notas por carpeta, 3 notas sin carpeta
-  (12 en total), 5 en papelera y profundidad 5. Sin sesión, invitado 1 carpeta / 2 notas / 2 en papelera.
+  aplican; aplican 20 carpetas, 100 notas en total sin tope por carpeta,
+  100 en papelera y profundidad 5. Sin sesión, invitado 1 carpeta / 2 notas / 2 en papelera.
 - Migración invitado → nube: si la cuenta está vacía, snapshot en un único
   batch atómico y `clear()` local solo tras éxito. Si la cuenta ya tiene
   datos, preguntar y subir solo lo que quepa; lo que exceda un límite se

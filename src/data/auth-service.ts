@@ -8,6 +8,10 @@ export interface AuthUser {
   uid: string;
   email: string | null;
   displayName: string | null;
+  /** ISO time the account was created, when the provider reports it. */
+  createdAt?: string | null;
+  lastSignInAt?: string | null;
+  provider?: string | null;
 }
 
 export interface AuthService {
