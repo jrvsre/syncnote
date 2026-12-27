@@ -36,7 +36,7 @@ export function FaqPage() {
           </Link>
         </div>
       </header>
-      <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-5 py-6">
+      <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-5 py-6 pb-10">
         {FAQ_ITEMS.map((item) => (
           <section key={item.question}>
             <h2 className="text-sm font-semibold text-ink">{t(item.question)}</h2>
