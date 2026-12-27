@@ -916,7 +916,8 @@ describe("cloud accounts and guest migration", () => {
 
   it("deletes cloud notes when the account has been inactive for 12 months", async () => {
     await freshStore();
-    await ctx.driver.set("users/email-uid/meta", "profile", {
+    await ctx.driver.set("accountProfiles", "email-uid", {
+      email: "ana@example.com",
       createdAt: "2024-01-01T00:00:00.000Z",
       lastActiveAt: "2024-12-01T00:00:00.000Z",
     });

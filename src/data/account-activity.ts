@@ -10,14 +10,15 @@ export interface AccountActivityStore {
     email?: string | null,
   ): Promise<boolean>;
   record(userId: string, now?: string, email?: string | null): Promise<void>;
-  /** Removes notes, folders, activity and the directory profile for a user. */
+  /** Removes notes, folders and the directory profile for a user. */
   deleteAccountData(userId: string): Promise<void>;
 }
 
 /**
- * Signed-in activity lives under the user:
- * - `users/{uid}/meta/profile` keeps `lastActiveAt`
- * - `users/{uid}/activity/{yyyy-mm-dd}` records one document per active day
+ * Signed-in activity is one timestamp:
+ * `accountProfiles/{uid}.lastActiveAt`.
+ * Older `users/{uid}/meta` and `users/{uid}/activity` documents are read once
+ * if the directory profile is missing, then removed.
  */
 export class FirestoreAccountActivity implements AccountActivityStore {
   constructor(private readonly driver: FirestoreDriver) {}
@@ -41,32 +42,45 @@ export class FirestoreAccountActivity implements AccountActivityStore {
     now = new Date().toISOString(),
     email: string | null = null,
   ): Promise<void> {
-    const day = activityDay(now);
     const profile = await this.readProfile(userId);
     const createdAt = profile?.createdAt ?? now;
-    if (profile?.lastActiveAt && activityDay(profile.lastActiveAt) === day) {
-      if (email) {
-        await this.writeDirectory(userId, email, createdAt, profile.lastActiveAt);
+    const nextEmail = email || profile?.email || "";
+    if (profile?.lastActiveAt && activityDay(profile.lastActiveAt) === activityDay(now)) {
+      if (nextEmail && profile.source === "legacy") {
+        await this.writeDirectory(userId, nextEmail, createdAt, profile.lastActiveAt);
       }
+      await this.clearLegacy(userId);
       return;
     }
 
-    await this.driver.set(`users/${userId}/meta`, "profile", {
-      createdAt,
-      lastActiveAt: now,
-    });
-    if (email) {
-      await this.writeDirectory(userId, email, createdAt, now);
-    }
-    await this.driver.set(`users/${userId}/activity`, day, {
-      day,
-      updatedAt: now,
-    });
+    await this.writeDirectory(userId, nextEmail, createdAt, now);
+    await this.clearLegacy(userId);
   }
 
-  private async readProfile(
-    userId: string,
-  ): Promise<{ createdAt: string; lastActiveAt: string } | null> {
+  private async readProfile(userId: string): Promise<{
+    email: string;
+    createdAt: string;
+    lastActiveAt: string;
+    source: "directory" | "legacy";
+  } | null> {
+    const directory = await this.driver.get("accountProfiles", userId);
+    if (directory) {
+      const email = directory.data.email;
+      const createdAt = directory.data.createdAt;
+      const lastActiveAt = directory.data.lastActiveAt;
+      if (
+        typeof createdAt === "string" &&
+        typeof lastActiveAt === "string"
+      ) {
+        return {
+          email: typeof email === "string" ? email : "",
+          createdAt,
+          lastActiveAt,
+          source: "directory",
+        };
+      }
+    }
+
     const docs = await this.driver.list(`users/${userId}/meta`);
     const profile = docs.find((doc) => doc.id === "profile");
     if (!profile) return null;
@@ -75,7 +89,7 @@ export class FirestoreAccountActivity implements AccountActivityStore {
     if (typeof createdAt !== "string" || typeof lastActiveAt !== "string") {
       return null;
     }
-    return { createdAt, lastActiveAt };
+    return { email: "", createdAt, lastActiveAt, source: "legacy" };
   }
 
   async deleteAccountData(userId: string): Promise<void> {
@@ -107,5 +121,17 @@ export class FirestoreAccountActivity implements AccountActivityStore {
       createdAt,
       lastActiveAt,
     });
+  }
+
+  private async clearLegacy(userId: string): Promise<void> {
+    const paths = [`users/${userId}/meta`, `users/${userId}/activity`];
+    const writes = [];
+    for (const path of paths) {
+      const docs = await this.driver.list(path);
+      for (const doc of docs) {
+        writes.push({ type: "delete" as const, path, id: doc.id });
+      }
+    }
+    if (writes.length > 0) await this.driver.commit(writes);
   }
 }

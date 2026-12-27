@@ -62,7 +62,6 @@ service cloud.firestore {
       return data.keys().hasOnly(['email', 'createdAt', 'lastActiveAt'])
         && data.keys().hasAll(['email', 'createdAt', 'lastActiveAt'])
         && data.email is string
-        && data.email.size() > 0
         && data.email.size() <= 320
         && isValidTimestamp(data.createdAt)
         && isValidTimestamp(data.lastActiveAt);
@@ -130,33 +129,13 @@ service cloud.firestore {
       allow delete: if isOwner(userId) || isAdmin();
     }
 
-    function isValidProfile(data) {
-      return data.keys().hasOnly(['createdAt', 'lastActiveAt'])
-        && data.keys().hasAll(['createdAt', 'lastActiveAt'])
-        && isValidTimestamp(data.createdAt)
-        && isValidTimestamp(data.lastActiveAt);
-    }
-
-    function isValidActivityDay(day, data) {
-      return data.keys().hasOnly(['day', 'updatedAt'])
-        && data.keys().hasAll(['day', 'updatedAt'])
-        && data.day == day
-        && data.day.size() == 10
-        && isValidTimestamp(data.updatedAt);
-    }
-
+    // Legacy activity documents can still be read and removed, but not written.
     match /users/{userId}/meta/{docId} {
-      allow read: if isOwner(userId) || isAdmin();
-      allow create, update: if isOwner(userId)
-        && docId == 'profile'
-        && isValidProfile(request.resource.data);
-      allow delete: if isOwner(userId) || isAdmin();
+      allow read, delete: if isOwner(userId) || isAdmin();
     }
 
     match /users/{userId}/activity/{day} {
-      allow read: if isOwner(userId) || isAdmin();
-      allow create, update: if isOwner(userId) && isValidActivityDay(day, request.resource.data);
-      allow delete: if isOwner(userId) || isAdmin();
+      allow read, delete: if isOwner(userId) || isAdmin();
     }
 
     match /users/{userId}/notes/{noteId} {
