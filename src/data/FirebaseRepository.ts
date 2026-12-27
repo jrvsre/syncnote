@@ -16,6 +16,7 @@ import {
   isNoteTrashed,
   NOTE_LIMITS,
   nextNotePosition,
+  noteCapacityFailure,
   purgeTrashSnapshot,
   restoreNoteFolderId,
   trashedFolders,
@@ -821,15 +822,9 @@ export class FirebaseRepository implements CloudNotesRepository {
         const count = isNoteTrashed(note)
           ? (occupancy.get(note.folderId) ?? 0)
           : (occupancy.get(note.folderId) ?? 0) + 1;
-        if (
-          !isNoteTrashed(note) &&
-          note.folderId !== null &&
-          count > NOTE_LIMITS.MAX_NOTES_PER_FOLDER
-        ) {
-          throw new DomainRuleError(
-            "FOLDER_CAPACITY_LIMIT",
-            `Una carpeta admite como máximo ${NOTE_LIMITS.MAX_NOTES_PER_FOLDER} notas.`,
-          );
+        if (!isNoteTrashed(note) && count > NOTE_LIMITS.MAX_NOTES_PER_FOLDER) {
+          const failure = noteCapacityFailure(note.folderId);
+          throw new DomainRuleError(failure.code, failure.message);
         }
         occupancy.set(note.folderId, count);
       }

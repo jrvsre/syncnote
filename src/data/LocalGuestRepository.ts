@@ -10,6 +10,7 @@ import {
   isFolderTrashed,
   isNoteTrashed,
   nextNotePosition,
+  noteCapacityFailure,
   NOTE_LIMITS,
   purgeTrashSnapshot,
   restoreNoteFolderId,
@@ -345,11 +346,9 @@ export class LocalGuestRepository implements GuestRepository {
             note.id !== existing.id &&
             !isNoteTrashed(note),
         ).length;
-        if (nextFolderId !== null && occupancy >= NOTE_LIMITS.MAX_NOTES_PER_FOLDER) {
-          throw new DomainRuleError(
-            "FOLDER_CAPACITY_LIMIT",
-            `Una carpeta admite como máximo ${NOTE_LIMITS.MAX_NOTES_PER_FOLDER} notas.`,
-          );
+        if (occupancy >= NOTE_LIMITS.MAX_NOTES_PER_FOLDER) {
+          const failure = noteCapacityFailure(nextFolderId);
+          throw new DomainRuleError(failure.code, failure.message);
         }
       }
 
@@ -413,15 +412,12 @@ export class LocalGuestRepository implements GuestRepository {
     }
 
     if (
-      folderId !== null &&
       snapshot.notes.filter(
         (note) => note.folderId === folderId && !isNoteTrashed(note),
       ).length >= NOTE_LIMITS.MAX_NOTES_PER_FOLDER
     ) {
-      throw new DomainRuleError(
-        "FOLDER_CAPACITY_LIMIT",
-        `Una carpeta admite como máximo ${NOTE_LIMITS.MAX_NOTES_PER_FOLDER} notas.`,
-      );
+      const failure = noteCapacityFailure(folderId);
+      throw new DomainRuleError(failure.code, failure.message);
     }
 
     const id = input.id ?? this.newId();

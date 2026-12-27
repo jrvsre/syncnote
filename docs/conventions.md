@@ -148,7 +148,7 @@ Reglas de ubicación:
 - Códigos actuales en `RuleErrorCode`: `GUEST_FOLDER_LIMIT`,
   `GUEST_NOTE_LIMIT`, `GUEST_TRASH_LIMIT`, `ACCOUNT_FOLDER_LIMIT`,
   `ACCOUNT_TRASH_LIMIT`, `FOLDER_DEPTH_LIMIT`, `FOLDER_CAPACITY_LIMIT`,
-  `EMPTY_FOLDER_NAME`, `FOLDER_NAME_TOO_LONG`, `FOLDER_NOT_FOUND`,
+  `UNFILED_CAPACITY_LIMIT`, `EMPTY_FOLDER_NAME`, `FOLDER_NAME_TOO_LONG`, `FOLDER_NOT_FOUND`,
   `NOTE_NOT_FOUND`, `INVALID_SAVE`.
 - Para nuevas reglas: añade el código al union, implementa el validador puro en
   `domain`, revalídalo en el repositorio si aplica y añade tests en ambos lados.
@@ -175,14 +175,15 @@ Reglas de ubicación:
   texto; «Limpiar formato» sin selección limpia toda la nota.
 - Al eliminar una carpeta, sus notas se conservan en la raíz ("Sin carpeta").
 - Los límites de negocio viven en `NOTE_LIMITS` (`src/domain/notes.ts`):
-  profundidad 5, 3 notas por carpeta, invitado 1 carpeta / 2 notas / 2 en
-  papelera, cuenta 3 carpetas / 5 en papelera, nombre de carpeta 80, título 120.
+  profundidad 5, 3 notas por carpeta y 3 sin carpeta, invitado 1 carpeta /
+  2 notas / 2 en papelera, cuenta 3 carpetas / 12 notas / 5 en papelera,
+  nombre de carpeta 80, título 120.
 - El store usa el repositorio activo inyectado; nunca `localStorage` directo
   para notas/carpetas. La persistencia local del invitado sigue pasando por
   `LocalGuestRepository`.
 - Con sesión (`authStatus === "authenticated"`) los cupos de invitado no
-  aplican; aplican 3 carpetas, 3 notas por carpeta, 5 en papelera y
-  profundidad 5. Sin sesión, invitado 1 carpeta / 2 notas / 2 en papelera.
+  aplican; aplican 3 carpetas, 3 notas por carpeta, 3 notas sin carpeta
+  (12 en total), 5 en papelera y profundidad 5. Sin sesión, invitado 1 carpeta / 2 notas / 2 en papelera.
 - Migración invitado → nube: si la cuenta está vacía, snapshot en un único
   batch atómico y `clear()` local solo tras éxito. Si la cuenta ya tiene
   datos, preguntar y subir solo lo que quepa; lo que exceda un límite se

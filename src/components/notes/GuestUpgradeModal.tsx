@@ -54,6 +54,13 @@ export function GuestUpgradeModal() {
         icon: StickyNote,
       };
     }
+    if (current === "unfiledCapacity") {
+      return {
+        title: t("limitUnfiledCapacityTitle"),
+        description: t("limitUnfiledCapacityAccount"),
+        icon: StickyNote,
+      };
+    }
     return {
       title: t("limitGeneralTitle"),
       description: t("limitGeneralGuest"),
@@ -62,7 +69,8 @@ export function GuestUpgradeModal() {
   })();
 
   const Icon = copy.icon;
-  const showUpgrade = isGuest && current !== "capacity";
+  const showUpgrade =
+    isGuest && current !== "capacity" && current !== "unfiledCapacity";
 
   return (
     <Modal open={open} onClose={closeUpgradeModal} labelledBy={titleId}>

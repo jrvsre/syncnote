@@ -104,7 +104,8 @@ Implementaciones:
     `marks` se leen con `marks: []`; `parseStoredMarks` rechaza rangos
     corruptos o fuera del texto.
   - Revalida las reglas de dominio con `isGuest: false`: 3 carpetas, 3 notas
-    por carpeta, 5 notas en papelera, profundidad máxima 5 y nombre ≤ 80.
+    por carpeta, 3 notas sin carpeta, 5 notas en papelera, profundidad máxima 5
+    y nombre ≤ 80.
   - `deleteFolder` aplica `applyFolderDeletion`: una carpeta vacía se borra;
     una carpeta con notas pasa a la papelera con esas notas, en un batch.
   - Serializa mutaciones en orden (cola interna) para que ediciones rápidas del
@@ -229,9 +230,11 @@ Claves de almacenamiento locales (no romper sin migración):
 6. **Límites:** invitado 1 carpeta / 2 notas / 2 en papelera. El dominio
    devuelve `GUEST_FOLDER_LIMIT`, `GUEST_NOTE_LIMIT` o `GUEST_TRASH_LIMIT`; el
    store lo traduce a `upgradeModal`. Las cuentas autenticadas tienen 3
-   carpetas, 3 notas por carpeta, 5 en papelera y profundidad 5
-   (`ACCOUNT_FOLDER_LIMIT`, `FOLDER_CAPACITY_LIMIT`, `ACCOUNT_TRASH_LIMIT`,
-   `FOLDER_DEPTH_LIMIT`).
+   carpetas, 3 notas por carpeta, 3 notas sin carpeta (12 en total), 5 en
+   papelera y profundidad 5 (`ACCOUNT_FOLDER_LIMIT`, `FOLDER_CAPACITY_LIMIT`,
+   `UNFILED_CAPACITY_LIMIT`, `ACCOUNT_TRASH_LIMIT`, `FOLDER_DEPTH_LIMIT`).
+   La tarjeta de cuenta muestra el total de notas activas sobre
+   `NOTE_LIMITS.ACCOUNT_MAX_NOTES`.
 
 ## Principios
 

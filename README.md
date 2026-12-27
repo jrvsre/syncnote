@@ -138,10 +138,10 @@ Firebase ni repositorios directamente.
 
 | Concepto | Invitado (sin sesión) | Cuenta (con sesión) |
 | --- | --- | --- |
-| Carpetas | 1 | Sin cupo de invitado |
-| Notas | 2 | Sin cupo de invitado |
+| Carpetas | 1 | 3 |
+| Notas | 2 | 12 (3 por carpeta y 3 sin carpeta) |
 | Profundidad de carpetas | 5 | 5 |
-| Notas por carpeta | 5 | 5 |
+| Notas por carpeta | 3 | 3 |
 | Longitud de nombre | 80 | 80 |
 | Longitud de título | 120 | 120 |
 

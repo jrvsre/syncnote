@@ -154,6 +154,9 @@ const en = {
   limitTrashAccount: "The trash can hold up to 5 deleted notes.",
   limitCapacityTitle: "Folder is full",
   limitCapacityAccount: "A folder can hold up to 3 notes.",
+  limitUnfiledCapacityTitle: "No room left outside folders",
+  limitUnfiledCapacityAccount:
+    "You can keep up to 3 notes without a folder. Create or open a folder to add more notes.",
   limitGeneralTitle: "Take your notes further",
   limitGeneralGuest:
     "You are exploring guest mode: your notes live only in this browser, with room for 1 folder and 2 notes. A free account lets you save more and sync them.",
@@ -213,7 +216,7 @@ const en = {
     "Guest mode can save 1 folder, 2 notes, and 2 notes in the trash. Those notes stay only in this browser.",
   faqAccountLimitQ: "What limit do I have with an account?",
   faqAccountLimitA:
-    "An account can save 3 folders, 3 notes in each folder, and 5 notes in the trash. Notes sync across devices while you are signed in.",
+    "An account can save 3 folders and up to 12 notes: 3 in each folder and 3 without a folder. The trash holds 5 notes. Notes sync across devices while you are signed in.",
   faqGuestAfterSignInQ:
     "If I sign in and already had guest notes, where do those guest notes go?",
   faqGuestAfterSignInA:
@@ -481,6 +484,9 @@ const es: Record<MessageKey, string> = {
   limitTrashAccount: "La papelera admite hasta 5 notas eliminadas.",
   limitCapacityTitle: "La carpeta está llena",
   limitCapacityAccount: "Una carpeta admite como máximo 3 notas.",
+  limitUnfiledCapacityTitle: "No queda espacio fuera de las carpetas",
+  limitUnfiledCapacityAccount:
+    "Puedes guardar hasta 3 notas sin carpeta. Crea o abre una carpeta para añadir más notas.",
   limitGeneralTitle: "Lleva tus notas más lejos",
   limitGeneralGuest:
     "Estás explorando el modo invitado: tus notas viven solo en este navegador, con espacio para 1 carpeta y 2 notas. Con una cuenta gratuita podrás guardar más y sincronizarlas.",
@@ -541,7 +547,7 @@ const es: Record<MessageKey, string> = {
     "El modo invitado puede guardar 1 carpeta, 2 notas y 2 notas en la papelera. Esas notas viven solo en este navegador.",
   faqAccountLimitQ: "¿Qué límite tengo con una cuenta registrada?",
   faqAccountLimitA:
-    "Una cuenta puede guardar 3 carpetas, 3 notas en cada carpeta y 5 notas en la papelera. Las notas se sincronizan entre dispositivos mientras tienes la sesión iniciada.",
+    "Una cuenta puede guardar 3 carpetas y hasta 12 notas: 3 en cada carpeta y 3 sin carpeta. La papelera admite 5 notas. Las notas se sincronizan entre dispositivos mientras tienes la sesión iniciada.",
   faqGuestAfterSignInQ:
     "Si inicio sesión y tenía notas como invitado, ¿dónde quedan esas notas?",
   faqGuestAfterSignInA:

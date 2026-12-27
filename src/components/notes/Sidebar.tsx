@@ -477,12 +477,10 @@ function GuestQuotaMeter({
 }: {
   label: string;
   used: number;
-  /** When omitted, the meter is a total count rather than a quota. */
-  max?: number;
+  max: number;
 }) {
-  const hasLimit = typeof max === "number";
-  const ratio = !hasLimit || max <= 0 ? 0 : Math.min(1, used / max);
-  const full = hasLimit && used >= max;
+  const ratio = max <= 0 ? 0 : Math.min(1, used / max);
+  const full = used >= max;
 
   return (
     <div
@@ -501,23 +499,21 @@ function GuestQuotaMeter({
             full ? "text-accent" : "text-ink",
           )}
         >
-          {hasLimit ? `${used}/${max}` : used}
+          {used}/{max}
         </span>
       </div>
-      {hasLimit ? (
+      <div
+        className="mt-1 h-1.5 overflow-hidden rounded-full bg-line"
+        aria-hidden="true"
+      >
         <div
-          className="mt-1 h-1.5 overflow-hidden rounded-full bg-line"
-          aria-hidden="true"
-        >
-          <div
-            className={cn(
-              "h-full rounded-full bg-accent-solid transition-[width] duration-300 ease-out",
-              full && "animate-soft-pulse",
-            )}
-            style={{ width: `${ratio * 100}%` }}
-          />
-        </div>
-      ) : null}
+          className={cn(
+            "h-full rounded-full bg-accent-solid transition-[width] duration-300 ease-out",
+            full && "animate-soft-pulse",
+          )}
+          style={{ width: `${ratio * 100}%` }}
+        />
+      </div>
     </div>
   );
 }
@@ -535,7 +531,11 @@ function AccountQuotaMeters() {
         used={folders.length}
         max={NOTE_LIMITS.ACCOUNT_MAX_FOLDERS}
       />
-      <GuestQuotaMeter label={t("notes")} used={notes.length} />
+      <GuestQuotaMeter
+        label={t("notes")}
+        used={notes.length}
+        max={NOTE_LIMITS.ACCOUNT_MAX_NOTES}
+      />
       <div className="col-span-2">
         <GuestQuotaMeter
           label={t("trash")}

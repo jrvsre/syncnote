@@ -390,6 +390,9 @@ function ruleFailureToUi(
   if (code === "ACCOUNT_FOLDER_LIMIT") return { upgradeReason: "folders" };
   if (code === "ACCOUNT_TRASH_LIMIT") return { upgradeReason: "trash" };
   if (code === "FOLDER_CAPACITY_LIMIT") return { upgradeReason: "capacity" };
+  if (code === "UNFILED_CAPACITY_LIMIT") {
+    return { upgradeReason: "unfiledCapacity" };
+  }
   if (code === "EMPTY_FOLDER_NAME") {
     return { toastMessage: uiText(locale, "errorEmptyFolderName") };
   }
@@ -1061,6 +1064,10 @@ export const useNotesStore = create<NotesState>()((set, get) => {
             set({ upgradeModal: { reason: "folders" } });
             return;
           }
+          if (error.code === "UNFILED_CAPACITY_LIMIT") {
+            set({ upgradeModal: { reason: "unfiledCapacity" } });
+            return;
+          }
           toast.error(error.message);
           return;
         }
@@ -1242,7 +1249,11 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       try {
         const restored = await repo.restoreNote(noteId);
         set({
-          notes: [...get().notes, restored],
+          // Realtime sync may already have delivered the restored note.
+          notes: [
+            ...get().notes.filter((item) => item.id !== restored.id),
+            restored,
+          ],
           trashedNotes: get().trashedNotes.filter((item) => item.id !== noteId),
           selectedNoteId: restored.id,
           selectedFolderId: restored.folderId,

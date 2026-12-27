@@ -91,7 +91,7 @@ Notas:
 | `src/domain/account-activity.ts` | Inactividad de 12 meses según `lastActiveAt`. |
 | `src/data/account-activity.ts` | `lastActiveAt` en `accountProfiles` y borrado de notas tras 12 meses. |
 | `src/data/LocalGuestRepository.ts` | Persistencia entre instancias, validación duplicada de reglas con `DomainRuleError`, corrupción/ausencia de storage, notas antiguas sin `marks`, `dump` / `bulkInsert` / `clear`. Comparte la suite de contrato. |
-| `src/data/FirebaseRepository.ts` | Suite de contrato + cupo de cuenta (3 folders, 3 notas por carpeta, 5 en papelera), serialización de escrituras, rollback de batch al borrar carpeta, forma de los documentos (incluido `marks` como rangos), notas antiguas sin `marks`, `marks` corruptos, documentos corruptos, `importGuestSnapshot` (éxito atómico con `marks`, fallo sin efectos, validación previa) y `subscribeLibrary`. |
+| `src/data/FirebaseRepository.ts` | Suite de contrato + cupo de cuenta (3 folders, 3 notas por carpeta, 3 notas sin carpeta, 5 en papelera), serialización de escrituras, rollback de batch al borrar carpeta, forma de los documentos (incluido `marks` como rangos), notas antiguas sin `marks`, `marks` corruptos, documentos corruptos, `importGuestSnapshot` (éxito atómico con `marks`, fallo sin efectos, validación previa) y `subscribeLibrary`. |
 | `src/lib/i18n.ts` | Diccionario inglés/español e interpolación |
 | `src/lib/device.ts` | Detección de teléfono para los botones de deshacer/rehacer |
 | `src/data/MemoryFirestoreDriver.ts` | Infraestructura de tests: no se prueba en aislamiento; replica `list`/`set`/`delete`/`commit` atómico y fallos simulados. |
