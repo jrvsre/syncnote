@@ -34,16 +34,17 @@ import {
   buildTextSegments,
   clearMarksInRange,
   normalizeMarks,
-  continueParagraphTabOnEnter,
+  continueParagraphPrefixOnEnter,
   getActiveMarkTypes,
   getMarkTypesAtOffset,
-  paragraphTabsActive,
+  indentParagraphs,
+  outdentParagraphs,
+  paragraphBulletsActive,
   reconcileMarksAfterTextChange,
-  removeParagraphTabOnBackspace,
-  setParagraphTabs,
+  removeParagraphPrefixOnBackspace,
   TEXT_MARK_TYPES,
   toggleMark,
-  toggleParagraphTabs,
+  toggleParagraphBullets,
 } from "@/domain/formatting";
 import type {
   EditorTextSize,
@@ -1019,19 +1020,22 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
     recordHistory("command");
   }
 
-  function applyParagraphTabAction(action: "toggle" | "indent" | "outdent") {
+  function applyParagraphTabAction(
+    action: "toggle-bullets" | "indent" | "outdent",
+  ) {
     const range = editorCaretRange();
     const content = contentRef.current;
     const result =
-      action === "toggle"
-        ? toggleParagraphTabs(content, marksRef.current, range.start, range.end)
-        : setParagraphTabs(
+      action === "toggle-bullets"
+        ? toggleParagraphBullets(
             content,
             marksRef.current,
             range.start,
             range.end,
-            action === "indent",
-          );
+          )
+        : action === "indent"
+          ? indentParagraphs(content, marksRef.current, range.start, range.end)
+          : outdentParagraphs(content, marksRef.current, range.start, range.end);
     if (result.content === content) return;
     rewriteState(
       result.content,
@@ -1078,7 +1082,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
   function insertParagraphBreak() {
     const range = editorCaretRange();
     if (range.start === range.end) {
-      const continued = continueParagraphTabOnEnter(
+      const continued = continueParagraphPrefixOnEnter(
         contentRef.current,
         marksRef.current,
         range.start,
@@ -1099,7 +1103,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
   function removeTabBeforeCaret(): boolean {
     const range = editorCaretRange();
     if (range.start !== range.end) return false;
-    const removed = removeParagraphTabOnBackspace(
+    const removed = removeParagraphPrefixOnBackspace(
       contentRef.current,
       marksRef.current,
       range.start,
@@ -1606,12 +1610,15 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
         activeMarks={activeMarks}
         onToggleMark={toggleFormat}
         onClearFormatting={clearFormatting}
-        paragraphTabsActive={paragraphTabsActive(
+        paragraphBulletsActive={paragraphBulletsActive(
           content,
           selection?.start ?? content.length,
           selection?.end ?? content.length,
         )}
-        onToggleParagraphTabs={() => applyParagraphTabAction("toggle")}
+        onToggleParagraphBullets={() =>
+          applyParagraphTabAction("toggle-bullets")
+        }
+        onIndentParagraphs={() => applyParagraphTabAction("indent")}
       />
 
       <div className="flex min-h-0 flex-1 flex-col">
@@ -1779,21 +1786,6 @@ function EmptyState() {
           <Plus className="size-4.5" strokeWidth={2.2} aria-hidden="true" />
           {hasNotes ? t("newNote") : t("createFirstNote")}
         </button>
-
-        <p className="relative mt-4 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[11.5px] text-muted">
-          <span>{t("alsoUseButton")}</span>
-          <span className="inline-flex size-5 items-center justify-center rounded-full bg-accent-soft text-accent">
-            <Plus className="size-3" strokeWidth={2.4} aria-hidden="true" />
-          </span>
-          <span>{t("orPress")}</span>
-          <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 font-sans text-[10.5px] font-medium text-ink-soft">
-            Ctrl
-          </kbd>
-          <span>+</span>
-          <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 font-sans text-[10.5px] font-medium text-ink-soft">
-            N
-          </kbd>
-        </p>
       </div>
     </>
   );

@@ -12,7 +12,7 @@ anterior (no se reescribe el historial).
 - [0004 — Firebase (Auth + Cloud Firestore) como backend de Fase 2](0004-firebase-firestore-auth.md)
 - [0005 — Formato inline como rangos sobre texto plano](0005-formato-inline-por-rangos.md)
 - [0006 — Formato en el cursor y limpiar toda la nota](0006-formato-en-el-cursor.md)
-- [0007 — Tabulación por párrafo con un punto por línea](0007-tabulacion-por-parrafo.md)
+- [0007 — Tabulación por párrafo con un punto por línea](0007-tabulacion-por-parrafo.md) (reemplazada por 0015)
 - [0008 — Portapapeles con los formatos soportados](0008-portapapeles-con-formatos-soportados.md)
 - [0009 — Pegado del formato que llega desde Slack](0009-pegado-desde-slack.md)
 - [0010 — Pegado del código que Slack copia con acentos graves](0010-pegado-con-acentos-graves-de-slack.md)
@@ -20,6 +20,7 @@ anterior (no se reescribe el historial).
 - [0012 — Límites de cuenta, papelera, idioma y ajustes](0012-limites-idioma-y-ajustes.md)
 - [0013 — Carpetas en la papelera](0013-carpetas-en-la-papelera.md)
 - [0014 — Paleta fría alineada con el logo](0014-paleta-fria-alineada-con-el-logo.md)
+- [0015 — Tabulación sin puntos automáticos](0015-tabulacion-sin-puntos-automaticos.md)
 
 > Nota: el ADR 0005 precisa la regla «sin HTML enriquecido» de los ADR
 > anteriores: el cuerpo sigue siendo texto plano y el formato se guarda como

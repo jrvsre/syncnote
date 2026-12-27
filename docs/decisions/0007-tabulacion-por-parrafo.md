@@ -1,6 +1,6 @@
 # 0007 — Tabulación por párrafo con un punto por línea
 
-- **Estado:** aceptada
+- **Estado:** reemplazada por 0015
 - **Fecha:** 2026-12-25
 
 ## Contexto

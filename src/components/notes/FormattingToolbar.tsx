@@ -4,6 +4,7 @@ import {
   Bold,
   Code,
   Highlighter,
+  IndentIncrease,
   Italic,
   List,
   Minus,
@@ -46,8 +47,9 @@ interface FormattingToolbarProps {
   activeMarks: readonly TextMarkType[];
   onToggleMark: (type: TextMarkType) => void;
   onClearFormatting: () => void;
-  paragraphTabsActive: boolean;
-  onToggleParagraphTabs: () => void;
+  paragraphBulletsActive: boolean;
+  onToggleParagraphBullets: () => void;
+  onIndentParagraphs: () => void;
 }
 
 export function FormattingToolbar({
@@ -55,8 +57,9 @@ export function FormattingToolbar({
   activeMarks,
   onToggleMark,
   onClearFormatting,
-  paragraphTabsActive,
-  onToggleParagraphTabs,
+  paragraphBulletsActive,
+  onToggleParagraphBullets,
+  onIndentParagraphs,
 }: FormattingToolbarProps) {
   const { t } = useI18n();
   const textSize = useNotesStore((state) => state.editorTextSize);
@@ -116,18 +119,33 @@ export function FormattingToolbar({
           <button
             type="button"
             onMouseDown={(event) => event.preventDefault()}
-            onClick={onToggleParagraphTabs}
-            aria-label={t("tabParagraphs")}
-            aria-pressed={paragraphTabsActive}
-            title={t("tabParagraphsShortcut")}
+            onClick={onToggleParagraphBullets}
+            aria-label={t("bulletParagraphs")}
+            aria-pressed={paragraphBulletsActive}
+            title={t("bulletParagraphs")}
             className={cn(
               "focus-ring flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors",
-              paragraphTabsActive
+              paragraphBulletsActive
                 ? "bg-accent-soft text-accent"
                 : "text-ink-soft hover:bg-hover hover:text-ink",
             )}
           >
             <List className="size-4" strokeWidth={2} aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={onIndentParagraphs}
+            aria-label={t("indentParagraphs")}
+            title={t("indentParagraphsShortcut")}
+            className="focus-ring flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-soft transition-colors hover:bg-hover hover:text-ink"
+          >
+            <IndentIncrease
+              className="size-4"
+              strokeWidth={2}
+              aria-hidden="true"
+            />
           </button>
 
           <span

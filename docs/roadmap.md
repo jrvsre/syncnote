@@ -76,9 +76,9 @@ Cuentas reales, sincronización y migración de datos locales:
   lateral. Las carpetas se pueden soltar en otra carpeta o en la raíz.
 - Papelera: al eliminar una nota se conserva 10 días, se puede restaurar o
   vaciar en cualquier momento, y pasado ese plazo se borra sola.
-  La tabulación es por párrafo: el botón de puntos, `Tab` y `Shift+Tab`
-  añaden o quitan un `• ` al inicio de cada párrafo afectado. Dos párrafos
-  seleccionados reciben dos puntos.
+  La tabulación es por párrafo: `Tab`, `Shift+Tab` y el botón de tabular
+  sangran o desangran el texto con un tabulador, sin puntos. Los puntos `• `
+  solo aparecen desde el menú de formato.
 
 ### Deuda conocida / candidatos a limpieza
 
@@ -114,8 +114,8 @@ Cuentas reales, sincronización y migración de datos locales:
 - No guardar ni exponer HTML enriquecido: el cuerpo de la nota es texto plano
   y el formato inline se persiste como rangos `marks` (nunca HTML). El
   portapapeles puede llevar HTML semántico solo para intercambiar esos
-  formatos; la nota no guarda ese HTML. La tabulación usa un `• ` por
-  párrafo dentro de ese texto plano.
+  formatos; la nota no guarda ese HTML. La tabulación usa un `\t` por nivel
+  y los puntos `• ` solo cuando el usuario los pide.
 - No duplicar límites de negocio fuera de `src/domain/notes.ts` ni reglas de
   formato fuera de `src/domain/formatting.ts`; si cambia una regla persistida,
   actualiza también `firestore.rules` y republica.

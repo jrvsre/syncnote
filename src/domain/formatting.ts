@@ -510,11 +510,14 @@ export function sliceMarks(
 }
 
 /* -------------------------------------------------------------------------- */
-/*                         Paragraph tabulation dots                          */
+/*                    Paragraph indent and optional bullets                   */
 /* -------------------------------------------------------------------------- */
 
-/** Visible prefix stored in the plain-text body for one tabulated paragraph. */
-export const PARAGRAPH_TAB_PREFIX = "• ";
+/** Visible bullet stored in the plain-text body when the format menu asks for it. */
+export const PARAGRAPH_BULLET_PREFIX = "• ";
+/** One indent level stored as a leading tab on the paragraph. */
+export const PARAGRAPH_INDENT = "\t";
+export const MAX_PARAGRAPH_INDENT = 8;
 
 export interface ParagraphSpan {
   index: number;
@@ -548,18 +551,27 @@ export function splitParagraphs(content: string): ParagraphSpan[] {
   return paragraphs;
 }
 
-export function paragraphHasTab(paragraph: string): boolean {
-  return (
-    paragraph === "•" || paragraph.startsWith(PARAGRAPH_TAB_PREFIX)
-  );
+export function paragraphIndentLength(paragraph: string): number {
+  let length = 0;
+  while (paragraph.charAt(length) === PARAGRAPH_INDENT) length += 1;
+  return length;
+}
+
+export function paragraphBulletPrefixLength(paragraph: string): number {
+  const rest = paragraph.slice(paragraphIndentLength(paragraph));
+  if (rest.startsWith(PARAGRAPH_BULLET_PREFIX)) {
+    return PARAGRAPH_BULLET_PREFIX.length;
+  }
+  if (rest === "•") return 1;
+  return 0;
+}
+
+export function paragraphHasBullet(paragraph: string): boolean {
+  return paragraphBulletPrefixLength(paragraph) > 0;
 }
 
 export function paragraphTabPrefixLength(paragraph: string): number {
-  if (paragraph.startsWith(PARAGRAPH_TAB_PREFIX)) {
-    return PARAGRAPH_TAB_PREFIX.length;
-  }
-  if (paragraph === "•") return 1;
-  return 0;
+  return paragraphIndentLength(paragraph) + paragraphBulletPrefixLength(paragraph);
 }
 
 export function stripParagraphTab(paragraph: string): string {
@@ -567,8 +579,8 @@ export function stripParagraphTab(paragraph: string): string {
 }
 
 /**
- * True when the body contains text beyond whitespace and tabulation dots.
- * A draft made only of `• ` prefixes stays ephemeral.
+ * True when the body contains text beyond whitespace, indent tabs and bullets.
+ * A draft made only of those prefixes stays ephemeral.
  */
 export function hasSubstantiveNoteText(content: string): boolean {
   return content
@@ -620,7 +632,7 @@ export function paragraphIndexesInRange(
     .map((paragraph) => paragraph.index);
 }
 
-export function paragraphTabsActive(
+export function paragraphBulletsActive(
   content: string,
   start: number,
   end: number,
@@ -628,7 +640,7 @@ export function paragraphTabsActive(
   const indexes = paragraphIndexesInRange(content, start, end);
   if (indexes.length === 0) return false;
   const lines = content.split("\n");
-  return indexes.every((index) => paragraphHasTab(lines[index] ?? ""));
+  return indexes.every((index) => paragraphHasBullet(lines[index] ?? ""));
 }
 
 function shiftOffsetForEdit(
@@ -685,20 +697,14 @@ function applyParagraphPrefixEdit(
   };
 }
 
-/**
- * Adds or removes a tabulation dot on each affected paragraph. Two selected
- * paragraphs become two independent dots, never one mark covering both lines.
- */
-export function setParagraphTabs(
+function applyParagraphEdits(
   content: string,
   marks: readonly TextMark[],
   start: number,
   end: number,
-  enabled: boolean,
+  editLine: (line: string) => { removed: number; inserted: string } | null,
 ): ParagraphTabEdit {
   const indexes = paragraphIndexesInRange(content, start, end);
-  const shouldTab = enabled;
-
   let nextContent = content;
   let nextMarks = normalizeMarks(marks, content.length);
   let nextStart = start;
@@ -708,37 +714,21 @@ export function setParagraphTabs(
     const paragraph = splitParagraphs(nextContent)[index];
     if (!paragraph) continue;
     const line = nextContent.slice(paragraph.start, paragraph.end);
-    const prefixLength = paragraphTabPrefixLength(line);
-
-    if (shouldTab && prefixLength === 0) {
-      const edited = applyParagraphPrefixEdit(
-        nextContent,
-        nextMarks,
-        paragraph.start,
-        0,
-        PARAGRAPH_TAB_PREFIX,
-        nextStart,
-        nextEnd,
-      );
-      nextContent = edited.content;
-      nextMarks = edited.marks;
-      nextStart = edited.start;
-      nextEnd = edited.end;
-    } else if (!shouldTab && prefixLength > 0) {
-      const edited = applyParagraphPrefixEdit(
-        nextContent,
-        nextMarks,
-        paragraph.start,
-        prefixLength,
-        "",
-        nextStart,
-        nextEnd,
-      );
-      nextContent = edited.content;
-      nextMarks = edited.marks;
-      nextStart = edited.start;
-      nextEnd = edited.end;
-    }
+    const edit = editLine(line);
+    if (!edit) continue;
+    const edited = applyParagraphPrefixEdit(
+      nextContent,
+      nextMarks,
+      paragraph.start,
+      edit.removed,
+      edit.inserted,
+      nextStart,
+      nextEnd,
+    );
+    nextContent = edited.content;
+    nextMarks = edited.marks;
+    nextStart = edited.start;
+    nextEnd = edited.end;
   }
 
   return {
@@ -746,34 +736,120 @@ export function setParagraphTabs(
     marks: nextMarks,
     start: nextStart,
     end: nextEnd,
-    active: shouldTab,
+    active: false,
   };
 }
 
 /**
- * Toggles a tabulation dot on each affected paragraph. A mixed selection tabs
- * every paragraph; a fully tabulated selection clears those dots.
+ * Adds or removes a bullet on each affected paragraph. Indent tabs stay in
+ * place. Two selected paragraphs become two independent bullets.
  */
-export function toggleParagraphTabs(
+export function setParagraphBullets(
+  content: string,
+  marks: readonly TextMark[],
+  start: number,
+  end: number,
+  enabled: boolean,
+): ParagraphTabEdit {
+  const rewritten = applyParagraphEdits(content, marks, start, end, (line) => {
+    const indent = paragraphIndentLength(line);
+    const bulletLength = paragraphBulletPrefixLength(line);
+    if (enabled && bulletLength === 0) {
+      return {
+        removed: indent,
+        inserted: `${PARAGRAPH_INDENT.repeat(indent)}${PARAGRAPH_BULLET_PREFIX}`,
+      };
+    }
+    if (!enabled && bulletLength > 0) {
+      return {
+        removed: indent + bulletLength,
+        inserted: PARAGRAPH_INDENT.repeat(indent),
+      };
+    }
+    return null;
+  });
+
+  return { ...rewritten, active: enabled };
+}
+
+/**
+ * Toggles a bullet on each affected paragraph. A mixed selection bullets
+ * every paragraph; a fully bulleted selection clears those dots.
+ */
+export function toggleParagraphBullets(
   content: string,
   marks: readonly TextMark[],
   start: number,
   end: number,
 ): ParagraphTabEdit {
-  return setParagraphTabs(
+  return setParagraphBullets(
     content,
     marks,
     start,
     end,
-    !paragraphTabsActive(content, start, end),
+    !paragraphBulletsActive(content, start, end),
   );
 }
 
+/** Indents each affected paragraph by one leading tab, without adding bullets. */
+export function indentParagraphs(
+  content: string,
+  marks: readonly TextMark[],
+  start: number,
+  end: number,
+): ParagraphTabEdit {
+  const result = applyParagraphEdits(content, marks, start, end, (line) => {
+    if (paragraphIndentLength(line) >= MAX_PARAGRAPH_INDENT) return null;
+    return { removed: 0, inserted: PARAGRAPH_INDENT };
+  });
+  return {
+    ...result,
+    active: paragraphIndexesInRange(
+      result.content,
+      result.start,
+      result.end,
+    ).every(
+      (index) =>
+        paragraphIndentLength(result.content.split("\n")[index] ?? "") > 0,
+    ),
+  };
+}
+
+/** Removes one leading indent tab from each affected paragraph. */
+export function outdentParagraphs(
+  content: string,
+  marks: readonly TextMark[],
+  start: number,
+  end: number,
+): ParagraphTabEdit {
+  const result = applyParagraphEdits(content, marks, start, end, (line) => {
+    if (paragraphIndentLength(line) === 0) return null;
+    return { removed: 1, inserted: "" };
+  });
+  return {
+    ...result,
+    active: paragraphIndexesInRange(
+      result.content,
+      result.start,
+      result.end,
+    ).some(
+      (index) =>
+        paragraphIndentLength(result.content.split("\n")[index] ?? "") > 0,
+    ),
+  };
+}
+
+function paragraphPrefixForContinuation(line: string): string {
+  return `${PARAGRAPH_INDENT.repeat(paragraphIndentLength(line))}${
+    paragraphHasBullet(line) ? PARAGRAPH_BULLET_PREFIX : ""
+  }`;
+}
+
 /**
- * Enter on a tabulated paragraph continues the dot on the next line. Enter on
- * an empty tabulated paragraph removes the dot and leaves a blank line.
+ * Enter on an indented or bulleted paragraph continues that prefix. Enter on
+ * an empty prefixed paragraph clears the prefix and leaves a blank line.
  */
-export function continueParagraphTabOnEnter(
+export function continueParagraphPrefixOnEnter(
   content: string,
   marks: readonly TextMark[],
   caret: number,
@@ -783,7 +859,8 @@ export function continueParagraphTabOnEnter(
   const paragraph = paragraphs[index];
   if (!paragraph) return null;
   const line = content.slice(paragraph.start, paragraph.end);
-  if (!paragraphHasTab(line)) return null;
+  const prefix = paragraphPrefixForContinuation(line);
+  if (!prefix) return null;
 
   if (stripParagraphTab(line).trim().length === 0) {
     const edited = applyParagraphPrefixEdit(
@@ -803,7 +880,7 @@ export function continueParagraphTabOnEnter(
     marks,
     caret,
     0,
-    `\n${PARAGRAPH_TAB_PREFIX}`,
+    `\n${prefix}`,
     caret,
     caret,
   );
@@ -816,10 +893,10 @@ export function continueParagraphTabOnEnter(
 }
 
 /**
- * Backspace immediately after a paragraph dot removes that paragraph's
- * tabulation and keeps the rest of the line.
+ * Backspace immediately after a bullet removes the bullet. Backspace at the
+ * start of the remaining text on an indented paragraph removes one tab.
  */
-export function removeParagraphTabOnBackspace(
+export function removeParagraphPrefixOnBackspace(
   content: string,
   marks: readonly TextMark[],
   caret: number,
@@ -829,19 +906,38 @@ export function removeParagraphTabOnBackspace(
   const paragraph = paragraphs[index];
   if (!paragraph) return null;
   const line = content.slice(paragraph.start, paragraph.end);
-  const prefixLength = paragraphTabPrefixLength(line);
-  if (prefixLength === 0 || caret !== paragraph.start + prefixLength) {
-    return null;
+  const indent = paragraphIndentLength(line);
+  const bulletLength = paragraphBulletPrefixLength(line);
+
+  if (bulletLength > 0 && caret === paragraph.start + indent + bulletLength) {
+    const edited = applyParagraphPrefixEdit(
+      content,
+      marks,
+      paragraph.start + indent,
+      bulletLength,
+      "",
+      caret,
+      caret,
+    );
+    return { ...edited, active: false };
   }
 
-  const edited = applyParagraphPrefixEdit(
-    content,
-    marks,
-    paragraph.start,
-    prefixLength,
-    "",
-    caret,
-    caret,
-  );
-  return { ...edited, active: false };
+  if (
+    bulletLength === 0 &&
+    indent > 0 &&
+    caret === paragraph.start + indent
+  ) {
+    const edited = applyParagraphPrefixEdit(
+      content,
+      marks,
+      paragraph.start,
+      1,
+      "",
+      caret,
+      caret,
+    );
+    return { ...edited, active: indent > 1 };
+  }
+
+  return null;
 }

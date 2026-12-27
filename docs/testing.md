@@ -27,6 +27,7 @@ Los tests van **colocados junto al archivo que prueban** (misma carpeta):
 src/domain/notes.test.ts                     Reglas puras, queries y transiciones
 src/domain/formatting.test.ts                Marcas inline: normalizar, toggle, limpiar, reconciliar, segmentos
 src/lib/clipboard-formatting.test.ts         HTML del portapapeles: serializar y leer formatos soportados
+src/lib/account-avatar.test.ts               Inicial única del avatar de cuenta
 src/data/LocalGuestRepository.test.ts        Persistencia local + límites + migración
 src/data/FirebaseRepository.test.ts          Firestore fake: límites de cuenta, batch, snapshot
 src/data/MemoryFirestoreDriver.ts            Driver Firestore en memoria para tests
@@ -79,8 +80,9 @@ Notas:
 | Capa | Qué cubrir |
 | --- | --- |
 | `src/domain/notes.ts` | Límites (`NOTE_LIMITS`), validadores (`validateCreateFolder`, `validateNewNote`, `validateMoveNote`, `validateMoveFolder`, `validateFolderName`), transiciones (`moveNoteInList`, `applyFolderDeletion`, `applyFolderMove`), papelera (`isTrashExpired`) y queries (`getFolderPath`, `deriveNoteTitle`, etc.) incluyendo casos límite y entradas inválidas. |
-| `src/domain/formatting.ts` | `normalizeMarks`, `parseStoredMarks`, `toggleMark`, `clearMarksInRange`, `getActiveMarkTypes`, `getMarkTypesAtOffset`, `applyMarksForEdit` (incluida herencia explícita en el cursor), `reconcileMarksAfterTextChange`, `diffTextEdit`, `buildTextSegments`, `sliceMarks`, tabulación por párrafo (`toggleParagraphTabs`, continuar/quitar el punto) y límites de `marks`, incluyendo rangos fuera de límites, solapes, splits y pegado sin herencia. |
+| `src/domain/formatting.ts` | `normalizeMarks`, `parseStoredMarks`, `toggleMark`, `clearMarksInRange`, `getActiveMarkTypes`, `getMarkTypesAtOffset`, `applyMarksForEdit` (incluida herencia explícita en el cursor), `reconcileMarksAfterTextChange`, `diffTextEdit`, `buildTextSegments`, `sliceMarks`, tabulación por párrafo (`indentParagraphs`, `outdentParagraphs`), listas con puntos (`toggleParagraphBullets`, continuar/quitar el punto) y límites de `marks`, incluyendo rangos fuera de límites, solapes, splits y pegado sin herencia. |
 | `src/lib/clipboard-formatting.ts` | Serializar marcas a HTML semántico, leer código/negrita/cursiva/subrayado/resaltado desde HTML de Slack (incluidas `c-mrkdwn__code` y `data-stringify-type`), markdown del portapapeles, acentos graves de código en texto plano, saltos de línea, y el fallback a texto plano. |
+| `src/lib/account-avatar.ts` | Inicial única a partir del nombre o del correo. |
 | `src/data/LocalGuestRepository.ts` | Persistencia entre instancias, validación duplicada de reglas con `DomainRuleError`, corrupción/ausencia de storage, notas antiguas sin `marks`, `dump` / `bulkInsert` / `clear`. Comparte la suite de contrato. |
 | `src/data/FirebaseRepository.ts` | Suite de contrato + cupo de cuenta (3 folders, 3 notas por carpeta, 5 en papelera), serialización de escrituras, rollback de batch al borrar carpeta, forma de los documentos (incluido `marks` como rangos), notas antiguas sin `marks`, `marks` corruptos, documentos corruptos e `importGuestSnapshot` (éxito atómico con `marks`, fallo sin efectos, validación previa). |
 | `src/lib/i18n.ts` | Diccionario inglés/español e interpolación |
