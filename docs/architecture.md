@@ -130,7 +130,7 @@ Restringen lectura/escritura al propietario
 tipos, longitudes, `depth` 1–5, timestamps y `createdAt` inmutable en updates.
 Los límites de profundidad y capacidad se validan en `FirebaseRepository`
 (y en el dominio) como capa de aplicación, sin conteos en las reglas.
-También protegen `users/{uid}/meta/profile` y `users/{uid}/activity/{día}`.
+La inactividad se mide con `accountProfiles/{uid}.lastActiveAt`. Las subcolecciones antiguas `meta` y `activity` solo se pueden leer y borrar, para limpiarlas.
 Las sugerencias viven en `suggestions/{id}`: cualquiera puede crear una, y
 solo un administrador puede leerlas o moverlas. El administrador se reconoce
 con un documento `admins/{uid}` creado en la consola; las reglas usan

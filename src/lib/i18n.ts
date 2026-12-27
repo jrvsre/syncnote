@@ -323,7 +323,7 @@ const en = {
     "The selected suggestions will be removed permanently.",
   adminDeleteUserTitle: "Delete this inactive account's data?",
   adminDeleteUserBody:
-    "Notes, folders and the activity record will be removed from the database.",
+    "Notes, folders and the account profile will be removed from the database.",
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -649,7 +649,7 @@ const es: Record<MessageKey, string> = {
     "Las sugerencias seleccionadas se eliminarán de forma permanente.",
   adminDeleteUserTitle: "¿Borrar los datos de esta cuenta inactiva?",
   adminDeleteUserBody:
-    "Se eliminarán de la base de datos las notas, las carpetas y el registro de actividad.",
+    "Se eliminarán de la base de datos las notas, las carpetas y el perfil de la cuenta.",
 };
 
 const dictionaries: Record<Locale, Record<MessageKey, string>> = { en, es };

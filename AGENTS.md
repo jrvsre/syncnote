@@ -73,8 +73,8 @@ Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
   Firestore: propiedad por `request.auth.uid`, campos permitidos, tipos,
   longitudes, `depth` 1–5 y `createdAt` inmutable en updates. Si cambias una
   regla de dominio que afecte a lo persistido, actualiza `firestore.rules` y
-  republica las reglas en Firebase. El perfil de actividad vive en
-  `users/{uid}/meta/profile` y cada día activo en `users/{uid}/activity/{día}`.
+  republica las reglas en Firebase.
+  La última actividad de una cuenta vive en `accountProfiles/{uid}.lastActiveAt`.
   Las sugerencias se crean en `suggestions/{id}` (también sin sesión) y solo
   un administrador las lee. El administrador es el uid con documento en
   `admins/{uid}`. El directorio de cuentas vive en `accountProfiles/{uid}`.
