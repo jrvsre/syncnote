@@ -16,7 +16,10 @@ Con sesión, el store agrupa las ediciones de una nota y las guarda tras
 1 segundo sin escribir, o como máximo cada 3 segundos
 (`src/store/note-save-scheduler.ts`). Se guardan de inmediato al cambiar de
 nota o carpeta, antes de otra mutación, al cerrar sesión y al ocultar o
-cerrar la página. El invitado sigue guardando al instante en `localStorage`.
+cerrar la página. Mientras una edición no llega a Firestore, se guarda una
+copia en `mynotes:pending-edits:v1` (`src/data/pending-edit-journal.ts`) y se
+recupera al volver a cargar la cuenta. El invitado sigue guardando al
+instante en `localStorage`.
 
 `FirebaseRepository` envuelve su driver con `LiveCollectionDriver`: mientras
 la sincronización en tiempo real está activa, las lecturas de validación

@@ -188,6 +188,7 @@ Claves de almacenamiento locales (no romper sin migración):
 | `mynotes:sidebar` | Preferencia de sidebar abierto/colapsado |
 | `mynotes:editor-text-size` | Tamaño de texto del editor (`sm` \| `md` \| `lg`) |
 | `mynotes:language` | Idioma de la interfaz (`en` \| `es`; por defecto `en`) |
+| `mynotes:pending-edits:v1` | Ediciones de cuenta que aún no llegan a Firestore |
 | `mynotes:retention:v1` | Deduplicación de eventos de retención |
 
 ## Flujos clave

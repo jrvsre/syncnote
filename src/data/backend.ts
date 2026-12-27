@@ -10,6 +10,8 @@ import { FirebaseRepository } from "./FirebaseRepository";
 import { WebFirestoreDriver } from "./firestore-web-driver";
 import { getLocalGuestRepository } from "./LocalGuestRepository";
 import type { CloudNotesRepository, GuestRepository } from "./notes-repository";
+import { LocalPendingEditJournal } from "./pending-edit-journal";
+import type { PendingEditJournal } from "./pending-edit-journal";
 import { FirestoreSuggestionStore } from "./suggestions-repository";
 import type { SuggestionStore } from "./suggestions-repository";
 
@@ -29,6 +31,7 @@ export interface NotesBackend {
   suggestions?: SuggestionStore;
   adminAccounts?: AdminAccountStore;
   analytics?: AnalyticsService;
+  pendingEdits?: PendingEditJournal;
 }
 
 /** Production backend: Firebase Auth + Cloud Firestore. */
@@ -43,6 +46,9 @@ export function createFirebaseBackend(): NotesBackend {
     suggestions: new FirestoreSuggestionStore(driver),
     adminAccounts: new FirestoreAdminAccounts(driver, accountActivity),
     analytics: new FirebaseAnalyticsService(),
+    pendingEdits: new LocalPendingEditJournal(() =>
+      typeof window === "undefined" ? null : window.localStorage,
+    ),
     getGuestRepository() {
       if (!guestRepository) {
         guestRepository = getLocalGuestRepository();

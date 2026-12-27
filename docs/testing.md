@@ -31,6 +31,7 @@ src/lib/account-avatar.test.ts               Inicial única del avatar de cuenta
 src/data/LocalGuestRepository.test.ts        Persistencia local + límites + migración
 src/data/FirebaseRepository.test.ts          Firestore fake: límites de cuenta, batch, snapshot
 src/data/live-collection-driver.test.ts      Lecturas desde el snapshot en vivo
+src/data/pending-edit-journal.test.ts        Copia local de ediciones pendientes
 src/data/retention-tracker.test.ts           Eventos de retención y su deduplicación
 src/store/note-save-scheduler.test.ts        Agrupación de guardados
 src/data/suggestions-repository.test.ts      Buzón de sugerencias: alta, papelera y purga

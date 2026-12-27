@@ -66,6 +66,8 @@ import { isAllowedSignupEmail } from "@/domain/email-domain";
 import { isAcceptableSignupPassword } from "@/domain/password";
 import { validateSuggestionDraft } from "@/domain/suggestions";
 import type { Suggestion } from "@/domain/suggestions";
+import { shouldReplayEdit } from "@/data/pending-edit-journal";
+import type { JournaledEdit } from "@/data/pending-edit-journal";
 import { RetentionTracker } from "@/data/retention-tracker";
 
 import { NoteSaveScheduler } from "./note-save-scheduler";
@@ -193,6 +195,26 @@ interface PendingEdit {
   baseline: Note;
   content: string;
   marks: TextMark[];
+  userId: string | null;
+  journaled: JournaledEdit | null;
+}
+
+function journalEdit(noteId: string, edit: PendingEdit, updatedAt: string): void {
+  if (!edit.userId || !backend.pendingEdits) return;
+  edit.journaled = {
+    noteId,
+    content: edit.content,
+    marks: edit.marks,
+    updatedAt,
+    baseContent: edit.baseline.content,
+  };
+  backend.pendingEdits.put(edit.userId, edit.journaled);
+}
+
+function forgetEdit(edit: PendingEdit): void {
+  if (edit.userId && edit.journaled) {
+    backend.pendingEdits?.remove(edit.userId, edit.journaled);
+  }
 }
 
 const pendingEdits = new NoteSaveScheduler<PendingEdit>();
@@ -727,6 +749,25 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     });
     retention?.accountSession(authUser, { hadCloudData: !cloudEmpty, signedInNow });
     startCloudSync(cloudRepo, epoch);
+    replayPendingEdits(authUser.uid);
+  }
+
+  function replayPendingEdits(userId: string): void {
+    const journal = backend.pendingEdits;
+    if (!journal) return;
+    for (const edit of journal.list(userId)) {
+      journal.remove(userId, edit);
+      const saved = get().notes.find((note) => note.id === edit.noteId);
+      if (!saved || !shouldReplayEdit(edit, saved)) continue;
+      if (
+        saved.content === edit.content &&
+        JSON.stringify(saved.marks) === JSON.stringify(edit.marks)
+      ) {
+        continue;
+      }
+      get().updateNoteContent(edit.noteId, edit.content, edit.marks);
+    }
+    void pendingEdits.flushAll();
   }
 
   function startCloudSync(cloudRepo: CloudNotesRepository, epoch: number): void {
@@ -1096,7 +1137,9 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       repo.saveNote(note).then(() => {
         retention?.noteWritten(state.user, isFirstNote);
       }).catch((error: unknown) => {
-        if (pendingEdits.has(note.id)) {
+        const waiting = pendingEdits.get(note.id);
+        if (waiting) {
+          forgetEdit(waiting);
           pendingEdits.discard(note.id);
           endNoteSave(note.id);
         }
@@ -1174,18 +1217,29 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         baseline: waiting?.baseline ?? existing,
         content,
         marks: nextMarks,
+        userId: state.user?.uid ?? null,
+        journaled: null,
       };
       const save = (pending: PendingEdit) =>
         pending.repo
           .saveNote({ id: noteId, content: pending.content, marks: pending.marks })
-          .then(() => undefined)
+          .then(() => {
+            forgetEdit(pending);
+            const newer = pendingEdits.get(noteId);
+            if (newer?.journaled && newer.repo === pending.repo) {
+              newer.baseline = { ...newer.baseline, content: pending.content, marks: pending.marks };
+              journalEdit(noteId, newer, newer.journaled.updatedAt);
+            }
+          })
           .catch((error: unknown) => {
             if (activeRepository !== pending.repo) return;
+            forgetEdit(pending);
             const current = get();
             const currentNote = current.notes.find((note) => note.id === noteId);
             const newer = pendingEdits.get(noteId);
             if (newer) {
               newer.baseline = pending.baseline;
+              if (newer.journaled) journalEdit(noteId, newer, newer.journaled.updatedAt);
             } else if (
               // Only roll back if the user has not typed something newer meanwhile.
               currentNote &&
@@ -1224,6 +1278,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         void save(edit);
         return;
       }
+      journalEdit(noteId, edit, timestamp);
       pendingEdits.schedule(noteId, edit, save);
     },
 

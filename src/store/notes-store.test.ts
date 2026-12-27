@@ -21,6 +21,7 @@ import {
   type StorageLike,
 } from "@/data/LocalGuestRepository";
 import { MemoryFirestoreDriver } from "@/data/MemoryFirestoreDriver";
+import { LocalPendingEditJournal } from "@/data/pending-edit-journal";
 import { getNotesInFolder, NOTE_LIMITS } from "@/domain/notes";
 import type { Folder, Note } from "@/domain/notes";
 import {
@@ -920,6 +921,27 @@ describe("cloud accounts and guest migration", () => {
     ctx.driver.failNextWrite = true;
     await useNotesStore.getState().flushPendingSaves();
     expect(useNotesStore.getState().notes[0]?.content).toBe("Base");
+  });
+
+  it("recovers an account edit that was not saved before a reload", async () => {
+    const user = { uid: "user-reload", email: "r@example.com", displayName: null };
+    await freshStore(user);
+    ctx.backend.pendingEdits = new LocalPendingEditJournal(() => storage);
+    const note = typeNewNote("Antes");
+    await vi.waitFor(() => {
+      expect(ctx.driver.dump("users/user-reload/notes")[note.id]).toBeDefined();
+    });
+
+    useNotesStore.getState().updateNoteContent(note.id, "Después");
+    // Drop the in-memory timer as a reload would.
+    configureNotesBackend(ctx.backend);
+    resetStoreState();
+    await useNotesStore.getState().hydrate();
+    await useNotesStore.getState().flushPendingSaves();
+
+    expect(useNotesStore.getState().notes[0]?.content).toBe("Después");
+    expect(ctx.driver.dump("users/user-reload/notes")[note.id]?.content).toBe("Después");
+    expect(ctx.backend.pendingEdits.list("user-reload")).toEqual([]);
   });
 
   it("reports retention events without note content", async () => {

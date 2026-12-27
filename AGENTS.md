@@ -67,7 +67,8 @@ Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
   papelera). Con sesión usa `FirebaseRepository` (`isGuest: false`; 20 carpetas,
   100 notas en total sin tope por carpeta, 100 en papelera; profundidad 5).
   Con sesión, las ediciones del editor se agrupan antes de guardarse
-  (`src/store/note-save-scheduler.ts`).
+  (`src/store/note-save-scheduler.ts`) y se respaldan mientras tanto con
+  `PendingEditJournal`.
 - Migración invitado → nube: al iniciar sesión, si la nube está vacía y hay
   datos locales se importa el snapshot en un único batch atómico y luego se
   limpia el almacenamiento local; si falla, no se borran los datos locales; si
