@@ -6,6 +6,13 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == userId;
     }
 
+    // Admin UIDs are documents created in the Firebase console. Clients cannot
+    // write this collection.
+    function isAdmin() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
     function isValidTimestamp(value) {
       return value is string && value.size() > 0 && value.size() <= 40;
     }
@@ -46,15 +53,81 @@ service cloud.firestore {
           || isValidTimestamp(data.deletedAt));
     }
 
+    match /admins/{userId} {
+      allow get: if isOwner(userId);
+      allow list, write: if false;
+    }
+
+    function isValidAccountProfile(data) {
+      return data.keys().hasOnly(['email', 'createdAt', 'lastActiveAt'])
+        && data.keys().hasAll(['email', 'createdAt', 'lastActiveAt'])
+        && data.email is string
+        && data.email.size() > 0
+        && data.email.size() <= 320
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.lastActiveAt);
+    }
+
+    match /accountProfiles/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(userId) && isValidAccountProfile(request.resource.data);
+      allow update: if isOwner(userId)
+        && isValidAccountProfile(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
+    function isValidSuggestion(data) {
+      return data.keys().hasOnly(['topic', 'body', 'createdAt', 'senderEmail', 'senderUid', 'deletedAt'])
+        && data.keys().hasAll(['topic', 'body', 'createdAt', 'senderEmail', 'senderUid'])
+        && data.topic is string
+        && data.topic.size() > 0
+        && data.topic.size() <= 80
+        && data.body is string
+        && data.body.size() > 0
+        && data.body.size() <= 800
+        && isValidTimestamp(data.createdAt)
+        && (data.senderEmail == null
+          || (data.senderEmail is string && data.senderEmail.size() > 0 && data.senderEmail.size() <= 320))
+        && (data.senderUid == null
+          || (data.senderUid is string && data.senderUid.size() > 0 && data.senderUid.size() <= 128))
+        && (!data.keys().hasAny(['deletedAt'])
+          || data.deletedAt == null
+          || isValidTimestamp(data.deletedAt));
+    }
+
+    function suggestionSenderMatches(data) {
+      return request.auth == null
+        ? data.senderUid == null && data.senderEmail == null
+        : data.senderUid == request.auth.uid
+          && (data.senderEmail == null || data.senderEmail == request.auth.token.email);
+    }
+
+    match /suggestions/{suggestionId} {
+      allow create: if isValidSuggestion(request.resource.data)
+        && !request.resource.data.keys().hasAny(['deletedAt'])
+        && suggestionSenderMatches(request.resource.data);
+      allow read: if isAdmin();
+      allow update: if isAdmin()
+        && isValidSuggestion(request.resource.data)
+        && request.resource.data.topic == resource.data.topic
+        && request.resource.data.body == resource.data.body
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.senderEmail == resource.data.senderEmail
+        && request.resource.data.senderUid == resource.data.senderUid;
+      allow delete: if isAdmin();
+    }
+
     // Notes and folders live in per-user subcollections; the document id is
     // the entity id and is not duplicated in the stored fields.
     match /users/{userId}/folders/{folderId} {
-      allow read: if isOwner(userId);
+      allow read: if isOwner(userId) || isAdmin();
       allow create: if isOwner(userId) && isValidFolder(request.resource.data);
       allow update: if isOwner(userId)
         && isValidFolder(request.resource.data)
         && request.resource.data.createdAt == resource.data.createdAt;
-      allow delete: if isOwner(userId);
+      allow delete: if isOwner(userId) || isAdmin();
     }
 
     function isValidProfile(data) {
@@ -73,26 +146,26 @@ service cloud.firestore {
     }
 
     match /users/{userId}/meta/{docId} {
-      allow read: if isOwner(userId);
+      allow read: if isOwner(userId) || isAdmin();
       allow create, update: if isOwner(userId)
         && docId == 'profile'
         && isValidProfile(request.resource.data);
-      allow delete: if isOwner(userId);
+      allow delete: if isOwner(userId) || isAdmin();
     }
 
     match /users/{userId}/activity/{day} {
-      allow read: if isOwner(userId);
+      allow read: if isOwner(userId) || isAdmin();
       allow create, update: if isOwner(userId) && isValidActivityDay(day, request.resource.data);
-      allow delete: if isOwner(userId);
+      allow delete: if isOwner(userId) || isAdmin();
     }
 
     match /users/{userId}/notes/{noteId} {
-      allow read: if isOwner(userId);
+      allow read: if isOwner(userId) || isAdmin();
       allow create: if isOwner(userId) && isValidNote(request.resource.data);
       allow update: if isOwner(userId)
         && isValidNote(request.resource.data)
         && request.resource.data.createdAt == resource.data.createdAt;
-      allow delete: if isOwner(userId);
+      allow delete: if isOwner(userId) || isAdmin();
     }
   }
 }

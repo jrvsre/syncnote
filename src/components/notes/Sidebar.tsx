@@ -7,7 +7,6 @@ import {
   FileText,
   Folder,
   FolderPlus,
-  LoaderCircle,
   LogIn,
   LogOut,
   Moon,
@@ -259,6 +258,10 @@ function SettingsMenu() {
   const { t, locale } = useI18n();
   const theme = useNotesStore((state) => state.theme);
   const toggleTheme = useNotesStore((state) => state.toggleTheme);
+  const user = useNotesStore((state) => state.user);
+  const isAdmin = useNotesStore((state) => state.isAdmin);
+  const authBusy = useNotesStore((state) => state.authBusy);
+  const signOut = useNotesStore((state) => state.signOut);
   const [open, setOpen] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -343,6 +346,38 @@ function SettingsMenu() {
           >
             {t("faqTitle")}
           </Link>
+          {isAdmin ? (
+            <>
+              <Link
+                href="/admin/suggestions"
+                onClick={() => setOpen(false)}
+                className="focus-ring flex w-full items-center rounded-lg px-2.5 py-2 text-left text-xs text-ink-soft transition-colors hover:bg-hover hover:text-ink"
+              >
+                {t("adminSuggestions")}
+              </Link>
+              <Link
+                href="/admin/users"
+                onClick={() => setOpen(false)}
+                className="focus-ring flex w-full items-center rounded-lg px-2.5 py-2 text-left text-xs text-ink-soft transition-colors hover:bg-hover hover:text-ink"
+              >
+                {t("adminUsers")}
+              </Link>
+            </>
+          ) : null}
+          {user ? (
+            <button
+              type="button"
+              disabled={authBusy}
+              onClick={() => {
+                setOpen(false);
+                void signOut();
+              }}
+              className="focus-ring flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-danger transition-colors hover:bg-danger-soft disabled:pointer-events-none disabled:opacity-50"
+            >
+              <LogOut className="size-3.5" strokeWidth={2} aria-hidden="true" />
+              {t("signOut")}
+            </button>
+          ) : null}
         </div>
       )}
 
@@ -440,9 +475,8 @@ function AccountPanel() {
   const user = useNotesStore((state) => state.user);
   const folders = useNotesStore((state) => state.folders);
   const notes = useNotesStore((state) => state.notes);
-  const authBusy = useNotesStore((state) => state.authBusy);
+  const trashedNotes = useNotesStore((state) => state.trashedNotes);
   const openAuthModal = useNotesStore((state) => state.openAuthModal);
-  const signOut = useNotesStore((state) => state.signOut);
   const syncStatus = useNotesStore((state) => state.syncStatus);
 
   if (user) {
@@ -487,24 +521,6 @@ function AccountPanel() {
         </div>
 
         <AccountQuotaMeters />
-
-        <button
-          type="button"
-          onClick={() => void signOut()}
-          disabled={authBusy}
-          className="focus-ring mt-2.5 flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-line bg-transparent text-xs font-medium text-ink-soft transition-colors hover:bg-hover hover:text-ink disabled:pointer-events-none disabled:opacity-50"
-        >
-          {authBusy ? (
-            <LoaderCircle
-              className="size-3.5 animate-spin"
-              strokeWidth={2}
-              aria-hidden="true"
-            />
-          ) : (
-            <LogOut className="size-3.5" strokeWidth={2} aria-hidden="true" />
-          )}
-          {t("signOut")}
-        </button>
       </div>
     );
   }
@@ -540,6 +556,13 @@ function AccountPanel() {
           used={notes.length}
           max={NOTE_LIMITS.GUEST_MAX_NOTES}
         />
+        <div className="col-span-2">
+          <GuestQuotaMeter
+            label={t("trash")}
+            used={trashedNotes.length}
+            max={NOTE_LIMITS.GUEST_MAX_TRASH}
+          />
+        </div>
       </div>
 
       <button

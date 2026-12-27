@@ -4,8 +4,14 @@ import type { FirestoreDriver } from "./firestore-driver";
 
 export interface AccountActivityStore {
   /** Returns true when the account was inactive and its cloud notes were removed. */
-  enforceAndRecord(userId: string, now?: string): Promise<boolean>;
-  record(userId: string, now?: string): Promise<void>;
+  enforceAndRecord(
+    userId: string,
+    now?: string,
+    email?: string | null,
+  ): Promise<boolean>;
+  record(userId: string, now?: string, email?: string | null): Promise<void>;
+  /** Removes notes, folders, activity and the directory profile for a user. */
+  deleteAccountData(userId: string): Promise<void>;
 }
 
 /**
@@ -19,27 +25,39 @@ export class FirestoreAccountActivity implements AccountActivityStore {
   async enforceAndRecord(
     userId: string,
     now = new Date().toISOString(),
+    email: string | null = null,
   ): Promise<boolean> {
     const profile = await this.readProfile(userId);
     if (isAccountInactive(profile?.lastActiveAt ?? null, now)) {
       await this.deleteAccountData(userId);
       return true;
     }
-    await this.record(userId, now);
+    await this.record(userId, now, email);
     return false;
   }
 
-  async record(userId: string, now = new Date().toISOString()): Promise<void> {
+  async record(
+    userId: string,
+    now = new Date().toISOString(),
+    email: string | null = null,
+  ): Promise<void> {
     const day = activityDay(now);
     const profile = await this.readProfile(userId);
+    const createdAt = profile?.createdAt ?? now;
     if (profile?.lastActiveAt && activityDay(profile.lastActiveAt) === day) {
+      if (email) {
+        await this.writeDirectory(userId, email, createdAt, profile.lastActiveAt);
+      }
       return;
     }
 
     await this.driver.set(`users/${userId}/meta`, "profile", {
-      createdAt: profile?.createdAt ?? now,
+      createdAt,
       lastActiveAt: now,
     });
+    if (email) {
+      await this.writeDirectory(userId, email, createdAt, now);
+    }
     await this.driver.set(`users/${userId}/activity`, day, {
       day,
       updatedAt: now,
@@ -60,13 +78,14 @@ export class FirestoreAccountActivity implements AccountActivityStore {
     return { createdAt, lastActiveAt };
   }
 
-  private async deleteAccountData(userId: string): Promise<void> {
+  async deleteAccountData(userId: string): Promise<void> {
     const paths = [
       `users/${userId}/folders`,
       `users/${userId}/notes`,
       `users/${userId}/activity`,
       `users/${userId}/meta`,
     ];
+    await this.driver.delete("accountProfiles", userId);
     const writes = [];
     for (const path of paths) {
       const docs = await this.driver.list(path);
@@ -75,5 +94,18 @@ export class FirestoreAccountActivity implements AccountActivityStore {
       }
     }
     if (writes.length > 0) await this.driver.commit(writes);
+  }
+
+  private async writeDirectory(
+    userId: string,
+    email: string,
+    createdAt: string,
+    lastActiveAt: string,
+  ): Promise<void> {
+    await this.driver.set("accountProfiles", userId, {
+      email,
+      createdAt,
+      lastActiveAt,
+    });
   }
 }

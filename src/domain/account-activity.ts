@@ -1,6 +1,13 @@
 /** Months without a signed-in visit or edit before account notes are removed. */
 export const ACCOUNT_INACTIVITY_MONTHS = 12;
 
+export interface InactiveAccount {
+  uid: string;
+  email: string;
+  createdAt: string;
+  lastActiveAt: string;
+}
+
 /** Calendar day in UTC, used as the activity document id. */
 export function activityDay(iso: string): string {
   return iso.slice(0, 10);

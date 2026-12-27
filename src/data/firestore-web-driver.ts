@@ -2,6 +2,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   onSnapshot,
   setDoc,
@@ -39,6 +40,12 @@ export class WebFirestoreDriver implements FirestoreDriver {
       id: item.id,
       data: item.data(),
     }));
+  }
+
+  async get(path: string, id: string): Promise<FirestoreDoc | null> {
+    const snapshot = await getDoc(doc(this.getDb(), path, id));
+    if (!snapshot.exists()) return null;
+    return { id: snapshot.id, data: snapshot.data() };
   }
 
   async set(path: string, id: string, data: StoredRecord): Promise<void> {

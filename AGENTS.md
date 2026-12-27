@@ -75,6 +75,9 @@ Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
   regla de dominio que afecte a lo persistido, actualiza `firestore.rules` y
   republica las reglas en Firebase. El perfil de actividad vive en
   `users/{uid}/meta/profile` y cada día activo en `users/{uid}/activity/{día}`.
+  Las sugerencias se crean en `suggestions/{id}` (también sin sesión) y solo
+  un administrador las lee. El administrador es el uid con documento en
+  `admins/{uid}`. El directorio de cuentas vive en `accountProfiles/{uid}`.
 - Las reglas de negocio (límites, validaciones, transiciones) viven en
   `src/domain/notes.ts` y se revalidan en el repositorio. No las dupliques en
   componentes.

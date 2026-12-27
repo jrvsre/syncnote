@@ -1,11 +1,15 @@
 import { FirestoreAccountActivity } from "./account-activity";
 import type { AccountActivityStore } from "./account-activity";
+import { FirestoreAdminAccounts } from "./admin-accounts";
+import type { AdminAccountStore } from "./admin-accounts";
 import type { AuthService } from "./auth-service";
 import { FirebaseAuthService } from "./firebase-auth";
 import { FirebaseRepository } from "./FirebaseRepository";
 import { WebFirestoreDriver } from "./firestore-web-driver";
 import { getLocalGuestRepository } from "./LocalGuestRepository";
 import type { CloudNotesRepository, GuestRepository } from "./notes-repository";
+import { FirestoreSuggestionStore } from "./suggestions-repository";
+import type { SuggestionStore } from "./suggestions-repository";
 
 /**
  * Replaceable dependency bundle used by the store:
@@ -20,16 +24,21 @@ export interface NotesBackend {
   getGuestRepository(): GuestRepository;
   createCloudRepository(userId: string): CloudNotesRepository;
   accountActivity?: AccountActivityStore;
+  suggestions?: SuggestionStore;
+  adminAccounts?: AdminAccountStore;
 }
 
 /** Production backend: Firebase Auth + Cloud Firestore. */
 export function createFirebaseBackend(): NotesBackend {
   let guestRepository: GuestRepository | null = null;
   const driver = new WebFirestoreDriver();
+  const accountActivity = new FirestoreAccountActivity(driver);
 
   return {
     auth: new FirebaseAuthService(),
-    accountActivity: new FirestoreAccountActivity(driver),
+    accountActivity,
+    suggestions: new FirestoreSuggestionStore(driver),
+    adminAccounts: new FirestoreAdminAccounts(driver, accountActivity),
     getGuestRepository() {
       if (!guestRepository) {
         guestRepository = getLocalGuestRepository();

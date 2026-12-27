@@ -169,7 +169,7 @@ const en = {
   email: "Email",
   password: "Password",
   emailPlaceholder: "you@email.com",
-  passwordMin: "At least 6 characters",
+  passwordMin: "At least 8 characters, with a letter and a number",
   passwordPlaceholder: "Your password",
   enter: "Enter",
   signUpMigrate:
@@ -269,7 +269,9 @@ const en = {
   errorInvalidSave: "The note or folder could not be saved.",
   authInvalidEmail: "The email address is not valid.",
   authMissingPassword: "Enter your password.",
-  authWeakPassword: "The password must be at least 6 characters.",
+  authWeakPassword: "The password must be at least 8 characters.",
+  authPasswordRules:
+    "Use at least 8 characters, including a letter and a number.",
   authEmailInUse: "An account with that email already exists. Sign in.",
   authInvalidCredential: "Incorrect email or password.",
   authTooManyRequests: "Too many attempts. Wait a few minutes and try again.",
@@ -289,6 +291,39 @@ const en = {
     "Use a popular email provider such as Gmail, Hotmail, Outlook, Yahoo or iCloud.",
   toastAccountInactive:
     "This account had no activity for 12 months, so its notes were deleted.",
+  suggestions: "Suggestions",
+  suggestionIntro:
+    "This mailbox is for the development of this app. Any suggestion is appreciated. The development team keeps watching both the app and the suggestions it receives.",
+  suggestionTopic: "Topic",
+  suggestionBody: "Description",
+  suggestionSend: "Send",
+  suggestionSent: "Suggestion sent.",
+  suggestionSendFail: "Could not send the suggestion. Try again.",
+  suggestionEmpty: "Write a topic and a description.",
+  suggestionTopicLong: "The topic can be at most 80 characters.",
+  suggestionBodyLong: "The description can be at most 800 characters.",
+  suggestionGuest: "Guest",
+  suggestionSender: "Sent by",
+  suggestionDate: "Date",
+  adminSuggestions: "Suggestions",
+  adminSuggestionTrash: "Suggestion trash",
+  adminUsers: "Users",
+  adminUsersBody:
+    "Only accounts with no signed-in activity for 12 months appear here.",
+  adminSearch: "Search topic or description",
+  adminUserSearch: "Search by email",
+  adminPageSize: "Per page",
+  adminPrev: "Previous",
+  adminNext: "Next",
+  adminEmpty: "Nothing to show.",
+  adminOnly: "This page is only available to the administrator.",
+  adminCreated: "Created",
+  adminDeleteForeverTitle: "Delete these suggestions forever?",
+  adminDeleteForeverBody:
+    "The selected suggestions will be removed permanently.",
+  adminDeleteUserTitle: "Delete this inactive account's data?",
+  adminDeleteUserBody:
+    "Notes, folders and the activity record will be removed from the database.",
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -458,7 +493,7 @@ const es: Record<MessageKey, string> = {
   email: "Correo electrónico",
   password: "Contraseña",
   emailPlaceholder: "tu@correo.com",
-  passwordMin: "Mínimo 6 caracteres",
+  passwordMin: "Mínimo 8 caracteres, con una letra y un número",
   passwordPlaceholder: "Tu contraseña",
   enter: "Entrar",
   signUpMigrate:
@@ -559,7 +594,9 @@ const es: Record<MessageKey, string> = {
   errorInvalidSave: "No se pudo guardar la nota o la carpeta.",
   authInvalidEmail: "El correo electrónico no es válido.",
   authMissingPassword: "Escribe tu contraseña.",
-  authWeakPassword: "La contraseña debe tener al menos 6 caracteres.",
+  authWeakPassword: "La contraseña debe tener al menos 8 caracteres.",
+  authPasswordRules:
+    "Usa al menos 8 caracteres, con una letra y un número.",
   authEmailInUse: "Ya existe una cuenta con ese correo. Inicia sesión.",
   authInvalidCredential: "Correo o contraseña incorrectos.",
   authTooManyRequests:
@@ -580,6 +617,39 @@ const es: Record<MessageKey, string> = {
     "Usa un proveedor de correo conocido, como Gmail, Hotmail, Outlook, Yahoo o iCloud.",
   toastAccountInactive:
     "Esta cuenta no tuvo actividad durante 12 meses, así que se borraron sus notas.",
+  suggestions: "Sugerencias",
+  suggestionIntro:
+    "Este buzón está dedicado al desarrollo de esta aplicación. Cualquier sugerencia es apreciada. El equipo de desarrollo está monitoreando constantemente tanto la aplicación como las sugerencias recibidas.",
+  suggestionTopic: "Tema",
+  suggestionBody: "Descripción",
+  suggestionSend: "Enviar",
+  suggestionSent: "Sugerencia enviada.",
+  suggestionSendFail: "No se pudo enviar la sugerencia. Inténtalo de nuevo.",
+  suggestionEmpty: "Escribe un tema y una descripción.",
+  suggestionTopicLong: "El tema puede tener como máximo 80 caracteres.",
+  suggestionBodyLong: "La descripción puede tener como máximo 800 caracteres.",
+  suggestionGuest: "Invitado",
+  suggestionSender: "Enviado por",
+  suggestionDate: "Fecha",
+  adminSuggestions: "Sugerencias",
+  adminSuggestionTrash: "Papelera de sugerencias",
+  adminUsers: "Usuarios",
+  adminUsersBody:
+    "Aquí solo aparecen las cuentas sin actividad con sesión iniciada durante 12 meses.",
+  adminSearch: "Buscar por tema o descripción",
+  adminUserSearch: "Buscar por correo",
+  adminPageSize: "Por página",
+  adminPrev: "Anterior",
+  adminNext: "Siguiente",
+  adminEmpty: "No hay nada que mostrar.",
+  adminOnly: "Esta página solo está disponible para el administrador.",
+  adminCreated: "Creada",
+  adminDeleteForeverTitle: "¿Borrar estas sugerencias de forma indefinida?",
+  adminDeleteForeverBody:
+    "Las sugerencias seleccionadas se eliminarán de forma permanente.",
+  adminDeleteUserTitle: "¿Borrar los datos de esta cuenta inactiva?",
+  adminDeleteUserBody:
+    "Se eliminarán de la base de datos las notas, las carpetas y el registro de actividad.",
 };
 
 const dictionaries: Record<Locale, Record<MessageKey, string>> = { en, es };

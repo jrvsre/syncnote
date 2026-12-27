@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 
 import { AuthDialog } from "@/components/auth/AuthDialog";
+import { SuggestionFab } from "@/components/suggestions/SuggestionFab";
 import { AppLogo } from "@/components/ui/AppLogo";
 import { readLanguagePreference, t } from "@/lib/i18n";
 import { useI18n } from "@/lib/use-i18n";
@@ -92,6 +93,7 @@ export function NotesApp() {
           <GuestNotesBanner />
           <Editor />
           <NewNoteFab />
+          <SuggestionFab />
         </main>
 
         <GuestUpgradeModal />

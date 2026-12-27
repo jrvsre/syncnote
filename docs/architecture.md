@@ -13,6 +13,8 @@ src/app/                         Next.js App Router: layout, page, estilos, meta
       │ renderiza
 src/components/notes/            UI de notas (NotesApp, Sidebar, Editor…)
 src/components/auth/             UI de autenticación (AuthDialog)
+src/components/suggestions/      Buzón de sugerencias (FAB y popup)
+src/components/admin/            Páginas de administración (sugerencias y usuarios inactivos)
 src/components/ui/               Primitivos reutilizables (Modal, ConfirmDialog)
       │ lee estado / llama acciones
 src/store/notes-store.ts         Zustand: estado global, sesión, orquestación,
@@ -126,9 +128,14 @@ Implementaciones:
 Restringen lectura/escritura al propietario
 (`request.auth.uid == userId`), exigen campos permitidos (`keys().hasOnly`),
 tipos, longitudes, `depth` 1–5, timestamps y `createdAt` inmutable en updates.
-No usan `exists()` ni conteos: los límites de profundidad y capacidad se
-validan en `FirebaseRepository` (y en el dominio) como capa de aplicación.
+Los límites de profundidad y capacidad se validan en `FirebaseRepository`
+(y en el dominio) como capa de aplicación, sin conteos en las reglas.
 También protegen `users/{uid}/meta/profile` y `users/{uid}/activity/{día}`.
+Las sugerencias viven en `suggestions/{id}`: cualquiera puede crear una, y
+solo un administrador puede leerlas o moverlas. El administrador se reconoce
+con un documento `admins/{uid}` creado en la consola; las reglas usan
+`exists()` solo para esa comprobación. El directorio `accountProfiles/{uid}`
+guarda correo, `createdAt` y `lastActiveAt` para listar cuentas inactivas.
 
 ## Autenticación y sesión
 

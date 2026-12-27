@@ -893,11 +893,24 @@ describe("cloud accounts and guest migration", () => {
     useNotesStore.getState().openAuthModal("signup");
     await useNotesStore
       .getState()
-      .signUpWithEmail("ana@loquesea.com", "secret1");
+      .signUpWithEmail("ana@loquesea.com", "secret12");
 
     expect(useNotesStore.getState().authStatus).toBe("guest");
     expect(useNotesStore.getState().authError).toBe(
       "Use a popular email provider such as Gmail, Hotmail, Outlook, Yahoo or iCloud.",
+    );
+  });
+
+  it("rejects a new password that is too short or missing a number", async () => {
+    await freshStore();
+    useNotesStore.getState().openAuthModal("signup");
+    await useNotesStore
+      .getState()
+      .signUpWithEmail("ana@gmail.com", "secreto");
+
+    expect(useNotesStore.getState().authStatus).toBe("guest");
+    expect(useNotesStore.getState().authError).toBe(
+      "Use at least 8 characters, including a letter and a number.",
     );
   });
 

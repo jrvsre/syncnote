@@ -24,6 +24,8 @@ export interface FirestoreSnapshot {
 
 export interface FirestoreDriver {
   list(path: string): Promise<FirestoreDoc[]>;
+  /** Reads one document. Returns null when it does not exist. */
+  get(path: string, id: string): Promise<FirestoreDoc | null>;
   set(path: string, id: string, data: StoredRecord): Promise<void>;
   delete(path: string, id: string): Promise<void>;
   /** Applies all writes atomically (Firestore `writeBatch`). */

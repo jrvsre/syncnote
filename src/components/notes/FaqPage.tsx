@@ -21,7 +21,7 @@ export function FaqPage() {
   const { t } = useI18n();
 
   return (
-    <div className="min-h-dvh bg-canvas text-ink">
+    <div className="h-dvh overflow-y-auto bg-canvas text-ink">
       <header className="border-b border-line px-5 py-4">
         <div className="mx-auto flex w-full max-w-2xl items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -36,7 +36,7 @@ export function FaqPage() {
           </Link>
         </div>
       </header>
-      <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-5 py-6">
+      <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-5 py-6 pb-10">
         {FAQ_ITEMS.map((item) => (
           <section key={item.question}>
             <h2 className="text-sm font-semibold text-ink">{t(item.question)}</h2>
