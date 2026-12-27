@@ -79,6 +79,9 @@ Cuentas reales, sincronización y migración de datos locales:
   La tabulación es por párrafo: `Tab`, `Shift+Tab` y el botón de tabular
   sangran o desangran el texto con un tabulador, sin puntos. Los puntos `• `
   solo aparecen desde el menú de formato.
+- Cuentas: listeners en tiempo real y caché offline de Firestore (ADR 0016).
+  Un cambio en un dispositivo aparece en los demás sin recargar. Sin red, la
+  cuenta guarda en el dispositivo y sincroniza al volver la conexión.
 
 ### Deuda conocida / candidatos a limpieza
 
@@ -87,16 +90,16 @@ Cuentas reales, sincronización y migración de datos locales:
   capacidad/profundidad (necesario para mantener las reglas simples y sin
   `exists()`/conteos en Security Rules). Si el volumen crece, valorar
   contadores o validaciones en backend.
-- `getFolders`/`getNotes` no usan listeners en tiempo real: los cambios se
-  sincronizan por escritura optimista del cliente; no hay resolución de
-  conflictos entre dispositivos simultáneos.
+- Si dos dispositivos editan la misma nota a la vez, gana el `updatedAt` más
+  reciente; no hay fusión carácter a carácter.
 - La app desplegada necesita que el dominio de Vercel esté en Firebase Auth →
   Authorized domains y que los proveedores Google/Email estén activados.
 
 ## Fase 3 — Temas avanzados y offline (siguiente)
 
 - Temas avanzados / personalización.
-- PWA / offline (caché local de notas de cuenta y cola de sincronización).
+- PWA instalable (service worker y caché de la app). La caché de notas de
+  cuenta ya vive en Firestore.
 - Interacciones ampliadas.
 
 ## Fase 4 — Monorepo con Expo

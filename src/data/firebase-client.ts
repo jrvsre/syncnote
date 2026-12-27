@@ -2,7 +2,12 @@ import { getApp, getApps, initializeApp } from "firebase/app";
 import type { FirebaseApp, FirebaseOptions } from "firebase/app";
 import { getAuth } from "firebase/auth";
 import type { Auth } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
+import {
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+} from "firebase/firestore";
 import type { Firestore } from "firebase/firestore";
 
 /**
@@ -68,7 +73,19 @@ export function getFirebaseAuth(): Auth {
 
 export function getFirebaseDb(): Firestore {
   if (!dbInstance) {
-    dbInstance = getFirestore(getFirebaseApp());
+    const app = getFirebaseApp();
+    try {
+      // Persist account data in IndexedDB so writes survive a dropped
+      // connection and sync when the network returns. Multiple tabs share
+      // the same cache.
+      dbInstance = initializeFirestore(app, {
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
+      });
+    } catch {
+      dbInstance = getFirestore(app);
+    }
   }
   return dbInstance;
 }

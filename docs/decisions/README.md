@@ -21,6 +21,7 @@ anterior (no se reescribe el historial).
 - [0013 — Carpetas en la papelera](0013-carpetas-en-la-papelera.md)
 - [0014 — Paleta fría alineada con el logo](0014-paleta-fria-alineada-con-el-logo.md)
 - [0015 — Tabulación sin puntos automáticos](0015-tabulacion-sin-puntos-automaticos.md)
+- [0016 — Sincronización en tiempo real y caché offline de la cuenta](0016-sincronizacion-tiempo-real-y-offline.md)
 
 > Nota: el ADR 0005 precisa la regla «sin HTML enriquecido» de los ADR
 > anteriores: el cuerpo sigue siendo texto plano y el formato se guarda como

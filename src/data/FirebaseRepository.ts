@@ -33,7 +33,11 @@ import {
 import type { Folder, Note, TextMark } from "@/domain/notes";
 
 import type { FirestoreDoc, FirestoreDriver, FirestoreWrite, StoredRecord } from "./firestore-driver";
-import type { CloudNotesRepository, GuestSnapshot } from "./notes-repository";
+import type {
+  CloudLibrarySnapshot,
+  CloudNotesRepository,
+  GuestSnapshot,
+} from "./notes-repository";
 
 export interface FirebaseRepositoryOptions {
   now?: () => string;
@@ -233,6 +237,66 @@ export class FirebaseRepository implements CloudNotesRepository {
   async getTrashedFolders(): Promise<Folder[]> {
     await this.purgeExpiredTrash();
     return trashedFolders(await this.listAllFolders());
+  }
+
+  subscribeLibrary(
+    listener: (snapshot: CloudLibrarySnapshot) => void,
+    onError?: (error: Error) => void,
+  ): () => void {
+    if (!this.driver.subscribe) return () => undefined;
+
+    let folders: Folder[] | null = null;
+    let notes: Note[] | null = null;
+    let foldersFromCache = false;
+    let notesFromCache = false;
+
+    const emit = () => {
+      if (!folders || !notes) return;
+      listener({
+        folders,
+        notes,
+        fromCache: foldersFromCache || notesFromCache,
+      });
+    };
+
+    const parseSafe = <T,>(
+      docs: { id: string; data: Record<string, unknown> }[],
+      parse: (doc: { id: string; data: Record<string, unknown> }) => T,
+    ): T[] => {
+      const parsed: T[] = [];
+      for (const doc of docs) {
+        try {
+          parsed.push(parse(doc));
+        } catch (error) {
+          onError?.(error instanceof Error ? error : new Error(String(error)));
+        }
+      }
+      return parsed;
+    };
+
+    const unsubFolders = this.driver.subscribe(
+      this.foldersPath,
+      (snapshot) => {
+        folders = parseSafe(snapshot.docs, parseFolder);
+        foldersFromCache = snapshot.fromCache;
+        emit();
+      },
+      onError,
+    );
+    const unsubNotes = this.driver.subscribe(
+      this.notesPath,
+      (snapshot) => {
+        notes = parseSafe(snapshot.docs, parseNote);
+        notesFromCache = snapshot.fromCache;
+        emit();
+      },
+      onError,
+    );
+
+    return () => {
+      unsubFolders();
+      unsubNotes();
+    };
   }
 
   /* ------------------------------- folders ------------------------------- */

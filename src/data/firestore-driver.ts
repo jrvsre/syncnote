@@ -16,10 +16,25 @@ export type FirestoreWrite =
   | { type: "set"; path: string; id: string; data: StoredRecord }
   | { type: "delete"; path: string; id: string };
 
+export interface FirestoreSnapshot {
+  docs: FirestoreDoc[];
+  /** True when the snapshot came from the local cache, not the server. */
+  fromCache: boolean;
+}
+
 export interface FirestoreDriver {
   list(path: string): Promise<FirestoreDoc[]>;
   set(path: string, id: string, data: StoredRecord): Promise<void>;
   delete(path: string, id: string): Promise<void>;
   /** Applies all writes atomically (Firestore `writeBatch`). */
   commit(writes: FirestoreWrite[]): Promise<void>;
+  /**
+   * Optional live updates for a collection. Production uses Firestore
+   * `onSnapshot`; the in-memory test driver notifies after each write.
+   */
+  subscribe?(
+    path: string,
+    listener: (snapshot: FirestoreSnapshot) => void,
+    onError?: (error: Error) => void,
+  ): () => void;
 }

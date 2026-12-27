@@ -194,6 +194,7 @@ function resetStoreState() {
     renamingFolderId: null,
     user: null,
     authStatus: "initializing",
+    syncStatus: "guest",
     authModalOpen: false,
     authModalMode: "signup",
     authError: null,
@@ -801,6 +802,30 @@ describe("cloud accounts and guest migration", () => {
       const remote = await ctx.cloudFor("user-2").getNotes();
       expect(remote[0]?.content).toBe("Editada en la nube");
     });
+  });
+
+  it("applies remote account changes without a manual refresh", async () => {
+    await freshStore({
+      uid: "user-live",
+      email: "live@example.com",
+      displayName: "Live User",
+    });
+
+    await ctx.driver.set("users/user-live/notes", "remote-note", {
+      folderId: null,
+      content: "Escrita en el computador",
+      marks: [],
+      position: 0,
+      createdAt: "2026-01-01T10:00:00.000Z",
+      updatedAt: "2026-01-01T10:00:01.000Z",
+    });
+
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().notes.map((note) => note.content)).toEqual([
+        "Escrita en el computador",
+      ]);
+    });
+    expect(useNotesStore.getState().syncStatus).toBe("synced");
   });
 
   it("returns to the local guest repository after signing out", async () => {
