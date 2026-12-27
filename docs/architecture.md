@@ -123,6 +123,12 @@ Implementaciones:
     guardado pendiente de una nota, conserva el texto local.
   - Firestore usa caché persistente: sin red la cuenta sigue leyendo y
     escribiendo en el dispositivo y sincroniza al reconectar.
+  - Al reanudar una consulta en caché, el SDK puede emitir el aviso interno
+    `BloomFilter error` si el filtro de existencia del servidor no se puede
+    aplicar; entonces reconsulta por completo y los datos siguen correctos.
+    El cliente de Firestore se inicia con `setLogLevel("error")` para que ese
+    aviso no aparezca en consola; los errores reales de Firestore sí se
+    muestran.
 
 **Security Rules:** versionadas en `firestore.rules` (config `firebase.json`).
 Restringen lectura/escritura al propietario
