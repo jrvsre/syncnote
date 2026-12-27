@@ -146,6 +146,9 @@ guarda correo, `createdAt` y `lastActiveAt` para listar cuentas inactivas.
   `signInWithGoogle`, `signInWithEmail`, `signUpWithEmail`, `signOut`.
   `FirebaseAuthService` traduce errores de Firebase a mensajes en español
   (`auth-errors.ts`).
+- Cerrar sesión se pide en el menú de configuración y se confirma en ese
+  mismo menú: la lista de opciones se sustituye por el mensaje, con Volver,
+  la X y el clic fuera para cancelar.
 - El store mantiene `user`, `authStatus` (`initializing | guest |
   authenticated`) y el estado del diálogo de auth. El repositorio activo se
   elige según la sesión: `LocalGuestRepository` sin usuario,

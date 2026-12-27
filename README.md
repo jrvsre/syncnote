@@ -83,7 +83,7 @@ Firebase; el modo invitado local sigue funcionando.
   `• ` en cada párrafo.
 - **Panel lateral colapsable** con árbol de carpetas y notas, tarjeta de
   cuenta/invitado, cambio de tema y drawer en móvil. Con sesión muestra el
-  usuario y permite cerrar sesión.
+  usuario; cerrar sesión pide confirmación en el menú de configuración.
 - **Tema claro/oscuro** persistido y aplicado antes de pintar (sin destello).
 - **Drag & Drop** con `@dnd-kit/core`: arrastra notas a una carpeta, a la zona
   «Sin carpeta» o sobre otra nota para reordenar. Actualización optimista con
