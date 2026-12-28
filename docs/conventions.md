@@ -18,11 +18,14 @@ Si algo no encaja en la tabla, probablemente estés mezclando capas: consulta
 | Buzón de sugerencias | `src/components/suggestions/` | `SuggestionFab.tsx` |
 | Administración | `src/components/admin/` | `AdminSuggestionsPage.tsx`, `AdminUsersPage.tsx` |
 | Componentes reutilizables sin lógica de negocio | `src/components/ui/` | `Modal.tsx`, `ConfirmDialog.tsx`, `AppLogo.tsx` |
+| Registro de la PWA y service worker | `src/components/pwa/` y `public/` | `ServiceWorkerRegister.tsx`, `public/sw.js`, `public/icons/` |
+| Aplicar el idioma inicial en el layout | `src/components/i18n/` | `LanguageBootstrap.tsx` |
 | Utilidades genéricas | `src/lib/` | `src/lib/cn.ts`, `src/lib/clipboard-formatting.ts` |
-| Rutas, layout, metadata, estilos globales | `src/app/` | `layout.tsx`, `page.tsx`, `globals.css` |
+| Rutas, layout, metadata, estilos globales | `src/app/` | `layout.tsx`, `page.tsx`, `globals.css`, `manifest.ts` |
 | Tests unitarios | Junto al archivo fuente | `src/domain/notes.test.ts` |
 | Tests de integración | Junto al módulo o en `src/data/` / `src/store/` | `src/store/notes-store.test.ts` |
 | Documentación para agentes y humanos | `docs/` y `AGENTS.md` | este archivo |
+| Skill para resumir el despliegue de `release` | `.agents/skills/release-deploy-notes/` | `SKILL.md` |
 | Pendientes y backlog | `docs/todo.md` | lista viva de cosas por hacer |
 | Retención, adquisición y monetización | `docs/growth-plan.md` | plan vivo con estados |
 
@@ -60,8 +63,10 @@ Reglas de ubicación:
   excepción son los archivos especiales de Next (`page.tsx`, `layout.tsx`), que
   requieren `export default`.
 - Los mensajes visibles al usuario (toasts, errores, textos de UI) salen de
-  `src/lib/i18n.ts`. El idioma por defecto es inglés; también se soporta
-  español. La preferencia se guarda en `mynotes:language`. Los comentarios y
+  `src/lib/i18n.ts`. Sin preferencia guardada, el idioma inicial sigue al
+  navegador: español si el primer idioma soportado es `es`, e inglés en
+  cualquier otro caso. La preferencia elegida se guarda en `mynotes:language`
+  y gana sobre el navegador. Los comentarios y
   nombres de tests existentes están en inglés; mantén el idioma del archivo
   que edites.
 
@@ -211,3 +216,12 @@ Reglas de ubicación:
 7. Si cambia una regla persistida, actualiza `firestore.rules` y republícala.
 8. Ejecuta `npm test`, `npm run typecheck` y `npm run lint` (y `npm run build`
    si tocaste `src/app/` o configuración de Next).
+
+## Ramas y pull requests
+
+De momento, cada trabajo que vaya a un pull request se suma a la rama
+`release`, apuntando a `master`. Si el pull request de `release` ya está
+abierto, se actualiza su descripción con el trabajo nuevo. Una rama distinta
+solo se crea cuando se pide de forma explícita. El detalle está en
+`AGENTS.md`. Para resumir qué se desplegará al mergear, usa el skill
+`.agents/skills/release-deploy-notes/SKILL.md`.

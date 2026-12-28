@@ -35,5 +35,5 @@ guardado en este dispositivo».
 - `FirestoreDriver.subscribe` es opcional; `MemoryFirestoreDriver` lo
   implementa para tests. Los tests no llaman a Firebase real.
 - No hay fusión carácter a carácter tipo documento colaborativo.
-- Una PWA instalable con service worker sigue en Fase 3; esta decisión cubre
-  la caché de notas de cuenta y la cola de sincronización de Firestore.
+- Esta decisión cubre la caché de notas de cuenta y la cola de sincronización
+  de Firestore. La PWA instalable con service worker quedó en el ADR 0027.

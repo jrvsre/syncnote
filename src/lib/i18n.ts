@@ -7,6 +7,23 @@ export function isLocale(value: unknown): value is Locale {
   return value === "en" || value === "es";
 }
 
+/** First supported browser language wins. Anything else falls back to English. */
+export function detectBrowserLocale(languages: readonly string[]): Locale {
+  for (const language of languages) {
+    const tag = language.trim().toLowerCase();
+    if (tag === "es" || tag.startsWith("es-")) return "es";
+    if (tag === "en" || tag.startsWith("en-")) return "en";
+  }
+  return DEFAULT_LOCALE;
+}
+
+export function resolveLocale(
+  stored: unknown,
+  languages: readonly string[],
+): Locale {
+  return isLocale(stored) ? stored : detectBrowserLocale(languages);
+}
+
 const en = {
   appName: "Notes",
   tagline: "No noise, just ideas",
@@ -243,6 +260,9 @@ const en = {
   faqPasswordQ: "How do I reset my password?",
   faqPasswordA:
     "On the sign-in screen, choose Forgot password and enter your email. If that account uses a password, you will receive a reset link. Google accounts keep using Google to sign in.",
+  faqInstallQ: "Can I install SyncNote on my phone or computer?",
+  faqInstallA:
+    "Yes. In the browser menu, choose Install app or Add to Home Screen. The installed app opens SyncNote from its own icon.",
   toastFirebaseGuest: "Could not connect to the cloud. Using guest mode.",
   toastSaveNoteLocal: "Could not save the note in this browser.",
   toastSaveNoteCloud: "Could not save the note to your account.",
@@ -582,6 +602,9 @@ const es: Record<MessageKey, string> = {
   faqPasswordQ: "¿Cómo restablezco mi contraseña?",
   faqPasswordA:
     "En la pantalla de inicio de sesión, elige ¿Olvidaste la contraseña? y escribe tu correo. Si esa cuenta usa contraseña, recibirás un enlace para restablecerla. Las cuentas de Google siguen entrando con Google.",
+  faqInstallQ: "¿Puedo instalar SyncNote en el teléfono o el computador?",
+  faqInstallA:
+    "Sí. En el menú del navegador, elige Instalar aplicación o Añadir a la pantalla de inicio. La app instalada abre SyncNote desde su propio icono.",
   toastFirebaseGuest: "No se pudo conectar con la nube. Usando el modo invitado.",
   toastSaveNoteLocal: "No se pudo guardar la nota en este navegador.",
   toastSaveNoteCloud: "No se pudo guardar la nota en tu cuenta.",
@@ -697,15 +720,23 @@ export function t(
   return text;
 }
 
+function browserLanguages(): string[] {
+  if (typeof navigator === "undefined") return [];
+  if (navigator.languages?.length) return [...navigator.languages];
+  return navigator.language ? [navigator.language] : [];
+}
+
 export function readLanguagePreference(): Locale {
+  let stored: string | null = null;
   try {
-    if (typeof window === "undefined") return DEFAULT_LOCALE;
-    const stored = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
-    if (isLocale(stored)) return stored;
+    if (typeof window !== "undefined") {
+      stored = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
+    }
   } catch {
-    // Storage unavailable: keep the default language.
+    // Storage unavailable: fall through to the browser language.
   }
-  return DEFAULT_LOCALE;
+  if (typeof window === "undefined") return DEFAULT_LOCALE;
+  return resolveLocale(stored, browserLanguages());
 }
 
 export function persistLanguagePreference(locale: Locale): void {

@@ -123,7 +123,9 @@ src/
                                    NewNoteFab, modales.
   components/auth/                 AuthDialog (login/registro y reset).
   components/ui/                   Modal y ConfirmDialog reutilizables.
-  app/                             Layout, página, estilos, favicon e imagen OG.
+  components/pwa/                  Registro del service worker en producción.
+  app/                             Layout, página, estilos, favicon, manifiesto e imagen OG.
+public/                            Service worker e iconos PNG de instalación.
 firestore.rules                    Security Rules versionadas.
 firebase.json                      Config de despliegue de reglas.
 .env.example                       Plantilla de variables públicas de Firebase.
@@ -168,6 +170,11 @@ con el cupo alcanzado.
 - [`docs/roadmap.md`](docs/roadmap.md): estado por fases y dirección del proyecto.
 - [`docs/todo.md`](docs/todo.md): backlog de pendientes.
 - [`docs/growth-plan.md`](docs/growth-plan.md): plan de retención, adquisición y monetización.
+- [`AGENTS.md`](AGENTS.md): reglas del repositorio, incluido el flujo de la
+  rama `release` hacia `master`.
+- [`.agents/skills/release-deploy-notes/SKILL.md`](.agents/skills/release-deploy-notes/SKILL.md):
+  resumen corto de lo que se desplegará al mergear `release`, con cómo
+  validarlo.
 
 ## Pruebas y calidad
 
@@ -180,5 +187,6 @@ npm run build      # Build de producción
 
 ## Próximas fases
 
-- **Fase 3**: temas avanzados, PWA/offline e interacciones ampliadas.
+- **Fase 3**: temas avanzados e interacciones ampliadas. La PWA instalable ya
+  está: manifiesto, iconos y service worker.
 - **Fase 4**: monorepo con Expo para la app móvil compartiendo dominio.

@@ -1,7 +1,8 @@
 # Roadmap
 
 Estado y dirección del proyecto. Última actualización: **Fase 2 implementada**
-(Firebase Auth + Cloud Firestore, hosting en Vercel).
+(Firebase Auth + Cloud Firestore, hosting en Vercel) y PWA instalable de la
+Fase 3.
 
 ## Fase 1 — MVP web local (cerrada)
 
@@ -105,8 +106,9 @@ Cuentas reales, sincronización y migración de datos locales:
 ## Fase 3 — Temas avanzados y offline (siguiente)
 
 - Temas avanzados / personalización.
-- PWA instalable (service worker y caché de la app). La caché de notas de
-  cuenta ya vive en Firestore.
+- ~~PWA instalable (service worker y caché de la app).~~ Hecho el 2026-12-28.
+  La caché de notas de cuenta sigue en Firestore; el service worker cubre la
+  carcasa de la app y la instalación.
 - Interacciones ampliadas.
 
 ## Fase 4 — Monorepo con Expo

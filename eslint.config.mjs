@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Service worker uses worker globals (`self`, `caches`) outside the app bundle.
+    "public/sw.js",
   ]),
 ]);
 

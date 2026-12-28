@@ -32,6 +32,8 @@ anterior (no se reescribe el historial).
 - [0024 — Guardado agrupado y lecturas desde la sincronización](0024-guardado-agrupado-y-lecturas-desde-la-sincronizacion.md)
 - [0025 — Cupo total de 100 notas por cuenta](0025-cupo-total-de-100-notas-por-cuenta.md)
 - [0026 — Medición de retención con Firebase Analytics](0026-medicion-de-retencion-con-firebase-analytics.md)
+- [0027 — PWA instalable con manifiesto y service worker](0027-pwa-instalable.md)
+- [0028 — Idioma inicial según el navegador](0028-idioma-inicial-segun-el-navegador.md)
 
 > Nota: el ADR 0005 precisa la regla «sin HTML enriquecido» de los ADR
 > anteriores: el cuerpo sigue siendo texto plano y el formato se guarda como

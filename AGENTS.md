@@ -46,6 +46,8 @@ Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
 | Anotar o consultar pendientes del backlog | `docs/todo.md` |
 | Planear retención, adquisición o monetización | `docs/growth-plan.md` |
 | Conocer por qué se tomó una decisión | `docs/decisions/` |
+| Abrir o actualizar un pull request | la sección «Ramas y pull requests» de este archivo |
+| Decir qué se va a desplegar al mergear `release` | `.agents/skills/release-deploy-notes/SKILL.md` |
 
 ## Reglas duras
 
@@ -54,7 +56,8 @@ Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
   en la Fase 4.
 - El store (`src/store/notes-store.ts`) persiste solo a través de
   `NotesRepository` (`src/data/notes-repository.ts`). No uses `localStorage`
-  directo para notas ni carpetas. El backend se inyecta con
+  directo para notas ni carpetas. El service worker (`public/sw.js`) cachea
+  solo la carcasa de la app; no guarda notas ni sustituye al repositorio. El backend se inyecta con
   `configureNotesBackend()`; en producción es `createFirebaseBackend()`
   (`src/data/backend.ts`) y en tests un fake determinista.
 - El SDK de `firebase` solo se importa dentro de `src/data/`
@@ -125,3 +128,21 @@ Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
   archivo en el mismo cambio.
 - Si cambias una regla o decisión, actualiza el doc correspondiente en `docs/`
   en el mismo cambio.
+
+## Ramas y pull requests
+
+De momento, el trabajo nuevo se acumula en la rama `release`, que apunta a
+`master`. Así varios cambios salen juntos a producción, en lugar de desplegar
+cada trabajo por separado.
+
+- Al empezar un trabajo que vaya a un pull request, trabaja en `release`. Si
+  la rama no existe, créala desde `master` actualizado. Si ya existe, súmate a
+  ella.
+- Si `release` ya se fusionó en `master`, crea de nuevo `release` desde el
+  `master` actualizado antes de añadir el siguiente trabajo.
+- El pull request de `release` apunta a `master`. Si ese pull request ya está
+  abierto, no abras otro: añade el trabajo a `release` y actualiza la
+  descripción del pull request con lo nuevo.
+- Crea una rama distinta solo si se pide de forma explícita.
+- Si preguntan qué se va a desplegar, qué incluye este release o qué validar
+  al desplegar, sigue `.agents/skills/release-deploy-notes/SKILL.md`.
