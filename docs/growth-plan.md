@@ -5,7 +5,7 @@ que se avance en uno de estos puntos, se actualiza su estado aquí en el mismo
 cambio. Los pendientes sueltos del producto siguen en `docs/todo.md` y las
 fases técnicas en `docs/roadmap.md`.
 
-Creado el **2026-12-27**. Última actualización: **2026-12-27**.
+Creado el **2026-12-27**. Última actualización: **2026-12-28**.
 
 ## Idea central
 
@@ -32,14 +32,6 @@ registrarse.
 Nada por ahora.
 
 ## Siguiente
-
-**G4. Metadatos e imagen para compartir.** Unificar título, descripción y
-nombre de la aplicación (hoy el título está en inglés, la descripción en
-español y `applicationName` es "Notas") y añadir una imagen de vista previa
-para redes.
-
-**G5. Recuperación de contraseña.** Hoy no existe para las cuentas de correo
-y contraseña.
 
 **G6. PWA instalable.** Adelantar la PWA de la Fase 3 para que SyncNote tenga
 un icono en el teléfono o el computador. La app nativa en Expo queda para
@@ -135,6 +127,14 @@ días posteriores, el uso en otro navegador y los límites alcanzados, sin
 contenido de las notas. Falta confirmar en GA4 que los eventos llegan después
 del despliegue.
 
+**G4. Metadatos e imagen para compartir.** Hecho el 2026-12-28. El título, la
+descripción y `applicationName` quedan en inglés con el nombre SyncNote. Hay
+una imagen Open Graph de 1200×630 con el logo y esa misma descripción.
+
+**G5. Recuperación de contraseña.** Hecho el 2026-12-28. En el inicio de
+sesión, «Forgot password?» pide el correo y Firebase Auth envía el enlace de
+restablecimiento. El mensaje de éxito es el mismo exista o no la cuenta.
+
 ## Descartado
 
 - **Anuncios.** Contradicen la propuesta de escribir sin distracciones y
@@ -188,8 +188,8 @@ registrar `user_type` y `limit_code` como dimensiones personalizadas,
 
 1. ~~Abaratar el guardado, ampliar el cupo gratuito y medir la retención.~~
    (G1–G3)
-2. Corregir los metadatos, añadir recuperación de contraseña y hacer la app
-   instalable. (G4–G6)
+2. ~~Corregir los metadatos y añadir recuperación de contraseña.~~ Hacer la
+   app instalable. (G4–G6)
 3. Traer usuarios de un solo nicho y conversar con quienes vuelven.
    (G12–G18)
 4. Ofrecer Pro a ese grupo con una oferta de fundador y construir solo lo que

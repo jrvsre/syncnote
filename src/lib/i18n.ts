@@ -175,6 +175,14 @@ const en = {
   passwordMin: "At least 8 characters, with a letter and a number",
   passwordPlaceholder: "Your password",
   enter: "Enter",
+  forgotPassword: "Forgot password?",
+  resetTitle: "Reset your password",
+  resetBody:
+    "Enter the email for your account. If it uses a password, we will send a reset link.",
+  sendResetLink: "Send reset link",
+  backToSignIn: "Back to sign in",
+  passwordResetSent:
+    "If an account exists for that email, we sent a reset link.",
   signUpMigrate:
     "If you have guest notes in this browser, they will be uploaded to your account automatically.",
   signInMigrate:
@@ -232,6 +240,9 @@ const en = {
   faqMoreSpaceQ: "Does creating an account give me more space than guest mode?",
   faqMoreSpaceA:
     "Yes. Guest mode is limited to 1 folder and 2 notes in this browser. An account has more room and syncs those notes to your other devices.",
+  faqPasswordQ: "How do I reset my password?",
+  faqPasswordA:
+    "On the sign-in screen, choose Forgot password and enter your email. If that account uses a password, you will receive a reset link. Google accounts keep using Google to sign in.",
   toastFirebaseGuest: "Could not connect to the cloud. Using guest mode.",
   toastSaveNoteLocal: "Could not save the note in this browser.",
   toastSaveNoteCloud: "Could not save the note to your account.",
@@ -253,6 +264,7 @@ const en = {
   toastGoogleSignIn: "Could not complete Google sign-in.",
   toastSignIn: "Could not sign in. Try again.",
   toastSignUp: "Could not create the account. Try again.",
+  toastPasswordReset: "Could not send the reset email. Try again.",
   toastSignOut: "Could not sign out. Try again.",
   toastGoogleStart: "Could not sign in with Google.",
   errorEmptyFolderName: "The folder name cannot be empty.",
@@ -289,6 +301,7 @@ const en = {
     "This domain is not authorized in Firebase Authentication.",
   authCredentialInUse: "That account is already linked to another user.",
   authMissingEmail: "Enter your email address.",
+  authResetLinkInvalid: "This reset link is invalid or has expired.",
   authEmailDomain:
     "Use a popular email provider such as Gmail, Hotmail, Outlook, Yahoo or iCloud.",
   toastAccountInactive:
@@ -501,6 +514,14 @@ const es: Record<MessageKey, string> = {
   passwordMin: "Mínimo 8 caracteres, con una letra y un número",
   passwordPlaceholder: "Tu contraseña",
   enter: "Entrar",
+  forgotPassword: "¿Olvidaste la contraseña?",
+  resetTitle: "Restablece tu contraseña",
+  resetBody:
+    "Escribe el correo de tu cuenta. Si usa contraseña, te enviaremos un enlace para restablecerla.",
+  sendResetLink: "Enviar enlace",
+  backToSignIn: "Volver a iniciar sesión",
+  passwordResetSent:
+    "Si existe una cuenta con ese correo, enviamos un enlace para restablecer la contraseña.",
   signUpMigrate:
     "Si tienes notas en modo invitado en este navegador, se subirán a tu cuenta automáticamente.",
   signInMigrate:
@@ -558,6 +579,9 @@ const es: Record<MessageKey, string> = {
   faqMoreSpaceQ: "¿Crear una cuenta da más espacio que el modo invitado?",
   faqMoreSpaceA:
     "Sí. El modo invitado se limita a 1 carpeta y 2 notas en este navegador. Una cuenta tiene más espacio y sincroniza esas notas con tus otros dispositivos.",
+  faqPasswordQ: "¿Cómo restablezco mi contraseña?",
+  faqPasswordA:
+    "En la pantalla de inicio de sesión, elige ¿Olvidaste la contraseña? y escribe tu correo. Si esa cuenta usa contraseña, recibirás un enlace para restablecerla. Las cuentas de Google siguen entrando con Google.",
   toastFirebaseGuest: "No se pudo conectar con la nube. Usando el modo invitado.",
   toastSaveNoteLocal: "No se pudo guardar la nota en este navegador.",
   toastSaveNoteCloud: "No se pudo guardar la nota en tu cuenta.",
@@ -579,6 +603,7 @@ const es: Record<MessageKey, string> = {
   toastGoogleSignIn: "No se pudo completar el inicio de sesión con Google.",
   toastSignIn: "No se pudo iniciar sesión. Inténtalo de nuevo.",
   toastSignUp: "No se pudo crear la cuenta. Inténtalo de nuevo.",
+  toastPasswordReset: "No se pudo enviar el correo de restablecimiento. Inténtalo de nuevo.",
   toastSignOut: "No se pudo cerrar la sesión. Inténtalo de nuevo.",
   toastGoogleStart: "No se pudo iniciar sesión con Google.",
   errorEmptyFolderName: "El nombre de la carpeta no puede estar vacío.",
@@ -617,6 +642,7 @@ const es: Record<MessageKey, string> = {
     "Este dominio no está autorizado en Firebase Authentication.",
   authCredentialInUse: "Esa cuenta ya está vinculada a otro usuario.",
   authMissingEmail: "Escribe tu correo electrónico.",
+  authResetLinkInvalid: "Este enlace de restablecimiento no es válido o ya caducó.",
   authEmailDomain:
     "Usa un proveedor de correo conocido, como Gmail, Hotmail, Outlook, Yahoo o iCloud.",
   toastAccountInactive:

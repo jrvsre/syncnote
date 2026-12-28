@@ -48,8 +48,9 @@ src/domain/formatting.ts         Marcas inline (rangos), reconciliación y segme
 ## Dónde va la lógica web
 
 - **Rutas, layout, metadata, estilos globales, script de tema sin parpadeo** →
-  `src/app/`. Hoy solo existen `layout.tsx`, `page.tsx`, `globals.css` e
-  `icon.svg`.
+  `src/app/`. Hoy existen `layout.tsx`, `page.tsx`, `globals.css`, `icon.svg`
+  y `opengraph-image.tsx`. Título, descripción y `applicationName` salen de
+  `src/lib/site-metadata.ts`.
 - **Server Components / Route Handlers / Server Actions** (si se añaden en
   fases futuras) → dentro de `src/app/`, p. ej. `src/app/api/.../route.ts` o
   `src/app/actions.ts`. Deben delegar reglas en `domain` y persistencia en
@@ -147,12 +148,15 @@ guarda correo, `createdAt` y `lastActiveAt` para listar cuentas inactivas.
 ## Autenticación y sesión
 
 - Firebase Auth con **Google** (popup en escritorio, redirect en móvil con
-  fallback si el popup se bloquea) y **correo/contraseña** (login y registro).
-  No se usa magic link por límites del plan Spark.
+  fallback si el popup se bloquea) y **correo/contraseña** (login, registro y
+  recuperación de contraseña). No se usa magic link por límites del plan Spark.
 - `AuthService` (`src/data/auth-service.ts`) abstrae `subscribe`,
-  `signInWithGoogle`, `signInWithEmail`, `signUpWithEmail`, `signOut`.
-  `FirebaseAuthService` traduce errores de Firebase a mensajes en español
-  (`auth-errors.ts`).
+  `signInWithGoogle`, `signInWithEmail`, `signUpWithEmail`,
+  `sendPasswordResetEmail`, `signOut`.
+  `FirebaseAuthService` traduce errores de Firebase (`auth-errors.ts`).
+  El restablecimiento usa `sendPasswordResetEmail` y muestra el mismo aviso
+  exista o no la cuenta, para no revelar correos registrados. El idioma del
+  correo sigue la preferencia de la app.
 - Cerrar sesión se pide en el menú de configuración y se confirma en ese
   mismo menú: la lista de opciones se sustituye por el mensaje, con Volver,
   la X y el clic fuera para cancelar.

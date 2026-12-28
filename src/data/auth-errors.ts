@@ -20,6 +20,8 @@ const AUTH_ERROR_KEYS: Record<string, MessageKey> = {
   "auth/unauthorized-domain": "authUnauthorizedDomain",
   "auth/credential-already-in-use": "authCredentialInUse",
   "auth/missing-email": "authMissingEmail",
+  "auth/expired-action-code": "authResetLinkInvalid",
+  "auth/invalid-action-code": "authResetLinkInvalid",
 };
 
 export function getAuthErrorCode(error: unknown): string {

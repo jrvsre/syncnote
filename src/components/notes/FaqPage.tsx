@@ -16,6 +16,7 @@ const FAQ_ITEMS: { question: MessageKey; answer: MessageKey }[] = [
   { question: "faqUndoQ", answer: "faqUndoA" },
   { question: "faqMoneyQ", answer: "faqMoneyA" },
   { question: "faqMoreSpaceQ", answer: "faqMoreSpaceA" },
+  { question: "faqPasswordQ", answer: "faqPasswordA" },
 ];
 
 const FAQ_LIMITS = {

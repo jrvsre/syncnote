@@ -46,8 +46,8 @@ Firebase; el modo invitado local sigue funcionando.
 ## Qué incluye la Fase 2
 
 - **Cuentas reales** con Firebase Auth: Google (popup en escritorio, redirect
-  en móvil) y correo/contraseña (iniciar sesión y crear cuenta). Sin magic
-  link por límites del plan Spark.
+  en móvil) y correo/contraseña (iniciar sesión, crear cuenta y restablecer
+  la contraseña). Sin magic link por límites del plan Spark.
 - **Sincronización en Cloud Firestore** por usuario:
   `users/{uid}/folders/{folderId}` y `users/{uid}/notes/{noteId}`. El SDK de
   Firebase solo se importa dentro de `src/data/`. Con sesión, los cambios de
@@ -112,7 +112,7 @@ src/
   data/firestore-web-driver.ts     Driver real con el SDK de Firestore.
   data/MemoryFirestoreDriver.ts    Driver en memoria para tests.
   data/auth-service.ts             Contrato AuthService/AuthUser.
-  data/firebase-auth.ts            Firebase Auth (Google, email/contraseña).
+  data/firebase-auth.ts            Firebase Auth (Google, email/contraseña, reset).
   data/firebase-client.ts          Inicialización perezosa de app/auth/db.
   data/auth-errors.ts              Traducción de errores de Firebase Auth.
   data/backend.ts                  Backend inyectable en el store.
@@ -121,9 +121,9 @@ src/
   components/notes/                UI: NotesApp, Sidebar, FolderNode, NoteRow,
                                    Editor, FormattingToolbar, DragProvider,
                                    NewNoteFab, modales.
-  components/auth/                 AuthDialog (login/registro).
+  components/auth/                 AuthDialog (login/registro y reset).
   components/ui/                   Modal y ConfirmDialog reutilizables.
-  app/                             Layout, página, estilos y favicon.
+  app/                             Layout, página, estilos, favicon e imagen OG.
 firestore.rules                    Security Rules versionadas.
 firebase.json                      Config de despliegue de reglas.
 .env.example                       Plantilla de variables públicas de Firebase.

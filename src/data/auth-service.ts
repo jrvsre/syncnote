@@ -28,6 +28,12 @@ export interface AuthService {
   signInWithGoogle(): Promise<void>;
   signInWithEmail(email: string, password: string): Promise<void>;
   signUpWithEmail(email: string, password: string): Promise<void>;
+  /**
+   * Sends a password-reset email for an email/password account.
+   * Callers should treat a missing account the same as a successful send
+   * so the UI does not reveal whether the address is registered.
+   */
+  sendPasswordResetEmail(email: string): Promise<void>;
   signOut(): Promise<void>;
   /** Deletes the signed-in Auth user. Used after a 12-month inactivity wipe. */
   deleteCurrentUser?(): Promise<void>;

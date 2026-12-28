@@ -32,8 +32,8 @@ Cuentas reales, sincronización y migración de datos locales:
   `users/{uid}/notes/{noteId}`). El SDK de Firebase solo se importa en
   `src/data/`, mediante un `FirestoreDriver` inyectable.
 - Firebase Auth con **Google** (popup en escritorio, redirect en móvil) y
-  **correo/contraseña** (login y registro). Sin magic link (límite del plan
-  Spark).
+  **correo/contraseña** (login, registro y recuperación de contraseña). Sin
+  magic link (límite del plan Spark).
 - `AuthDialog` reemplaza el antiguo modal informativo: `GuestUpgradeModal` y
   la tarjeta de cuenta del sidebar abren el login/registro real. Con sesión, el
   sidebar muestra el usuario; cerrar sesión vive en el menú de configuración

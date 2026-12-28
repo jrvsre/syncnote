@@ -62,7 +62,7 @@ import {
 } from "@/lib/i18n";
 import type { Locale, MessageKey } from "@/lib/i18n";
 import type { InactiveAccount } from "@/domain/account-activity";
-import { isAllowedSignupEmail } from "@/domain/email-domain";
+import { emailDomain, isAllowedSignupEmail } from "@/domain/email-domain";
 import { isAcceptableSignupPassword } from "@/domain/password";
 import { validateSuggestionDraft } from "@/domain/suggestions";
 import type { Suggestion } from "@/domain/suggestions";
@@ -78,7 +78,7 @@ export const EDITOR_TEXT_SIZE_STORAGE_KEY = "mynotes:editor-text-size";
 export { LANGUAGE_STORAGE_KEY } from "@/lib/i18n";
 
 export type AuthStatus = "initializing" | "guest" | "authenticated";
-export type AuthModalMode = "signin" | "signup";
+export type AuthModalMode = "signin" | "signup" | "reset";
 export type SyncStatus = "guest" | "synced" | "offline";
 
 export interface NotesState {
@@ -107,6 +107,8 @@ export interface NotesState {
   authModalOpen: boolean;
   authModalMode: AuthModalMode;
   authError: string | null;
+  /** Success copy for password reset; shown inside `AuthDialog`. */
+  authNotice: string | null;
   authBusy: boolean;
   /** Guest notes still stored in this browser after signing in. */
   guestNotesPending: boolean;
@@ -161,6 +163,7 @@ export interface NotesState {
   signInWithGoogle: () => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signUpWithEmail: (email: string, password: string) => Promise<void>;
+  sendPasswordReset: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
   keepGuestNotesLocal: () => void;
   uploadFittingGuestNotes: () => Promise<void>;
@@ -518,6 +521,7 @@ function loadedState(
     syncStatus: currentSyncStatus(auth.authStatus),
     authModalOpen: false,
     authError: null,
+    authNotice: null,
     authBusy: false,
     hydrated: true,
     guestNotesPending: false,
@@ -551,6 +555,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     const authDialog = {
       authModalOpen: get().authModalOpen,
       authError: get().authError,
+      authNotice: get().authNotice,
     };
 
     try {
@@ -850,6 +855,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     authModalOpen: false,
     authModalMode: "signup",
     authError: null,
+    authNotice: null,
     authBusy: false,
     guestNotesPending: false,
     guestMergePromptOpen: false,
@@ -885,6 +891,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
             (message) => {
               set({
                 authError: message,
+                authNotice: null,
                 authModalOpen: true,
                 authBusy: false,
               });
@@ -1955,22 +1962,23 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         authModalOpen: true,
         authModalMode: mode,
         authError: null,
+        authNotice: null,
         authBusy: false,
         upgradeModal: null,
       });
     },
 
     closeAuthModal: () => {
-      set({ authModalOpen: false, authError: null });
+      set({ authModalOpen: false, authError: null, authNotice: null });
     },
 
     setAuthModalMode: (mode) => {
-      set({ authModalMode: mode, authError: null });
+      set({ authModalMode: mode, authError: null, authNotice: null });
     },
 
     signInWithGoogle: async () => {
       if (get().authBusy) return;
-      set({ authBusy: true, authError: null });
+      set({ authBusy: true, authError: null, authNotice: null });
       try {
         await backend.auth.signInWithGoogle();
         set({ authBusy: false });
@@ -1984,7 +1992,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
 
     signInWithEmail: async (email, password) => {
       if (get().authBusy) return;
-      set({ authBusy: true, authError: null });
+      set({ authBusy: true, authError: null, authNotice: null });
       try {
         await backend.auth.signInWithEmail(email, password);
         set({ authBusy: false });
@@ -1999,11 +2007,40 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       }
     },
 
+    sendPasswordReset: async (email) => {
+      if (get().authBusy) return;
+      if (!emailDomain(email)) {
+        set({
+          authError: t(get().language, "authInvalidEmail"),
+          authNotice: null,
+          authModalOpen: true,
+        });
+        return;
+      }
+      set({ authBusy: true, authError: null, authNotice: null });
+      try {
+        await backend.auth.sendPasswordResetEmail(email.trim());
+        set({
+          authBusy: false,
+          authNotice: t(get().language, "passwordResetSent"),
+        });
+      } catch (error: unknown) {
+        set({
+          authBusy: false,
+          authError: getErrorMessage(
+            error,
+            t(get().language, "toastPasswordReset"),
+          ),
+        });
+      }
+    },
+
     signUpWithEmail: async (email, password) => {
       if (get().authBusy) return;
       if (!isAllowedSignupEmail(email)) {
         set({
           authError: t(get().language, "authEmailDomain"),
+          authNotice: null,
           authModalOpen: true,
         });
         return;
@@ -2011,11 +2048,12 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       if (!isAcceptableSignupPassword(password)) {
         set({
           authError: t(get().language, "authPasswordRules"),
+          authNotice: null,
           authModalOpen: true,
         });
         return;
       }
-      set({ authBusy: true, authError: null });
+      set({ authBusy: true, authError: null, authNotice: null });
       try {
         await backend.auth.signUpWithEmail(email, password);
         set({ authBusy: false });
