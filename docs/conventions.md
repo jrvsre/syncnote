@@ -18,8 +18,9 @@ Si algo no encaja en la tabla, probablemente estés mezclando capas: consulta
 | Buzón de sugerencias | `src/components/suggestions/` | `SuggestionFab.tsx` |
 | Administración | `src/components/admin/` | `AdminSuggestionsPage.tsx`, `AdminUsersPage.tsx` |
 | Componentes reutilizables sin lógica de negocio | `src/components/ui/` | `Modal.tsx`, `ConfirmDialog.tsx`, `AppLogo.tsx` |
+| Registro de la PWA y service worker | `src/components/pwa/` y `public/` | `ServiceWorkerRegister.tsx`, `public/sw.js`, `public/icons/` |
 | Utilidades genéricas | `src/lib/` | `src/lib/cn.ts`, `src/lib/clipboard-formatting.ts` |
-| Rutas, layout, metadata, estilos globales | `src/app/` | `layout.tsx`, `page.tsx`, `globals.css` |
+| Rutas, layout, metadata, estilos globales | `src/app/` | `layout.tsx`, `page.tsx`, `globals.css`, `manifest.ts` |
 | Tests unitarios | Junto al archivo fuente | `src/domain/notes.test.ts` |
 | Tests de integración | Junto al módulo o en `src/data/` / `src/store/` | `src/store/notes-store.test.ts` |
 | Documentación para agentes y humanos | `docs/` y `AGENTS.md` | este archivo |

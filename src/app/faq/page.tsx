@@ -5,7 +5,7 @@ import { FaqPage } from "@/components/notes/FaqPage";
 export const metadata: Metadata = {
   title: "Questions — SyncNote",
   description:
-    "Answers about guest limits, account limits, sync, password reset, and guest notes.",
+    "Answers about guest limits, account limits, sync, password reset, installing SyncNote, and guest notes.",
 };
 
 export default function FaqRoute() {

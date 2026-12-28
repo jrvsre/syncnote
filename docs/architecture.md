@@ -16,6 +16,7 @@ src/components/auth/             UI de autenticación (AuthDialog)
 src/components/suggestions/      Buzón de sugerencias (FAB y popup)
 src/components/admin/            Páginas de administración (sugerencias y usuarios inactivos)
 src/components/ui/               Primitivos reutilizables (Modal, ConfirmDialog)
+src/components/pwa/              Registro del service worker (solo producción)
       │ lee estado / llama acciones
 src/store/notes-store.ts         Zustand: estado global, sesión, orquestación,
       │                          DnD optimista, tema, toasts, migración
@@ -48,9 +49,10 @@ src/domain/formatting.ts         Marcas inline (rangos), reconciliación y segme
 ## Dónde va la lógica web
 
 - **Rutas, layout, metadata, estilos globales, script de tema sin parpadeo** →
-  `src/app/`. Hoy existen `layout.tsx`, `page.tsx`, `globals.css`, `icon.svg`
-  y `opengraph-image.tsx`. Título, descripción y `applicationName` salen de
-  `src/lib/site-metadata.ts`.
+  `src/app/`. Hoy existen `layout.tsx`, `page.tsx`, `globals.css`, `icon.svg`,
+  `apple-icon.png`, `manifest.ts` y `opengraph-image.tsx`. Título, descripción
+  y `applicationName` salen de `src/lib/site-metadata.ts`. Los iconos PNG de
+  instalación viven en `public/icons/`; el service worker, en `public/sw.js`.
 - **Server Components / Route Handlers / Server Actions** (si se añaden en
   fases futuras) → dentro de `src/app/`, p. ej. `src/app/api/.../route.ts` o
   `src/app/actions.ts`. Deben delegar reglas en `domain` y persistencia en
@@ -58,10 +60,15 @@ src/domain/formatting.ts         Marcas inline (rangos), reconciliación y segme
 - **Estado de UI y orquestación** (sesión, selección, borrador efímero,
   hidratación, drag & drop optimista, tema, sidebar, migración) →
   `src/store/notes-store.ts`.
-- **Interacción y presentación** → `src/components/notes/` y
-  `src/components/auth/`. Los componentes leen con selectores del store y
-  llaman acciones; no escriben en `localStorage` para notas ni carpetas ni
-  importan Firebase.
+- **Interacción y presentación** → `src/components/notes/`,
+  `src/components/auth/` y `src/components/pwa/`. Los componentes leen con
+  selectores del store y llaman acciones; no escriben en `localStorage` para
+  notas ni carpetas ni importan Firebase.
+- **PWA instalable** → `src/app/manifest.ts` publica `/manifest.webmanifest`.
+  `src/components/pwa/ServiceWorkerRegister.tsx` registra `/sw.js` solo en
+  builds de producción. El worker cachea la carcasa (navegación, estáticos de
+  Next e iconos) y deja pasar las peticiones a otros orígenes, incluido
+  Firebase. No sustituye la persistencia de notas.
 - **Reglas de negocio puras** → `src/domain/notes.ts`; formato inline →
   `src/domain/formatting.ts`.
 

@@ -54,7 +54,8 @@ Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
   en la Fase 4.
 - El store (`src/store/notes-store.ts`) persiste solo a través de
   `NotesRepository` (`src/data/notes-repository.ts`). No uses `localStorage`
-  directo para notas ni carpetas. El backend se inyecta con
+  directo para notas ni carpetas. El service worker (`public/sw.js`) cachea
+  solo la carcasa de la app; no guarda notas ni sustituye al repositorio. El backend se inyecta con
   `configureNotesBackend()`; en producción es `createFirebaseBackend()`
   (`src/data/backend.ts`) y en tests un fake determinista.
 - El SDK de `firebase` solo se importa dentro de `src/data/`

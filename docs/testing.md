@@ -99,10 +99,11 @@ Notas:
 | `src/data/FirebaseRepository.ts` | Suite de contrato + cupo de cuenta (20 carpetas, 100 notas en total, 100 en papelera), `loadLibrary`, `saveNotePlacements`, serialización de escrituras, rollback de batch al borrar carpeta, forma de los documentos (incluido `marks` como rangos), notas antiguas sin `marks`, `marks` corruptos, documentos corruptos, `importGuestSnapshot` (éxito atómico con `marks`, fallo sin efectos, validación previa) y `subscribeLibrary`. |
 | `src/lib/i18n.ts` | Diccionario inglés/español e interpolación |
 | `src/lib/site-metadata.ts` | Nombre, título, descripción y URL públicos del sitio |
+| `src/app/manifest.ts` | Manifiesto instalable: nombre, `display` e iconos de 192 y 512 |
 | `src/lib/device.ts` | Detección de teléfono para los botones de deshacer/rehacer |
 | `src/data/MemoryFirestoreDriver.ts` | Infraestructura de tests: no se prueba en aislamiento; replica `list`/`set`/`delete`/`commit` atómico y fallos simulados. |
 | `src/store/notes-store.ts` | Hidratación, borrador efímero (no se persiste vacío), CRUD optimista con rollback, `marks` al materializar/editar/limpiar, tamaño de texto del editor persistido, DnD y reordenado, tema/sidebar persistidos, cupos de invitado, login/logout, recuperación de contraseña, carga de notas de la cuenta, cambios remotos en tiempo real, guardado agrupado, migración local→nube (éxito, fallo, nube con datos y subida parcial), errores de auth y apertura del diálogo de auth desde límites. |
-| `src/app/**` | Solo si se añaden route handlers/server actions con lógica propia; las reglas seguirán viviendo en `domain` y se probarán allí. |
+| `src/app/**` | Route handlers, server actions o metadata con lógica propia (`manifest.ts`). Las reglas de notas siguen viviendo en `domain`. |
 
 ## Tests de integración
 
