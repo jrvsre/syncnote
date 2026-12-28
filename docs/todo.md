@@ -28,6 +28,12 @@ Anotado el **2026-12-28**.
    «Tus ideas, sin ruido» (o «Your ideas, without noise.»), la misma pantalla
    que aparece cuando no hay ninguna nota ni carpeta abierta. Es una forma
    rápida de limpiar lo que esté abierto en ese momento.
+9. **Recordar última nota.** Añadir al menú de configuraciones una opción
+   para recordar la última nota. Si está seleccionada, al abrir el sitio o
+   recargar se abre esa última nota. Si está deseleccionada, siempre se
+   muestra la vista inicial «Tus ideas, sin ruido», tanto al recargar como
+   al visitar el sitio. Por defecto queda deseleccionada, igual que el
+   comportamiento actual.
 
 ## Hechos
 
