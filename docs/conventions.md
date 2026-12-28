@@ -212,3 +212,11 @@ Reglas de ubicación:
 7. Si cambia una regla persistida, actualiza `firestore.rules` y republícala.
 8. Ejecuta `npm test`, `npm run typecheck` y `npm run lint` (y `npm run build`
    si tocaste `src/app/` o configuración de Next).
+
+## Ramas y pull requests
+
+De momento, cada trabajo que vaya a un pull request se suma a la rama
+`release`, apuntando a `master`. Si el pull request de `release` ya está
+abierto, se actualiza su descripción con el trabajo nuevo. Una rama distinta
+solo se crea cuando se pide de forma explícita. El detalle está en
+`AGENTS.md`.

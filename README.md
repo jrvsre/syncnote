@@ -170,6 +170,8 @@ con el cupo alcanzado.
 - [`docs/roadmap.md`](docs/roadmap.md): estado por fases y dirección del proyecto.
 - [`docs/todo.md`](docs/todo.md): backlog de pendientes.
 - [`docs/growth-plan.md`](docs/growth-plan.md): plan de retención, adquisición y monetización.
+- [`AGENTS.md`](AGENTS.md): reglas del repositorio, incluido el flujo de la
+  rama `release` hacia `master`.
 
 ## Pruebas y calidad
 

@@ -46,6 +46,7 @@ Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
 | Anotar o consultar pendientes del backlog | `docs/todo.md` |
 | Planear retención, adquisición o monetización | `docs/growth-plan.md` |
 | Conocer por qué se tomó una decisión | `docs/decisions/` |
+| Abrir o actualizar un pull request | la sección «Ramas y pull requests» de este archivo |
 
 ## Reglas duras
 
@@ -126,3 +127,19 @@ Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
   archivo en el mismo cambio.
 - Si cambias una regla o decisión, actualiza el doc correspondiente en `docs/`
   en el mismo cambio.
+
+## Ramas y pull requests
+
+De momento, el trabajo nuevo se acumula en la rama `release`, que apunta a
+`master`. Así varios cambios salen juntos a producción, en lugar de desplegar
+cada trabajo por separado.
+
+- Al empezar un trabajo que vaya a un pull request, trabaja en `release`. Si
+  la rama no existe, créala desde `master` actualizado. Si ya existe, súmate a
+  ella.
+- Si `release` ya se fusionó en `master`, crea de nuevo `release` desde el
+  `master` actualizado antes de añadir el siguiente trabajo.
+- El pull request de `release` apunta a `master`. Si ese pull request ya está
+  abierto, no abras otro: añade el trabajo a `release` y actualiza la
+  descripción del pull request con lo nuevo.
+- Crea una rama distinta solo si se pide de forma explícita.
