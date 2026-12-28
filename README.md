@@ -172,6 +172,9 @@ con el cupo alcanzado.
 - [`docs/growth-plan.md`](docs/growth-plan.md): plan de retención, adquisición y monetización.
 - [`AGENTS.md`](AGENTS.md): reglas del repositorio, incluido el flujo de la
   rama `release` hacia `master`.
+- [`.agents/skills/release-deploy-notes/SKILL.md`](.agents/skills/release-deploy-notes/SKILL.md):
+  resumen corto de lo que se desplegará al mergear `release`, con cómo
+  validarlo.
 
 ## Pruebas y calidad
 

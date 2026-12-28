@@ -47,6 +47,7 @@ Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
 | Planear retención, adquisición o monetización | `docs/growth-plan.md` |
 | Conocer por qué se tomó una decisión | `docs/decisions/` |
 | Abrir o actualizar un pull request | la sección «Ramas y pull requests» de este archivo |
+| Decir qué se va a desplegar al mergear `release` | `.agents/skills/release-deploy-notes/SKILL.md` |
 
 ## Reglas duras
 
@@ -143,3 +144,5 @@ cada trabajo por separado.
   abierto, no abras otro: añade el trabajo a `release` y actualiza la
   descripción del pull request con lo nuevo.
 - Crea una rama distinta solo si se pide de forma explícita.
+- Si preguntan qué se va a desplegar, qué incluye este release o qué validar
+  al desplegar, sigue `.agents/skills/release-deploy-notes/SKILL.md`.

@@ -24,6 +24,7 @@ Si algo no encaja en la tabla, probablemente estés mezclando capas: consulta
 | Tests unitarios | Junto al archivo fuente | `src/domain/notes.test.ts` |
 | Tests de integración | Junto al módulo o en `src/data/` / `src/store/` | `src/store/notes-store.test.ts` |
 | Documentación para agentes y humanos | `docs/` y `AGENTS.md` | este archivo |
+| Skill para resumir el despliegue de `release` | `.agents/skills/release-deploy-notes/` | `SKILL.md` |
 | Pendientes y backlog | `docs/todo.md` | lista viva de cosas por hacer |
 | Retención, adquisición y monetización | `docs/growth-plan.md` | plan vivo con estados |
 
@@ -219,4 +220,5 @@ De momento, cada trabajo que vaya a un pull request se suma a la rama
 `release`, apuntando a `master`. Si el pull request de `release` ya está
 abierto, se actualiza su descripción con el trabajo nuevo. Una rama distinta
 solo se crea cuando se pide de forma explícita. El detalle está en
-`AGENTS.md`.
+`AGENTS.md`. Para resumir qué se desplegará al mergear, usa el skill
+`.agents/skills/release-deploy-notes/SKILL.md`.
