@@ -114,8 +114,8 @@ Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
 - No añadas backend propio ni otra base de datos: el backend es Firebase
   (Auth + Firestore). Los tests unitarios nunca llaman a Firebase real.
 - En la app, Google usa popup en escritorio y redirect en móvil; email y
-  contraseña son el otro método de acceso (magic link no se usa por límites
-  del plan Spark).
+  contraseña son el otro método de acceso, con recuperación de contraseña
+  (magic link no se usa por límites del plan Spark).
 - Tests unitarios colocados junto al código con sufijo `*.test.ts`
   (`vitest.config.mts`, entorno `node`). Integración:
   `*.integration.test.ts`. No hay soporte para tests de componentes todavía.

@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleAlert, Cloud, LoaderCircle, Lock, Mail } from "lucide-react";
+import { CircleAlert, CircleCheck, Cloud, LoaderCircle, Lock, Mail } from "lucide-react";
 import { useId, useState } from "react";
 import type { FormEvent } from "react";
 
@@ -37,11 +37,13 @@ export function AuthDialog() {
   const mode = useNotesStore((state) => state.authModalMode);
   const busy = useNotesStore((state) => state.authBusy);
   const error = useNotesStore((state) => state.authError);
+  const notice = useNotesStore((state) => state.authNotice);
   const closeAuthModal = useNotesStore((state) => state.closeAuthModal);
   const setAuthModalMode = useNotesStore((state) => state.setAuthModalMode);
   const signInWithGoogle = useNotesStore((state) => state.signInWithGoogle);
   const signInWithEmail = useNotesStore((state) => state.signInWithEmail);
   const signUpWithEmail = useNotesStore((state) => state.signUpWithEmail);
+  const sendPasswordReset = useNotesStore((state) => state.sendPasswordReset);
   const { t } = useI18n();
 
   const [email, setEmail] = useState("");
@@ -51,6 +53,7 @@ export function AuthDialog() {
   const titleId = useId();
 
   const isSignUp = mode === "signup";
+  const isReset = mode === "reset";
 
   function handleClose() {
     if (busy) return;
@@ -58,7 +61,7 @@ export function AuthDialog() {
     closeAuthModal();
   }
 
-  function switchMode(next: "signin" | "signup") {
+  function switchMode(next: "signin" | "signup" | "reset") {
     setPassword("");
     setAuthModalMode(next);
   }
@@ -66,12 +69,27 @@ export function AuthDialog() {
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    if (isReset) {
+      void sendPasswordReset(email);
+      return;
+    }
     if (isSignUp) {
       void signUpWithEmail(email, password);
     } else {
       void signInWithEmail(email, password);
     }
   }
+
+  const title = isReset
+    ? t("resetTitle")
+    : isSignUp
+      ? t("signUpTitle")
+      : t("signInTitle");
+  const body = isReset
+    ? t("resetBody")
+    : isSignUp
+      ? t("signUpBody")
+      : t("signInBody");
 
   return (
     <Modal open={open} onClose={handleClose} labelledBy={titleId}>
@@ -83,60 +101,62 @@ export function AuthDialog() {
         id={titleId}
         className="mt-4 pr-6 text-lg font-semibold tracking-tight text-ink"
       >
-        {isSignUp ? t("signUpTitle") : t("signInTitle")}
+        {title}
       </h2>
-      <p className="mt-2 text-sm leading-relaxed text-muted">
-        {isSignUp ? t("signUpBody") : t("signInBody")}
-      </p>
+      <p className="mt-2 text-sm leading-relaxed text-muted">{body}</p>
 
-      <div className="mt-5 grid grid-cols-2 gap-1 rounded-xl bg-raised p-1">
-        <button
-          type="button"
-          aria-pressed={!isSignUp}
-          onClick={() => switchMode("signin")}
-          disabled={busy}
-          className={cn(
-            "focus-ring h-8 rounded-lg text-xs font-medium transition-colors disabled:opacity-60",
-            !isSignUp
-              ? "bg-surface text-ink shadow-sm"
-              : "text-muted hover:text-ink",
-          )}
-        >
-          {t("signIn")}
-        </button>
-        <button
-          type="button"
-          aria-pressed={isSignUp}
-          onClick={() => switchMode("signup")}
-          disabled={busy}
-          className={cn(
-            "focus-ring h-8 rounded-lg text-xs font-medium transition-colors disabled:opacity-60",
-            isSignUp
-              ? "bg-surface text-ink shadow-sm"
-              : "text-muted hover:text-ink",
-          )}
-        >
-          {t("signUp")}
-        </button>
-      </div>
+      {!isReset && (
+        <>
+          <div className="mt-5 grid grid-cols-2 gap-1 rounded-xl bg-raised p-1">
+            <button
+              type="button"
+              aria-pressed={!isSignUp}
+              onClick={() => switchMode("signin")}
+              disabled={busy}
+              className={cn(
+                "focus-ring h-8 rounded-lg text-xs font-medium transition-colors disabled:opacity-60",
+                !isSignUp
+                  ? "bg-surface text-ink shadow-sm"
+                  : "text-muted hover:text-ink",
+              )}
+            >
+              {t("signIn")}
+            </button>
+            <button
+              type="button"
+              aria-pressed={isSignUp}
+              onClick={() => switchMode("signup")}
+              disabled={busy}
+              className={cn(
+                "focus-ring h-8 rounded-lg text-xs font-medium transition-colors disabled:opacity-60",
+                isSignUp
+                  ? "bg-surface text-ink shadow-sm"
+                  : "text-muted hover:text-ink",
+              )}
+            >
+              {t("signUp")}
+            </button>
+          </div>
 
-      <button
-        type="button"
-        onClick={() => void signInWithGoogle()}
-        disabled={busy}
-        className="focus-ring mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-line bg-surface text-sm font-medium text-ink-soft transition-colors hover:bg-hover hover:text-ink disabled:pointer-events-none disabled:opacity-50"
-      >
-        <GoogleGlyph />
-        {t("continueGoogle")}
-      </button>
+          <button
+            type="button"
+            onClick={() => void signInWithGoogle()}
+            disabled={busy}
+            className="focus-ring mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-line bg-surface text-sm font-medium text-ink-soft transition-colors hover:bg-hover hover:text-ink disabled:pointer-events-none disabled:opacity-50"
+          >
+            <GoogleGlyph />
+            {t("continueGoogle")}
+          </button>
 
-      <div className="my-4 flex items-center gap-3 text-[11px] text-muted">
-        <span className="h-px flex-1 bg-line" />
-        {t("orEmail")}
-        <span className="h-px flex-1 bg-line" />
-      </div>
+          <div className="my-4 flex items-center gap-3 text-[11px] text-muted">
+            <span className="h-px flex-1 bg-line" />
+            {t("orEmail")}
+            <span className="h-px flex-1 bg-line" />
+          </div>
+        </>
+      )}
 
-      <form onSubmit={handleSubmit} className="space-y-3">
+      <form onSubmit={handleSubmit} className={cn("space-y-3", isReset && "mt-5")}>
         <div className="space-y-1.5">
           <label
             htmlFor={emailId}
@@ -159,32 +179,46 @@ export function AuthDialog() {
           />
         </div>
 
-        <div className="space-y-1.5">
-          <label
-            htmlFor={passwordId}
-            className="flex items-center gap-1.5 text-xs font-medium text-ink-soft"
-          >
-            <Lock className="size-3.5 text-muted" strokeWidth={1.9} aria-hidden="true" />
-            {t("password")}
-          </label>
-          <input
-            id={passwordId}
-            type="password"
-            autoComplete={isSignUp ? "new-password" : "current-password"}
-            required
-            minLength={isSignUp ? 8 : undefined}
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            placeholder={isSignUp ? t("passwordMin") : t("passwordPlaceholder")}
-            disabled={busy}
-            className="focus-ring h-10 w-full rounded-xl border border-line bg-raised px-3 text-sm text-ink placeholder:text-muted/70 transition-colors focus:border-accent disabled:opacity-60"
-          />
-        </div>
+        {!isReset && (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-3">
+              <label
+                htmlFor={passwordId}
+                className="flex items-center gap-1.5 text-xs font-medium text-ink-soft"
+              >
+                <Lock className="size-3.5 text-muted" strokeWidth={1.9} aria-hidden="true" />
+                {t("password")}
+              </label>
+              {!isSignUp && (
+                <button
+                  type="button"
+                  onClick={() => switchMode("reset")}
+                  disabled={busy}
+                  className="focus-ring rounded text-xs font-medium text-accent underline-offset-2 hover:underline disabled:opacity-60"
+                >
+                  {t("forgotPassword")}
+                </button>
+              )}
+            </div>
+            <input
+              id={passwordId}
+              type="password"
+              autoComplete={isSignUp ? "new-password" : "current-password"}
+              required
+              minLength={isSignUp ? 8 : undefined}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder={isSignUp ? t("passwordMin") : t("passwordPlaceholder")}
+              disabled={busy}
+              className="focus-ring h-10 w-full rounded-xl border border-line bg-raised px-3 text-sm text-ink placeholder:text-muted/70 transition-colors focus:border-accent disabled:opacity-60"
+            />
+          </div>
+        )}
 
         {error && (
           <p
             role="alert"
-            className="flex items-start gap-2 rounded-xl border border-danger/25 bg-danger-soft px-3 py-2 text-xs leading-relaxed text-danger"
+            className="flex items-start gap-2 rounded-xl border border-danger/25 bg-danger-soft px-3 py-2 text-xs leading-relaxed break-words text-danger"
           >
             <CircleAlert
               className="mt-0.5 size-3.5 shrink-0"
@@ -192,6 +226,20 @@ export function AuthDialog() {
               aria-hidden="true"
             />
             <span>{error}</span>
+          </p>
+        )}
+
+        {notice && (
+          <p
+            role="status"
+            className="flex items-start gap-2 rounded-xl border border-success/25 bg-success-soft px-3 py-2 text-xs leading-relaxed break-words text-success"
+          >
+            <CircleCheck
+              className="mt-0.5 size-3.5 shrink-0"
+              strokeWidth={2}
+              aria-hidden="true"
+            />
+            <span>{notice}</span>
           </p>
         )}
 
@@ -207,24 +255,43 @@ export function AuthDialog() {
               aria-hidden="true"
             />
           )}
-          {isSignUp ? t("createFreeAccount") : t("enter")}
+          {isReset
+            ? t("sendResetLink")
+            : isSignUp
+              ? t("createFreeAccount")
+              : t("enter")}
         </button>
       </form>
 
-      <p className="mt-4 text-xs leading-relaxed text-muted">
-        {isSignUp ? t("signUpMigrate") : t("signInMigrate")}
-      </p>
+      {!isReset && (
+        <p className="mt-4 text-xs leading-relaxed text-muted">
+          {isSignUp ? t("signUpMigrate") : t("signInMigrate")}
+        </p>
+      )}
 
       <p className="mt-3 text-center text-xs text-muted">
-        {isSignUp ? t("alreadyHaveAccountQuestion") : t("noAccountQuestion")}{" "}
-        <button
-          type="button"
-          onClick={() => switchMode(isSignUp ? "signin" : "signup")}
-          disabled={busy}
-          className="focus-ring rounded font-medium text-accent underline-offset-2 hover:underline disabled:opacity-60"
-        >
-          {isSignUp ? t("signInTitle") : t("createOneFree")}
-        </button>
+        {isReset ? (
+          <button
+            type="button"
+            onClick={() => switchMode("signin")}
+            disabled={busy}
+            className="focus-ring rounded font-medium text-accent underline-offset-2 hover:underline disabled:opacity-60"
+          >
+            {t("backToSignIn")}
+          </button>
+        ) : (
+          <>
+            {isSignUp ? t("alreadyHaveAccountQuestion") : t("noAccountQuestion")}{" "}
+            <button
+              type="button"
+              onClick={() => switchMode(isSignUp ? "signin" : "signup")}
+              disabled={busy}
+              className="focus-ring rounded font-medium text-accent underline-offset-2 hover:underline disabled:opacity-60"
+            >
+              {isSignUp ? t("signInTitle") : t("createOneFree")}
+            </button>
+          </>
+        )}
       </p>
     </Modal>
   );

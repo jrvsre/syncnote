@@ -11,6 +11,8 @@ import {
 } from "firebase/firestore";
 import type { Firestore } from "firebase/firestore";
 
+import { readLanguagePreference } from "@/lib/i18n";
+
 /**
  * Public Firebase client configuration.
  *
@@ -67,7 +69,7 @@ export function getFirebaseApp(): FirebaseApp {
 export function getFirebaseAuth(): Auth {
   if (!authInstance) {
     authInstance = getAuth(getFirebaseApp());
-    authInstance.languageCode = "es";
+    authInstance.languageCode = readLanguagePreference();
   }
   return authInstance;
 }

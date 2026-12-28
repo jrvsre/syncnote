@@ -4,6 +4,7 @@ import {
   getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signInWithRedirect,
@@ -118,6 +119,28 @@ export class FirebaseAuthService implements AuthService {
     } catch (error) {
       throw new Error(
         authErrorMessage(error, t(readLanguagePreference(), "toastSignUp")),
+      );
+    }
+  }
+
+  async sendPasswordResetEmail(email: string): Promise<void> {
+    const auth = getFirebaseAuth();
+    auth.languageCode = readLanguagePreference();
+    try {
+      await sendPasswordResetEmail(auth, email.trim(), {
+        url:
+          typeof window === "undefined"
+            ? "https://syncnote-live.vercel.app"
+            : window.location.origin,
+      });
+    } catch (error) {
+      // Keep the same outcome whether or not the account exists.
+      if (getAuthErrorCode(error) === "auth/user-not-found") return;
+      throw new Error(
+        authErrorMessage(
+          error,
+          t(readLanguagePreference(), "toastPasswordReset"),
+        ),
       );
     }
   }

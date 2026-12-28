@@ -85,6 +85,7 @@ function readSnapshot(): { folders: Folder[]; notes: Note[] } | null {
 function createFakeAuth() {
   let currentUser: AuthUser | null = null;
   let failNext: Error | null = null;
+  let lastResetEmail: string | null = null;
   const listeners = new Set<(user: AuthUser | null) => void>();
 
   function setUser(user: AuthUser | null) {
@@ -128,6 +129,14 @@ function createFakeAuth() {
       }
       setUser({ uid: "signup-uid", email, displayName: null });
     },
+    async sendPasswordResetEmail(email) {
+      if (failNext) {
+        const error = failNext;
+        failNext = null;
+        throw error;
+      }
+      lastResetEmail = email;
+    },
     async signOut() {
       if (failNext) {
         const error = failNext;
@@ -146,6 +155,9 @@ function createFakeAuth() {
     setUser,
     failNext(error: Error) {
       failNext = error;
+    },
+    lastResetEmail() {
+      return lastResetEmail;
     },
   };
 }
@@ -205,6 +217,7 @@ function resetStoreState() {
     authModalOpen: false,
     authModalMode: "signup",
     authError: null,
+    authNotice: null,
     authBusy: false,
     guestNotesPending: false,
     guestMergePromptOpen: false,
@@ -1087,6 +1100,50 @@ describe("cloud accounts and guest migration", () => {
     expect(state.authBusy).toBe(false);
     expect(state.authError).toBe("Correo o contraseña incorrectos.");
     expect(state.authStatus).toBe("guest");
+  });
+
+  it("sends a password reset email and keeps the dialog open", async () => {
+    await freshStore();
+    useNotesStore.getState().openAuthModal("reset");
+
+    await useNotesStore.getState().sendPasswordReset("  ana@gmail.com  ");
+
+    const state = useNotesStore.getState();
+    expect(state.authModalOpen).toBe(true);
+    expect(state.authModalMode).toBe("reset");
+    expect(state.authBusy).toBe(false);
+    expect(state.authError).toBeNull();
+    expect(state.authNotice).toBe(
+      "If an account exists for that email, we sent a reset link.",
+    );
+    expect(state.authStatus).toBe("guest");
+    expect(ctx.auth.lastResetEmail()).toBe("ana@gmail.com");
+  });
+
+  it("rejects a password reset without a valid email", async () => {
+    await freshStore();
+    useNotesStore.getState().openAuthModal("reset");
+    await useNotesStore.getState().sendPasswordReset("not-an-email");
+
+    const state = useNotesStore.getState();
+    expect(state.authNotice).toBeNull();
+    expect(state.authError).toBe("The email address is not valid.");
+    expect(ctx.auth.lastResetEmail()).toBeNull();
+  });
+
+  it("shows password reset errors and keeps the modal open for retry", async () => {
+    await freshStore();
+    useNotesStore.getState().openAuthModal("reset");
+    ctx.auth.failNext(new Error("Too many attempts. Wait a few minutes and try again."));
+    await useNotesStore.getState().sendPasswordReset("ana@gmail.com");
+
+    const state = useNotesStore.getState();
+    expect(state.authModalOpen).toBe(true);
+    expect(state.authBusy).toBe(false);
+    expect(state.authNotice).toBeNull();
+    expect(state.authError).toBe(
+      "Too many attempts. Wait a few minutes and try again.",
+    );
   });
 
   it("opens the real auth dialog from the guest upgrade flow", async () => {

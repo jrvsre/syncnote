@@ -1,12 +1,32 @@
 import type { Metadata, Viewport } from "next";
 
+import {
+  SITE_DESCRIPTION,
+  SITE_NAME,
+  SITE_TITLE,
+  SITE_URL,
+} from "@/lib/site-metadata";
+
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "SyncNote — Free Online Notes Taker — Notepad Online",
-  description:
-    "Un bloc de notas rápido, ligero y sin distracciones. Captura ideas y organízalas en carpetas.",
-  applicationName: "Notas",
+  metadataBase: new URL(SITE_URL),
+  title: SITE_TITLE,
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  openGraph: {
+    type: "website",
+    locale: "en_US",
+    url: "/",
+    siteName: SITE_NAME,
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
 };
 
 export const viewport: Viewport = {
