@@ -21,6 +21,14 @@ Anotados el **2026-12-26**.
    de cómo se configure aquí (idioma de la app, del documento o de la API de
    reconocimiento de voz).
 
+Anotado el **2026-12-28**.
+
+8. **Inicio desde el logo y el título Notes.** Al hacer clic en el icono o
+   en el título Notes de arriba a la izquierda, volver a la vista inicial
+   «Tus ideas, sin ruido» (o «Your ideas, without noise.»), la misma pantalla
+   que aparece cuando no hay ninguna nota ni carpeta abierta. Es una forma
+   rápida de limpiar lo que esté abierto en ese momento.
+
 ## Hechos
 
 Cerrados el **2026-12-26**.
