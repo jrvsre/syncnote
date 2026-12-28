@@ -97,7 +97,7 @@ Notas:
 | `src/data/account-activity.ts` | `lastActiveAt` en `accountProfiles` y borrado de notas tras 12 meses. |
 | `src/data/LocalGuestRepository.ts` | Persistencia entre instancias, validación duplicada de reglas con `DomainRuleError`, corrupción/ausencia de storage, notas antiguas sin `marks`, `dump` / `bulkInsert` / `clear`. Comparte la suite de contrato. |
 | `src/data/FirebaseRepository.ts` | Suite de contrato + cupo de cuenta (20 carpetas, 100 notas en total, 100 en papelera), `loadLibrary`, `saveNotePlacements`, serialización de escrituras, rollback de batch al borrar carpeta, forma de los documentos (incluido `marks` como rangos), notas antiguas sin `marks`, `marks` corruptos, documentos corruptos, `importGuestSnapshot` (éxito atómico con `marks`, fallo sin efectos, validación previa) y `subscribeLibrary`. |
-| `src/lib/i18n.ts` | Diccionario inglés/español e interpolación |
+| `src/lib/i18n.ts` | Diccionario inglés/español, interpolación e idioma inicial según la preferencia guardada o el navegador |
 | `src/lib/site-metadata.ts` | Nombre, título, descripción y URL públicos del sitio |
 | `src/app/manifest.ts` | Manifiesto instalable: nombre, `display` e iconos de 192 y 512 |
 | `src/lib/device.ts` | Detección de teléfono para los botones de deshacer/rehacer |

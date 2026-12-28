@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_LOCALE, t } from "./i18n";
+import {
+  DEFAULT_LOCALE,
+  detectBrowserLocale,
+  resolveLocale,
+  t,
+} from "./i18n";
 
 describe("i18n", () => {
   it("defaults to English and interpolates variables", () => {
@@ -12,5 +17,20 @@ describe("i18n", () => {
     expect(t("es", "signOutConfirmTitle")).toBe("¿Cerrar sesión?");
     expect(t("es", "signOutBack")).toBe("Volver");
     expect(t("en", "signOutBackToSettings")).toBe("Back to settings");
+  });
+
+  it("uses the first supported browser language when nothing is saved", () => {
+    expect(detectBrowserLocale(["es-CO", "en"])).toBe("es");
+    expect(detectBrowserLocale(["en-US", "es"])).toBe("en");
+    expect(detectBrowserLocale(["fr-FR", "es-MX"])).toBe("es");
+    expect(detectBrowserLocale(["fr-FR"])).toBe("en");
+    expect(detectBrowserLocale([])).toBe("en");
+  });
+
+  it("keeps a saved language ahead of the browser language", () => {
+    expect(resolveLocale("en", ["es-CO"])).toBe("en");
+    expect(resolveLocale("es", ["en-US"])).toBe("es");
+    expect(resolveLocale(null, ["es-CO"])).toBe("es");
+    expect(resolveLocale("fr", ["en-GB"])).toBe("en");
   });
 });

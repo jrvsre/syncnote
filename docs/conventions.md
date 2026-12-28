@@ -19,6 +19,7 @@ Si algo no encaja en la tabla, probablemente estés mezclando capas: consulta
 | Administración | `src/components/admin/` | `AdminSuggestionsPage.tsx`, `AdminUsersPage.tsx` |
 | Componentes reutilizables sin lógica de negocio | `src/components/ui/` | `Modal.tsx`, `ConfirmDialog.tsx`, `AppLogo.tsx` |
 | Registro de la PWA y service worker | `src/components/pwa/` y `public/` | `ServiceWorkerRegister.tsx`, `public/sw.js`, `public/icons/` |
+| Aplicar el idioma inicial en el layout | `src/components/i18n/` | `LanguageBootstrap.tsx` |
 | Utilidades genéricas | `src/lib/` | `src/lib/cn.ts`, `src/lib/clipboard-formatting.ts` |
 | Rutas, layout, metadata, estilos globales | `src/app/` | `layout.tsx`, `page.tsx`, `globals.css`, `manifest.ts` |
 | Tests unitarios | Junto al archivo fuente | `src/domain/notes.test.ts` |
@@ -62,8 +63,10 @@ Reglas de ubicación:
   excepción son los archivos especiales de Next (`page.tsx`, `layout.tsx`), que
   requieren `export default`.
 - Los mensajes visibles al usuario (toasts, errores, textos de UI) salen de
-  `src/lib/i18n.ts`. El idioma por defecto es inglés; también se soporta
-  español. La preferencia se guarda en `mynotes:language`. Los comentarios y
+  `src/lib/i18n.ts`. Sin preferencia guardada, el idioma inicial sigue al
+  navegador: español si el primer idioma soportado es `es`, e inglés en
+  cualquier otro caso. La preferencia elegida se guarda en `mynotes:language`
+  y gana sobre el navegador. Los comentarios y
   nombres de tests existentes están en inglés; mantén el idioma del archivo
   que edites.
 

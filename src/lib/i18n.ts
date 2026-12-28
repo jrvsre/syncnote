@@ -7,6 +7,23 @@ export function isLocale(value: unknown): value is Locale {
   return value === "en" || value === "es";
 }
 
+/** First supported browser language wins. Anything else falls back to English. */
+export function detectBrowserLocale(languages: readonly string[]): Locale {
+  for (const language of languages) {
+    const tag = language.trim().toLowerCase();
+    if (tag === "es" || tag.startsWith("es-")) return "es";
+    if (tag === "en" || tag.startsWith("en-")) return "en";
+  }
+  return DEFAULT_LOCALE;
+}
+
+export function resolveLocale(
+  stored: unknown,
+  languages: readonly string[],
+): Locale {
+  return isLocale(stored) ? stored : detectBrowserLocale(languages);
+}
+
 const en = {
   appName: "Notes",
   tagline: "No noise, just ideas",
@@ -703,15 +720,23 @@ export function t(
   return text;
 }
 
+function browserLanguages(): string[] {
+  if (typeof navigator === "undefined") return [];
+  if (navigator.languages?.length) return [...navigator.languages];
+  return navigator.language ? [navigator.language] : [];
+}
+
 export function readLanguagePreference(): Locale {
+  let stored: string | null = null;
   try {
-    if (typeof window === "undefined") return DEFAULT_LOCALE;
-    const stored = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
-    if (isLocale(stored)) return stored;
+    if (typeof window !== "undefined") {
+      stored = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
+    }
   } catch {
-    // Storage unavailable: keep the default language.
+    // Storage unavailable: fall through to the browser language.
   }
-  return DEFAULT_LOCALE;
+  if (typeof window === "undefined") return DEFAULT_LOCALE;
+  return resolveLocale(stored, browserLanguages());
 }
 
 export function persistLanguagePreference(locale: Locale): void {

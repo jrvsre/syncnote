@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 import { AuthDialog } from "@/components/auth/AuthDialog";
 import { SuggestionFab } from "@/components/suggestions/SuggestionFab";
 import { AppLogo } from "@/components/ui/AppLogo";
-import { readLanguagePreference, t } from "@/lib/i18n";
+import { DEFAULT_LOCALE, readLanguagePreference, t } from "@/lib/i18n";
 import { useI18n } from "@/lib/use-i18n";
 import { useNotesStore } from "@/store/notes-store";
 
@@ -18,14 +18,22 @@ import { GuestUpgradeModal } from "./GuestUpgradeModal";
 import { NewNoteFab } from "./NewNoteFab";
 import { Sidebar } from "./Sidebar";
 
+function subscribeLanguage() {
+  return () => {};
+}
+
 function AppLoading() {
+  const locale = useSyncExternalStore(
+    subscribeLanguage,
+    readLanguagePreference,
+    () => DEFAULT_LOCALE,
+  );
+
   return (
     <div className="flex h-dvh items-center justify-center bg-canvas text-ink">
       <div className="flex flex-col items-center gap-3">
         <AppLogo className="animate-soft-pulse size-11" />
-        <p className="text-xs text-muted">
-          {t(readLanguagePreference(), "loadingNotes")}
-        </p>
+        <p className="text-xs text-muted">{t(locale, "loadingNotes")}</p>
       </div>
     </div>
   );

@@ -33,8 +33,8 @@ Nada por ahora.
 
 ## Siguiente
 
-**G13. Idioma inicial según el navegador.** Hoy la primera visita siempre
-arranca en inglés.
+**G14. Correos de universidad o empresa.** El registro con correo y contraseña
+solo acepta proveedores personales como Gmail u Outlook.
 
 ## Pendiente
 
@@ -65,9 +65,6 @@ Slack apunta a personas que trabajan en remoto y quieren un bloc rápido para
 copiar, ordenar y volver a pegar texto con formato. Otra opción son
 estudiantes que pasan del computador al teléfono. Probar uno durante unas
 semanas y hablar con 10–15 de esos usuarios.
-
-**G14. Correos de universidad o empresa.** El registro con correo y contraseña
-solo acepta proveedores personales como Gmail u Outlook.
 
 **G15. Dominio propio.** *(negocio)* Transmite más confianza que un subdominio
 de Vercel cuando alguien va a guardar sus notas.
@@ -137,6 +134,11 @@ cachea la carcasa de la app. Las notas de cuenta siguen en la caché de
 Firestore; las de invitado, en este navegador. La app nativa en Expo queda
 para la Fase 4.
 
+**G13. Idioma inicial según el navegador.** Hecho el 2026-12-28. En la primera
+visita, sin `mynotes:language`, la interfaz usa español si el navegador pide
+`es` y inglés en cualquier otro caso. Si la persona ya eligió un idioma, esa
+preferencia se mantiene.
+
 ## Descartado
 
 - **Anuncios.** Contradicen la propuesta de escribir sin distracciones y
@@ -192,9 +194,10 @@ registrar `user_type` y `limit_code` como dimensiones personalizadas,
    (G1–G3)
 2. ~~Corregir los metadatos, añadir recuperación de contraseña y hacer la
    app instalable.~~ (G4–G6)
-3. Traer usuarios de un solo nicho y conversar con quienes vuelven.
-   (G12–G18). En código, el siguiente paso es el idioma inicial del
-   navegador (G13); G12 es una decisión de negocio.
+3. ~~Idioma inicial según el navegador.~~ Traer usuarios de un solo nicho y
+   conversar con quienes vuelven. (G12–G18). En código, el siguiente paso
+   son los correos de universidad o empresa (G14); G12 es una decisión de
+   negocio.
 4. Ofrecer Pro a ese grupo con una oferta de fundador y construir solo lo que
    estén dispuestos a pagar. (G19–G22)
 
