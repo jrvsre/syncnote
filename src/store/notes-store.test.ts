@@ -28,6 +28,8 @@ import {
   configureNotesBackend,
   EDITOR_TEXT_SIZE_STORAGE_KEY,
   SIDEBAR_STORAGE_KEY,
+  LAST_NOTE_STORAGE_KEY,
+  REMEMBER_LAST_NOTE_STORAGE_KEY,
   THEME_STORAGE_KEY,
   useNotesStore,
 } from "./notes-store";
@@ -251,6 +253,7 @@ function resetStoreState() {
     sidebarOpen: true,
     theme: "light",
     editorTextSize: "md",
+    rememberLastNote: false,
     upgradeModal: null,
     renamingFolderId: null,
     user: null,
@@ -1297,5 +1300,47 @@ describe("cloud accounts and guest migration", () => {
       "Stays local",
     ]);
     expect(readSnapshot()?.notes).toHaveLength(1);
+  });
+});
+
+describe("home, last note, pin, and content cap", () => {
+  it("returns to the empty home view from goHome", () => {
+    const note = typeNewNote("Open me");
+    expect(useNotesStore.getState().selectedNoteId).toBe(note.id);
+
+    useNotesStore.getState().goHome();
+
+    const state = useNotesStore.getState();
+    expect(state.selectedNoteId).toBeNull();
+    expect(state.selectedFolderId).toBeNull();
+    expect(state.draft).toBeNull();
+  });
+
+  it("reopens the last note on hydrate only when the setting is on", async () => {
+    const note = typeNewNote("Remember me");
+    await Promise.resolve();
+    useNotesStore.getState().setRememberLastNote(true);
+    expect(storage.getItem(REMEMBER_LAST_NOTE_STORAGE_KEY)).toBe("true");
+    expect(storage.getItem(LAST_NOTE_STORAGE_KEY)).toBe(note.id);
+
+    resetStoreState();
+    await useNotesStore.getState().hydrate();
+    expect(useNotesStore.getState().selectedNoteId).toBe(note.id);
+
+    useNotesStore.getState().setRememberLastNote(false);
+    resetStoreState();
+    await useNotesStore.getState().hydrate();
+    expect(useNotesStore.getState().selectedNoteId).toBeNull();
+  });
+
+  it("pins a note and truncates content past the cap", async () => {
+    const note = typeNewNote("Pin me");
+    await useNotesStore.getState().toggleNotePin(note.id);
+    expect(useNotesStore.getState().notes[0]?.pinned).toBe(true);
+
+    useNotesStore
+      .getState()
+      .updateNoteContent(note.id, "x".repeat(20_050));
+    expect(useNotesStore.getState().notes[0]?.content).toHaveLength(20_000);
   });
 });

@@ -20,7 +20,7 @@ Phase 3.
   title 120 chars; guest: 1 folder, 2 notes, and 2 in the trash.
 - Guest mode in `localStorage` (`mynotes:guest:v1`) with `dump` /
   `bulkInsert` / `clear`.
-- Sonner toasts, delete confirmations, `Ctrl/Cmd + N` and
+- Sonner toasts, delete confirmations, `Ctrl/Cmd + Alt + N` and
   `Escape` shortcuts.
 - Vitest tests for domain, local repository, and store.
 
@@ -138,7 +138,8 @@ Real accounts, sync, and migration of local data:
   rules outside `src/domain/formatting.ts`; if a persisted rule changes,
   also update `firestore.rules` and republish.
 - Do not break storage keys (`mynotes:guest:v1`, `mynotes:theme`,
-  `mynotes:sidebar`, `mynotes:editor-text-size`, `mynotes:language`) without a
+  `mynotes:sidebar`, `mynotes:editor-text-size`, `mynotes:language`,
+  `mynotes:remember-last-note`, `mynotes:last-note-id`) without a
   migration plan.
 - Do not touch real Firebase in unit tests.
 

@@ -111,7 +111,7 @@ Firebase; local guest mode still works.
 - **Business limits** in `src/domain/notes.ts`, revalidated in each
   repository and in the Security Rules (`firestore.rules`).
 - Success/error **toasts** with Sonner, confirmations for deletes, and shortcuts
-  `Ctrl/Cmd + N` (new note) and `Escape` to close modals.
+  `Ctrl/Cmd + Alt + N` (new note), `Ctrl/Cmd + K` (search), and `Escape` to close modals.
 
 ## Architecture
 

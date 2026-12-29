@@ -45,18 +45,30 @@ service cloud.firestore {
           || isValidTimestamp(data.deletedAt));
     }
 
+    function isValidNoteContent(content) {
+      return content is string
+        && (
+          content.size() <= 20000
+          // Legacy notes already over the cap may shrink, but not grow.
+          || (resource != null
+            && resource.data.content is string
+            && content.size() <= resource.data.content.size())
+        );
+    }
+
     function isValidNote(data) {
-      return data.keys().hasOnly(['folderId', 'content', 'marks', 'position', 'createdAt', 'updatedAt', 'deletedAt'])
+      return data.keys().hasOnly(['folderId', 'content', 'marks', 'position', 'pinned', 'createdAt', 'updatedAt', 'deletedAt'])
         && data.keys().hasAll(['folderId', 'content', 'marks', 'position', 'createdAt', 'updatedAt'])
         && (data.folderId == null
           || (data.folderId is string && data.folderId.size() > 0))
-        && data.content is string
+        && isValidNoteContent(data.content)
         // Inline formatting is a bounded list of ranges over the plain text,
         // never HTML. Each mark's shape is validated in FirebaseRepository.
         && data.marks is list
         && data.marks.size() <= 2000
         && data.position is int
         && data.position >= 0
+        && (!data.keys().hasAny(['pinned']) || data.pinned is bool)
         && isValidTimestamp(data.createdAt)
         && isValidTimestamp(data.updatedAt)
         && (!data.keys().hasAny(['deletedAt'])

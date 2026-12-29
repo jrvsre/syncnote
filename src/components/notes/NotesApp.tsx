@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 
 import { AuthDialog } from "@/components/auth/AuthDialog";
 import { EmailVerificationGate } from "@/components/auth/EmailVerificationGate";
@@ -40,7 +40,11 @@ function AppLoading() {
   );
 }
 
-export function NotesApp() {
+export function NotesApp({
+  openNewNote = false,
+}: {
+  openNewNote?: boolean;
+}) {
   const hydrated = useNotesStore((state) => state.hydrated);
   const authStatus = useNotesStore((state) => state.authStatus);
   const hydrate = useNotesStore((state) => state.hydrate);
@@ -48,35 +52,36 @@ export function NotesApp() {
   const toggleSidebar = useNotesStore((state) => state.toggleSidebar);
   const startNewNote = useNotesStore((state) => state.startNewNote);
   const { t: translate } = useI18n();
+  const openedNewNote = useRef(false);
 
   useEffect(() => {
     void hydrate();
   }, [hydrate]);
 
   useEffect(() => {
+    if (!hydrated || !openNewNote || openedNewNote.current) return;
+    if (authStatus === "unverified" || authStatus === "initializing") return;
+    openedNewNote.current = true;
+    startNewNote();
+  }, [hydrated, openNewNote, authStatus, startNewNote]);
+
+  useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (
-        !(event.ctrlKey || event.metaKey) ||
-        event.altKey ||
-        event.shiftKey ||
-        event.key.toLowerCase() !== "n"
-      ) {
+      const modifier = event.ctrlKey || event.metaKey;
+      if (!modifier || event.shiftKey) return;
+
+      if (event.altKey && event.key.toLowerCase() === "n") {
+        if (document.querySelector('[role="dialog"]')) return;
+        event.preventDefault();
+        startNewNote();
         return;
       }
 
-      const target = event.target;
-      if (
-        target instanceof HTMLElement &&
-        (target.tagName === "INPUT" || target.isContentEditable)
-      ) {
-        return;
+      if (!event.altKey && event.key.toLowerCase() === "k") {
+        if (document.querySelector('[role="dialog"]')) return;
+        event.preventDefault();
+        window.dispatchEvent(new Event("syncnote:focus-search"));
       }
-
-      // Do not create notes behind an open dialog.
-      if (document.querySelector('[role="dialog"]')) return;
-
-      event.preventDefault();
-      startNewNote();
     }
 
     window.addEventListener("keydown", handleKeyDown);

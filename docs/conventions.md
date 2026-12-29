@@ -189,7 +189,7 @@ Placement rules:
 - Business limits live in `NOTE_LIMITS` (`src/domain/notes.ts`):
   depth 5, guest 1 folder / 2 notes / 2 in the trash, account
   20 folders / 100 notes in total / 100 in the trash,
-  folder name 80, title 120.
+  folder name 80, title 120, note body 20,000 characters.
 - The store uses the injected active repository; never `localStorage` directly
   for notes/folders. Local guest persistence still goes through
   `LocalGuestRepository`.

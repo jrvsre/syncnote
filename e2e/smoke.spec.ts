@@ -16,6 +16,35 @@ test("loads the empty guest workspace", async ({ page }) => {
   await expect(page.getByRole("button", { name: "New note" })).toBeVisible();
 });
 
+test("returns home from the Notes title", async ({ page }) => {
+  await createNote(page, "Open note");
+  await expect(page.getByRole("textbox", { name: "Note content" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Back to start" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Your ideas, without noise." }),
+  ).toBeVisible();
+});
+
+test("opens a blank note from /new", async ({ page }) => {
+  await page.goto("/new");
+  await expect(page.getByRole("textbox", { name: "Note content" })).toBeVisible();
+});
+
+test("searches and pins a note", async ({ page }) => {
+  await createNote(page, "Alpha note");
+  await page.getByRole("button", { name: "Back to start" }).click();
+  await createNote(page, "Beta note");
+
+  await page.getByRole("searchbox", { name: "Search notes" }).fill("Alpha");
+  await expect(noteButton(page, "Alpha note")).toBeVisible();
+  await expect(noteButton(page, "Beta note")).toHaveCount(0);
+
+  await page.getByRole("searchbox", { name: "Search notes" }).fill("");
+  await page.getByRole("button", { name: "Pin note: Alpha note" }).first().click();
+  await expect(page.getByText("Pinned")).toBeVisible();
+});
+
 test("creates a note and keeps it after reload", async ({ page }) => {
   await createNote(page, "Shopping list");
   await expect(noteButton(page, "Shopping list")).toBeVisible();
@@ -74,7 +103,7 @@ function folderButton(page: Page, name: string) {
 }
 
 async function createNote(page: Page, title: string) {
-  await page.getByRole("button", { name: "New note" }).click();
+  await page.locator('button[aria-label="New note"]').click();
   const editor = page.getByRole("textbox", { name: "Note content" });
   await expect(editor).toBeVisible();
   await editor.click();

@@ -8,6 +8,7 @@ import {
   DomainRuleError,
   folderSubtreeIds,
   isFolderTrashed,
+  isNotePinned,
   isNoteTrashed,
   nextNotePosition,
   NOTE_LIMITS,
@@ -20,6 +21,7 @@ import {
   validateFolderName,
   validateMoveFolder,
   validateRestoreFolder,
+  validateNoteContent,
   validateRestoreNote,
   validateTrashNote,
 } from "@/domain/notes";
@@ -56,6 +58,7 @@ function cloneNote(note: Note): Note {
     ...note,
     content,
     marks: marks.map((mark) => ({ ...mark })),
+    pinned: isNotePinned(note),
   };
 }
 
@@ -342,6 +345,10 @@ export class LocalGuestRepository implements GuestRepository {
       }
 
       const nextContent = input.content ?? existing.content;
+      const contentRule = validateNoteContent(nextContent, existing.content);
+      if (!contentRule.ok) {
+        throw new DomainRuleError(contentRule.code, contentRule.message);
+      }
       const nextMarks: Note["marks"] =
         input.marks !== undefined
           ? normalizeMarks(input.marks, nextContent.length)
@@ -357,6 +364,8 @@ export class LocalGuestRepository implements GuestRepository {
         ...existing,
         content: nextContent,
         marks: nextMarks,
+        pinned:
+          typeof input.pinned === "boolean" ? input.pinned : isNotePinned(existing),
         folderId: nextFolderId,
         position:
           input.position ??
@@ -406,6 +415,10 @@ export class LocalGuestRepository implements GuestRepository {
     }
 
     const content = input.content ?? "";
+    const contentRule = validateNoteContent(content);
+    if (!contentRule.ok) {
+      throw new DomainRuleError(contentRule.code, contentRule.message);
+    }
     const created: Note = {
       id,
       folderId,
@@ -413,6 +426,7 @@ export class LocalGuestRepository implements GuestRepository {
       marks: input.marks
         ? normalizeMarks(input.marks, content.length)
         : [],
+      pinned: input.pinned === true,
       position:
         input.position ?? nextNotePosition(snapshot.notes, folderId),
       createdAt: input.createdAt ?? timestamp,

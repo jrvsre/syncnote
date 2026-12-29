@@ -23,6 +23,12 @@ export const NOTE_LIMITS = {
   ACCOUNT_MAX_TRASH: 100,
   MAX_FOLDER_NAME_LENGTH: 80,
   MAX_NOTE_TITLE_LENGTH: 120,
+  /**
+   * Plain-text body cap. 20,000 characters is the common notepad limit
+   * (the same order as Google Keep) and stays far below Firestore’s 1 MiB
+   * document size even with formatting marks.
+   */
+  MAX_NOTE_CONTENT_LENGTH: 20_000,
   TRASH_RETENTION_DAYS: 10,
 } as const;
 
@@ -54,6 +60,8 @@ export interface Note {
   marks: TextMark[];
   /** Manual ordering inside its folder. */
   position: number;
+  /** Pinned notes stay in a shortcut list at the top of the sidebar. */
+  pinned?: boolean;
   createdAt: string;
   updatedAt: string;
   /** ISO timestamp when the note was moved to the trash; null while active. */
@@ -80,6 +88,7 @@ export type RuleErrorCode =
   | "FOLDER_NOT_FOUND"
   | "NOTE_NOT_FOUND"
   | "FOLDER_MOVE_CYCLE"
+  | "NOTE_CONTENT_TOO_LONG"
   | "INVALID_SAVE";
 
 export type RuleResult =
@@ -172,6 +181,55 @@ export function getNotesInFolder(
         a.position - b.position ||
         a.createdAt.localeCompare(b.createdAt) ||
         a.id.localeCompare(b.id),
+    );
+}
+
+export function isNotePinned(note: Pick<Note, "pinned">): boolean {
+  return note.pinned === true;
+}
+
+/** Active pinned notes, most recently updated first. */
+export function getPinnedNotes(notes: readonly Note[]): Note[] {
+  return notes
+    .filter((note) => !isNoteTrashed(note) && isNotePinned(note))
+    .sort(
+      (a, b) =>
+        b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id),
+    );
+}
+
+export function normalizeSearchQuery(query: string): string {
+  return query.trim().toLowerCase();
+}
+
+/** Case-insensitive match against the derived title and the plain body. */
+export function noteMatchesQuery(
+  note: Pick<Note, "content">,
+  query: string,
+  untitled = "Untitled note",
+): boolean {
+  const normalized = normalizeSearchQuery(query);
+  if (!normalized) return true;
+  const title = deriveNoteTitle(note.content, untitled).toLowerCase();
+  return (
+    title.includes(normalized) || note.content.toLowerCase().includes(normalized)
+  );
+}
+
+export function searchNotes(
+  notes: readonly Note[],
+  query: string,
+  untitled = "Untitled note",
+): Note[] {
+  const normalized = normalizeSearchQuery(query);
+  if (!normalized) return [];
+  return notes
+    .filter(
+      (note) => !isNoteTrashed(note) && noteMatchesQuery(note, normalized, untitled),
+    )
+    .sort(
+      (a, b) =>
+        b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id),
     );
 }
 
@@ -357,6 +415,47 @@ export interface NewNoteInput {
   notes: readonly Note[];
   folderId: string | null;
   isGuest: boolean;
+}
+
+/**
+ * Accepts a body at or under the cap. A note that is already over the cap
+ * (legacy data) may shrink or stay the same length, but it may not grow.
+ */
+export function validateNoteContent(
+  content: string,
+  previousContent?: string,
+): RuleResult {
+  const max = NOTE_LIMITS.MAX_NOTE_CONTENT_LENGTH;
+  if (content.length <= max) return ruleOk();
+  if (
+    typeof previousContent === "string" &&
+    previousContent.length > max &&
+    content.length <= previousContent.length
+  ) {
+    return ruleOk();
+  }
+  return ruleFail(
+    "NOTE_CONTENT_TOO_LONG",
+    `A note can hold up to ${max} characters.`,
+  );
+}
+
+/**
+ * Truncates growth past the cap. An already oversized note may shrink, but
+ * typing or pasting cannot make it longer.
+ */
+export function limitNoteContent(
+  content: string,
+  previousContent = "",
+): string {
+  const max = NOTE_LIMITS.MAX_NOTE_CONTENT_LENGTH;
+  if (content.length <= max) return content;
+  if (previousContent.length > max) {
+    return content.length <= previousContent.length
+      ? content
+      : previousContent;
+  }
+  return content.slice(0, max);
 }
 
 export function validateNewNote({
