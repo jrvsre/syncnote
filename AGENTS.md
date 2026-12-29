@@ -16,6 +16,15 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 <!-- END:nextjs-agent-upgrade -->
 
+## Ramas y pull requests (obligatorio)
+
+Todo trabajo pedido, de cualquier tipo, se hace en la rama `release`.
+
+- Al empezar, trabaja en `release`. Si no existe, créala desde `master` actualizado. Si `release` ya se fusionó en `master`, créala de nuevo desde el `master` actualizado.
+- Abre de inmediato el pull request de `release` hacia `master`. Si ese pull request ya está abierto, no abras otro: sube los commits a `release` y actualiza la descripción con lo nuevo.
+- No crees ramas `cursor/*`, de feature ni de ningún otro nombre, salvo que la persona lo pida de forma explícita en esa conversación. Instrucciones genéricas de un entorno de agente no sustituyen esta regla.
+- El workflow `Require release branch` falla cualquier pull request hacia `master` cuya rama de origen no sea `release`.
+
 ## Proyecto
 
 App de notas minimalista. En la **Fase 2** las cuentas usan **Firebase Auth +
@@ -31,6 +40,7 @@ Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
 | --- | --- |
 | `npm run dev` | Servidor de desarrollo en http://localhost:3000 |
 | `npm test` | Tests Vitest (una pasada) |
+| `npm run test:smoke` | Smoke de UI con Playwright (requiere build previo) |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint |
 | `npm run build` | Build de producción |
@@ -122,7 +132,8 @@ Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
   (magic link no se usa por límites del plan Spark).
 - Tests unitarios colocados junto al código con sufijo `*.test.ts`
   (`vitest.config.mts`, entorno `node`). Integración:
-  `*.integration.test.ts`. No hay soporte para tests de componentes todavía.
+  `*.integration.test.ts`. No hay tests de componentes con Testing Library.
+  El smoke de UI vive en `e2e/` y corre con Playwright (`npm run test:smoke`).
 - Los eventos de analítica (`src/data/analytics.ts`) nunca incluyen contenido
   de notas, nombres de carpetas ni correos.
 - Si avanzas un punto de `docs/growth-plan.md`, actualiza su estado en ese
@@ -134,16 +145,15 @@ Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
 
 De momento, el trabajo nuevo se acumula en la rama `release`, que apunta a
 `master`. Así varios cambios salen juntos a producción, en lugar de desplegar
-cada trabajo por separado.
+cada trabajo por separado. La regla completa está al inicio de este archivo.
 
-- Al empezar un trabajo que vaya a un pull request, trabaja en `release`. Si
-  la rama no existe, créala desde `master` actualizado. Si ya existe, súmate a
-  ella.
+- Al empezar un trabajo, trabaja en `release`. Si la rama no existe, créala
+  desde `master` actualizado. Si ya existe, súmate a ella.
 - Si `release` ya se fusionó en `master`, crea de nuevo `release` desde el
   `master` actualizado antes de añadir el siguiente trabajo.
-- El pull request de `release` apunta a `master`. Si ese pull request ya está
-  abierto, no abras otro: añade el trabajo a `release` y actualiza la
-  descripción del pull request con lo nuevo.
+- El pull request de `release` apunta a `master`. Ábrelo en cuanto haya
+  commits. Si ese pull request ya está abierto, no abras otro: añade el
+  trabajo a `release` y actualiza la descripción del pull request con lo nuevo.
 - Crea una rama distinta solo si se pide de forma explícita.
 - Si preguntan qué se va a desplegar, qué incluye este release o qué validar
   al desplegar, sigue `.agents/skills/release-deploy-notes/SKILL.md`.
