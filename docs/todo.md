@@ -14,12 +14,6 @@ Noted on **2026-12-26**.
 4. **Sticky notes (to study).** Consider sticky-style notes that can be
    dragged across the screen and resized, visible even when
    switching folders or notes, so a reminder stays more present.
-5. **Dictation on a computer (to study).** Consider a dictation button that
-   writes into the open note. Before implementing it, study how
-   the language is chosen: whether a visitor, for example from India, already dictates in
-   their language because the system or browser interprets it that way, or whether it depends
-   on how this is configured here (app language, document language, or the speech
-   recognition API).
 
 Noted on **2026-12-28**.
 
@@ -57,3 +51,6 @@ Closed on **2026-12-29**.
    visit or reload. The option stays off by default.
 11. **Per-note content cap.** A note body is limited to 20,000
     characters (ADR 0032).
+12. **Dictation on a computer.** A microphone button in the editor
+    writes speech into the open note on desktop. Recognition uses the
+    browser language, not the interface language (ADR 0033).

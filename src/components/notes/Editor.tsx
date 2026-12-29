@@ -4,6 +4,7 @@ import {
   Check,
   Copy,
   FolderOpen,
+  Mic,
   PanelLeftOpen,
   Plus,
   Redo2,
@@ -67,6 +68,19 @@ import {
 } from "@/lib/clipboard-formatting";
 import { cn } from "@/lib/cn";
 import { isMobilePhone } from "@/lib/device";
+import {
+  bindSpeechDictationHandlers,
+  isSpeechDictationRunning,
+  isSpeechDictationSupported,
+  prepareDictatedInsert,
+  readBrowserDictationLanguage,
+  startSpeechDictation,
+  stopSpeechDictation,
+} from "@/lib/speech-dictation";
+import type {
+  DictationErrorCode,
+  SpeechDictationHandlers,
+} from "@/lib/speech-dictation";
 import { useI18n } from "@/lib/use-i18n";
 import { useNotesStore } from "@/store/notes-store";
 
@@ -79,6 +93,12 @@ import { FormattingToolbar } from "./FormattingToolbar";
 interface SelectionRange {
   start: number;
   end: number;
+}
+
+interface DictationRange {
+  start: number;
+  previewLength: number;
+  replaceEnd: number;
 }
 
 interface EditorSnapshot {
@@ -120,6 +140,8 @@ interface PendingMaterializedSelection {
  * mobile, where existing notes are not focused automatically).
  */
 let pendingMaterializedSelection: PendingMaterializedSelection | null = null;
+let dictationEditorGeneration = 0;
+let dictationPreviewLength = 0;
 
 function clampRange(range: SelectionRange, length: number): SelectionRange {
   const max = Math.max(0, length);
@@ -636,6 +658,17 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
   const [showHistoryButtons, setShowHistoryButtons] = useState(false);
+  const [showDictationButton, setShowDictationButton] = useState(false);
+  const [dictating, setDictating] = useState(false);
+  const dictationRangeRef = useRef<DictationRange | null>(null);
+  const dictationGenerationRef = useRef(0);
+  const applyingDictationRef = useRef(false);
+  const dictationHandlersRef = useRef<SpeechDictationHandlers>({
+    onFinal: () => {},
+    onInterim: () => {},
+    onError: () => {},
+    onEnd: () => {},
+  });
   const { t } = useI18n();
 
   const updateDraftContent = useNotesStore((state) => state.updateDraftContent);
@@ -754,6 +787,8 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
       historyIndexRef.current = 0;
       lastHistoryKindRef.current = null;
       syncHistoryButtons();
+      dictationGenerationRef.current = ++dictationEditorGeneration;
+      reconnectDictation(initialSelection);
       return;
     }
 
@@ -836,12 +871,22 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
   }, []);
 
   useEffect(() => {
-    function updateHistoryButtons() {
-      setShowHistoryButtons(isMobilePhone());
+    function updateDeviceButtons() {
+      const phone = isMobilePhone();
+      setShowHistoryButtons(phone);
+      setShowDictationButton(!phone);
     }
-    updateHistoryButtons();
-    window.addEventListener("resize", updateHistoryButtons);
-    return () => window.removeEventListener("resize", updateHistoryButtons);
+    updateDeviceButtons();
+    window.addEventListener("resize", updateDeviceButtons);
+    return () => window.removeEventListener("resize", updateDeviceButtons);
+  }, []);
+
+  useLayoutEffect(() => {
+    return () => {
+      dictationRangeRef.current = null;
+      if (dictationEditorGeneration !== dictationGenerationRef.current) return;
+      bindSpeechDictationHandlers(null);
+    };
   }, []);
 
   /* ------------------------------ persistence ---------------------------- */
@@ -1134,6 +1179,134 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
     return true;
   }
 
+  function toastDictationError(code: DictationErrorCode) {
+    if (code === "unsupported") {
+      toast.error(t("dictationUnsupported"));
+      return;
+    }
+    if (code === "not-allowed") {
+      toast.error(t("dictationMicDenied"));
+      return;
+    }
+    if (code === "audio-capture") {
+      toast.error(t("dictationMicMissing"));
+      return;
+    }
+    if (code === "network") {
+      toast.error(t("dictationNetwork"));
+      return;
+    }
+    if (code === "language-not-supported") {
+      toast.error(t("dictationLanguage"));
+      return;
+    }
+    toast.error(t("dictationFailed"));
+  }
+
+  function haltDictation() {
+    if (!isSpeechDictationRunning() && !dictationRangeRef.current) return;
+    stopSpeechDictation();
+    dictationRangeRef.current = null;
+    dictationPreviewLength = 0;
+    setDictating(false);
+  }
+
+  function reconnectDictation(range: SelectionRange) {
+    if (!isSpeechDictationRunning()) return;
+    const previewLength = Math.min(dictationPreviewLength, range.end);
+    dictationRangeRef.current = {
+      start: Math.max(0, range.end - previewLength),
+      previewLength,
+      replaceEnd: range.end,
+    };
+    setDictating(true);
+  }
+
+  function applyDictationTranscript(transcript: string, isFinal: boolean) {
+    const rangeState = dictationRangeRef.current;
+    const element = editorRef.current;
+    if (!rangeState || !element) return;
+
+    const previous = contentRef.current;
+    const replaceEnd =
+      rangeState.previewLength > 0
+        ? Math.min(previous.length, rangeState.start + rangeState.previewLength)
+        : Math.min(previous.length, rangeState.replaceEnd);
+    const start = Math.min(rangeState.start, previous.length);
+    const before = previous.slice(0, start);
+    const after = previous.slice(replaceEnd);
+    const inserted = prepareDictatedInsert(before, transcript);
+
+    if (
+      !inserted &&
+      rangeState.previewLength === 0 &&
+      replaceEnd === start
+    ) {
+      return;
+    }
+
+    const nextContent = before + inserted + after;
+    const nextMarks = applyMarksForEdit(marksRef.current, {
+      start,
+      end: replaceEnd,
+      insertedLength: inserted.length,
+      inheritFormatting: true,
+      insertedMarkTypes: typingMarksRef.current,
+    });
+    const caret = start + inserted.length;
+
+    applyingDictationRef.current = true;
+    rewriteState(nextContent, nextMarks, { start: caret, end: caret }, {
+      historyKind: "typing",
+    });
+    applyingDictationRef.current = false;
+
+    const written = contentRef.current;
+    if (written.length >= NOTE_LIMITS.MAX_NOTE_CONTENT_LENGTH) {
+      haltDictation();
+      return;
+    }
+
+    const appliedCaret = Math.min(caret, written.length);
+    dictationRangeRef.current = isFinal
+      ? { start: appliedCaret, previewLength: 0, replaceEnd: appliedCaret }
+      : {
+          start,
+          previewLength: Math.max(0, appliedCaret - start),
+          replaceEnd: appliedCaret,
+        };
+    dictationPreviewLength = dictationRangeRef.current.previewLength;
+  }
+
+  function toggleDictation() {
+    if (isSpeechDictationRunning()) {
+      haltDictation();
+      return;
+    }
+    if (!isSpeechDictationSupported()) {
+      toastDictationError("unsupported");
+      return;
+    }
+    const range = editorCaretRange();
+    dictationPreviewLength = 0;
+    dictationRangeRef.current = {
+      start: range.start,
+      previewLength: 0,
+      replaceEnd: range.end,
+    };
+    bindSpeechDictationHandlers(dictationHandlersRef.current);
+    const started = startSpeechDictation({
+      language: readBrowserDictationLanguage(),
+    });
+    if (!started) {
+      dictationRangeRef.current = null;
+      bindSpeechDictationHandlers(null);
+      toastDictationError("failed");
+      return;
+    }
+    setDictating(true);
+  }
+
   function insertPlainText(
     text: string,
     inheritFormatting: boolean,
@@ -1223,6 +1396,14 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
   function handleInput(event: FormEvent<HTMLDivElement>) {
     const element = editorRef.current;
     if (!element) return;
+    if (applyingDictationRef.current) return;
+    if (
+      isSpeechDictationRunning() &&
+      readEditorText(element) === contentRef.current
+    ) {
+      return;
+    }
+    haltDictation();
 
     const nativeEvent = event.nativeEvent as InputEvent;
     if (
@@ -1331,6 +1512,8 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
   // Native beforeinput handler: line breaks become plain "\n" (never HTML
   // blocks) and undo/redo use the editor's own history.
   function handleBeforeInput(event: InputEvent) {
+    if (applyingDictationRef.current) return;
+    haltDictation();
     if (event.inputType === "historyUndo") {
       event.preventDefault();
       undo();
@@ -1379,10 +1562,29 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
   useLayoutEffect(() => {
     beforeInputHandlerRef.current = handleBeforeInput;
     syncTypingMarksFromRangeRef.current = syncTypingMarksFromRange;
+    dictationHandlersRef.current = {
+      onFinal: (text) => applyDictationTranscript(text, true),
+      onInterim: (text) => applyDictationTranscript(text, false),
+      onError: (code) => toastDictationError(code),
+      onEnd: () => {
+        dictationRangeRef.current = null;
+        dictationPreviewLength = 0;
+        setDictating(false);
+      },
+    };
+    if (isSpeechDictationRunning()) {
+      bindSpeechDictationHandlers(dictationHandlersRef.current);
+    }
   });
 
   function handleKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
     if (event.nativeEvent.isComposing || composingRef.current) return;
+    if (event.key === "Escape" && isSpeechDictationRunning()) {
+      event.preventDefault();
+      haltDictation();
+      return;
+    }
+    haltDictation();
 
     const modifier = event.ctrlKey || event.metaKey;
     if (modifier && !event.altKey) {
@@ -1439,6 +1641,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
    * recovered from the editor DOM.
    */
   function handlePaste(event: ClipboardEvent<HTMLDivElement>) {
+    haltDictation();
     const payload = readClipboardData(event.clipboardData);
     const plainText = payload.content.replace(/\u0000/g, "");
     if (payload.marks.length > 0 && plainText) {
@@ -1506,6 +1709,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
   }
 
   function handleCut(event: ClipboardEvent<HTMLDivElement>) {
+    haltDictation();
     const range = selectedRange(event.currentTarget);
     if (!range) return;
 
@@ -1550,6 +1754,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
   }
 
   function handleDelete() {
+    haltDictation();
     if (mode === "draft") {
       archiveEmptyDraft();
       return;
@@ -1582,6 +1787,25 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
               </>
             )}
           </span>
+
+          {showDictationButton && (
+            <button
+              type="button"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={toggleDictation}
+              aria-label={dictating ? t("stopDictation") : t("startDictation")}
+              aria-pressed={dictating}
+              title={dictating ? t("stopDictation") : t("startDictation")}
+              className={cn(
+                "focus-ring flex size-8 items-center justify-center rounded-lg transition-colors",
+                dictating
+                  ? "animate-soft-pulse bg-accent-soft text-accent"
+                  : "text-muted hover:bg-hover hover:text-ink",
+              )}
+            >
+              <Mic className="size-4" strokeWidth={1.8} aria-hidden="true" />
+            </button>
+          )}
 
           {showHistoryButtons && (
             <>
@@ -1836,6 +2060,34 @@ export function Editor() {
       null
     );
   });
+  const draftOpen = Boolean(draft);
+  const selectedNoteId = selectedNote?.id ?? null;
+  const previousEditorRef = useRef<{
+    draft: boolean;
+    noteId: string | null;
+  }>({ draft: false, noteId: null });
+
+  useEffect(() => {
+    const previous = previousEditorRef.current;
+    previousEditorRef.current = {
+      draft: draftOpen,
+      noteId: selectedNoteId,
+    };
+    const materialized =
+      previous.draft && !draftOpen && selectedNoteId !== null;
+    if (materialized) return;
+    if (!draftOpen && !selectedNoteId) {
+      stopSpeechDictation();
+      return;
+    }
+    if (
+      previous.noteId &&
+      selectedNoteId &&
+      previous.noteId !== selectedNoteId
+    ) {
+      stopSpeechDictation();
+    }
+  }, [draftOpen, selectedNoteId]);
 
   if (draft) {
     return (
