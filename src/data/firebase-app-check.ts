@@ -19,6 +19,24 @@ export function isLocalAppCheckHost(hostname: string | undefined): boolean {
 }
 
 /**
+ * Next.js only inlines literal `process.env.NEXT_PUBLIC_*` reads into the
+ * browser bundle, so each variable has to be spelled out here. The debug token
+ * is left out of production builds, where anyone could read it.
+ */
+function readPublicEnv(): Record<string, string | undefined> {
+  return {
+    NEXT_PUBLIC_FIREBASE_APP_CHECK_SITE_KEY:
+      process.env.NEXT_PUBLIC_FIREBASE_APP_CHECK_SITE_KEY,
+    NEXT_PUBLIC_FIREBASE_APP_CHECK_PROVIDER:
+      process.env.NEXT_PUBLIC_FIREBASE_APP_CHECK_PROVIDER,
+    NEXT_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN:
+      process.env.NODE_ENV === "production"
+        ? undefined
+        : process.env.NEXT_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN,
+  };
+}
+
+/**
  * Public App Check settings. A missing site key skips initialization so
  * guest mode and local development keep working until the key is configured.
  * Debug tokens are ignored outside localhost so a production build cannot
@@ -26,7 +44,7 @@ export function isLocalAppCheckHost(hostname: string | undefined): boolean {
  */
 export function readAppCheckSettings(
   hostname: string | undefined,
-  env: Record<string, string | undefined> = process.env,
+  env: Record<string, string | undefined>,
 ): AppCheckSettings | null {
   const siteKey = env.NEXT_PUBLIC_FIREBASE_APP_CHECK_SITE_KEY?.trim() ?? "";
   if (!siteKey) return null;
@@ -53,7 +71,7 @@ let started = false;
  */
 export function initializeFirebaseAppCheck(app: FirebaseApp): void {
   if (started || typeof window === "undefined") return;
-  const settings = readAppCheckSettings(window.location.hostname);
+  const settings = readAppCheckSettings(window.location.hostname, readPublicEnv());
   if (!settings) return;
   started = true;
 
