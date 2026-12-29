@@ -13,6 +13,8 @@ import type { Firestore } from "firebase/firestore";
 
 import { readLanguagePreference } from "@/lib/i18n";
 
+import { resolveFirebaseAuthDomain } from "./firebase-auth-domain";
+
 /**
  * Public Firebase client configuration.
  *
@@ -42,7 +44,10 @@ function readFirebaseConfig(): FirebaseOptions {
 
   const cfg: FirebaseOptions = {
     apiKey: values.apiKey as string,
-    authDomain: values.authDomain as string,
+    authDomain: resolveFirebaseAuthDomain(
+      values.authDomain as string,
+      typeof window === "undefined" ? undefined : window.location.hostname,
+    ),
     projectId: values.projectId as string,
     storageBucket: values.storageBucket as string,
     messagingSenderId: values.messagingSenderId as string,

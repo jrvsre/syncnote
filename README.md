@@ -36,7 +36,12 @@ Requisitos: Node.js 20.9 o superior y npm.
    **Google** y **Correo electrónico/contraseña**.
 3. En **Authentication** → Settings → Authorized domains, añade el dominio de
    producción (`syncnote-live.vercel.app`; `localhost` ya viene por defecto).
-4. En **Firestore Database**, crea la base de datos y publica las reglas de
+4. En el cliente OAuth web de Google Cloud, añade la URI de redirección
+   `https://syncnote-live.vercel.app/__/auth/handler` y conserva
+   `https://<project-id>.firebaseapp.com/__/auth/handler`. En producción la
+   app usa `syncnote-live.vercel.app` como `authDomain` y reenvía
+   `/__/auth/*` a Firebase, para que Google muestre ese dominio.
+5. En **Firestore Database**, crea la base de datos y publica las reglas de
    `firestore.rules` (consola o `firebase deploy --only firestore:rules` con
    `firebase.json`).
 

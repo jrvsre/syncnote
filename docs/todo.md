@@ -21,6 +21,28 @@ Anotados el **2026-12-26**.
    de cómo se configure aquí (idioma de la app, del documento o de la API de
    reconocimiento de voz).
 
+Anotado el **2026-12-28**.
+
+8. **Inicio desde el logo y el título Notes.** Al hacer clic en el icono o
+   en el título Notes de arriba a la izquierda, volver a la vista inicial
+   «Tus ideas, sin ruido» (o «Your ideas, without noise.»), la misma pantalla
+   que aparece cuando no hay ninguna nota ni carpeta abierta. Es una forma
+   rápida de limpiar lo que esté abierto en ese momento.
+9. **Recordar última nota.** Añadir al menú de configuraciones una opción
+   para recordar la última nota. Si está seleccionada, al abrir el sitio o
+   recargar se abre esa última nota. Si está deseleccionada, siempre se
+   muestra la vista inicial «Tus ideas, sin ruido», tanto al recargar como
+   al visitar el sitio. Por defecto queda deseleccionada, igual que el
+   comportamiento actual.
+10. **Protección contra carga abusiva (por estudiar).** Hoy el invitado solo
+    guarda en el navegador (1 carpeta y 2 notas) y la cuenta tiene cupos
+    (100 notas, 20 carpetas y 100 en papelera), pero esos cupos se validan
+    en el cliente. Las reglas de Firestore exigen dueño y forma de los
+    campos, y no el tope de notas ni un tamaño máximo del cuerpo. Tampoco
+    hay un freno de ritmo al crear notas, cuentas o sugerencias. Estudiar
+    un tope de contenido por nota, cupos en las reglas o en servidor, y un
+    límite a escrituras repetidas.
+
 ## Hechos
 
 Cerrados el **2026-12-26**.

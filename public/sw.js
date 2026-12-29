@@ -30,6 +30,10 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
+  // Firebase Auth serves its sign-in helpers under /__/. The worker must not
+  // cache or replace those responses.
+  if (url.pathname === "/__" || url.pathname.startsWith("/__/")) return;
+
   if (request.mode === "navigate") {
     event.respondWith(networkFirst(request));
     return;

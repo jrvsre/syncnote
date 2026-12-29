@@ -62,7 +62,8 @@ Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
   (`src/data/backend.ts`) y en tests un fake determinista.
 - El SDK de `firebase` solo se importa dentro de `src/data/`
  (`firebase-client.ts`, `firebase-auth.ts`, `firebase-analytics.ts`,
- `firestore-web-driver.ts`).
+ `firestore-web-driver.ts`). En `syncnote-live.vercel.app` el `authDomain`
+ es ese host y `/__/auth/*` se reenvía a Firebase (ADR 0029).
  Componentes, store y dominio nunca lo importan. Con sesión, Firestore
  escucha cambios en tiempo real y guarda una caché local para seguir
  escribiendo sin red.

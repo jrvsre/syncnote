@@ -5,6 +5,16 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   devIndicators: false,
+  async rewrites() {
+    return [
+      {
+        // Firebase Auth helpers must stay on the app host. A browser redirect
+        // would change the address bar and break the sign-in handshake.
+        source: "/__/auth/:path*",
+        destination: "https://syncnote-c4ae5.firebaseapp.com/__/auth/:path*",
+      },
+    ];
+  },
   async headers() {
     return [
       {
