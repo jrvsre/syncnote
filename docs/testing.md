@@ -10,6 +10,7 @@ Runner: **Vitest**. Configuración en `vitest.config.mts`:
 
 ```bash
 npm test           # Vitest en una pasada
+npm run test:smoke # Playwright: smoke de UI (después de npm run build)
 npm run typecheck  # tsc --noEmit
 npm run lint       # ESLint
 npm run build      # build de producción
@@ -17,7 +18,8 @@ npm run build      # build de producción
 
 Antes de dar por terminado un cambio: `npm test`, `npm run typecheck` y
 `npm run lint`. Ejecuta también `npm run build` si tocaste `src/app/`,
-`next.config.ts` o dependencias.
+`next.config.ts` o dependencias. Si el cambio afecta un flujo crítico de la
+UI, corre también `npm run build && npm run test:smoke`.
 
 ## Dónde van los tests
 
@@ -50,6 +52,7 @@ src/store/notes-store.test.ts                Store: sesión, migración, DnD, bo
 | Unitario | `*.test.ts` | Junto al módulo (`src/<capa>/`) | Sí |
 | Integración | `*.integration.test.ts` | Junto al módulo o en `src/data/` / `src/store/` | Sí, vía tests que integran store + repositorios reales/fake |
 | Componentes / UI | `*.test.tsx` | Junto al componente | No (ver más abajo) |
+| Smoke de UI | `e2e/*.spec.ts` | `e2e/` | Sí, Playwright |
 
 Notas:
 
@@ -127,9 +130,29 @@ No se usa Firebase real en tests unitarios. Si en el futuro se añade un
 `*.integration.test.ts`, debe cumplir el mismo `include` y seguir sin tocar
 producción (emulador o driver en memoria).
 
+## Smoke de UI
+
+Los flujos críticos de la interfaz se cubren con Playwright en `e2e/smoke.spec.ts`.
+Corren contra el build de producción en modo invitado, sin Firebase real.
+
+Escenarios actuales:
+
+- Carga del espacio vacío.
+- Crear una nota y conservarla al recargar.
+- Crear una carpeta y mantener visible la sección «Fuera de carpetas».
+- Mover una nota a una carpeta y devolverla fuera de carpetas.
+- Enviar una nota a la papelera y restaurarla.
+
+`npm run test:smoke` arranca `next start`. Antes hay que ejecutar `npm run build`.
+El workflow `.github/workflows/smoke.yml` corre todos los días a las 03:00
+hora de Colombia y también se puede disparar a mano eligiendo la rama.
+
+Estos tests deben seguir siendo cortos: el job de GitHub Actions tiene un
+tope de 5 minutos. No añadas escenarios lentos ni de cuenta/Firebase al smoke.
+
 ## Tests de componentes (no disponibles todavía)
 
-No hay soporte para renderizar React en tests:
+No hay soporte para renderizar React en tests unitarios:
 
 - `environment` es `"node"`.
 - No están instalados `jsdom` / `happy-dom` ni `@testing-library/react`.
@@ -138,11 +161,12 @@ Si necesitas tests de componentes, primero añade esas dependencias y
 configura el entorno (por archivo con `// @vitest-environment jsdom` o
 creando un project/config aparte en `vitest.config.mts`). Actualiza este
 documento y `package.json` en el mismo cambio. No escribas tests de componentes
-asumiendo que `document` real existe.
+asumiendo que `document` real existe. El smoke de UI no sustituye esa capa:
+usa Playwright contra la app en marcha.
 
 ## Mantenimiento
 
-- Si cambias la configuración de Vitest (`include`, `environment`, alias),
-  actualiza este documento.
+- Si cambias la configuración de Vitest (`include`, `environment`, alias) o
+  de Playwright (`playwright.config.ts`, `e2e/`), actualiza este documento.
 - Si añades una capa o carpeta nueva, añade su fila en la tabla de "Dónde van
   los tests".

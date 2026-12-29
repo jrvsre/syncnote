@@ -24,6 +24,8 @@ Si algo no encaja en la tabla, probablemente estés mezclando capas: consulta
 | Rutas, layout, metadata, estilos globales | `src/app/` | `layout.tsx`, `page.tsx`, `globals.css`, `manifest.ts` |
 | Tests unitarios | Junto al archivo fuente | `src/domain/notes.test.ts` |
 | Tests de integración | Junto al módulo o en `src/data/` / `src/store/` | `src/store/notes-store.test.ts` |
+| Smoke de UI (Playwright) | `e2e/` | `e2e/smoke.spec.ts` |
+| Workflows de GitHub Actions | `.github/workflows/` | `smoke.yml`, `require-release.yml` |
 | Documentación para agentes y humanos | `docs/` y `AGENTS.md` | este archivo |
 | Skill para resumir el despliegue de `release` | `.agents/skills/release-deploy-notes/` | `SKILL.md` |
 | Pendientes y backlog | `docs/todo.md` | lista viva de cosas por hacer |
