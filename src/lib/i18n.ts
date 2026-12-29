@@ -34,7 +34,7 @@ const en = {
   newFolder: "New folder",
   foldersAndNotes: "Folders and notes",
   sidebarPanel: "Folders and notes panel",
-  unfiled: "No folder",
+  unfiled: "Outside folders",
   dropHere: "Drop here",
   emptySpaceTitle: "Your space is empty",
   emptySpaceBody: "Create a folder or tap + to write your first note.",
@@ -373,7 +373,7 @@ const es: Record<MessageKey, string> = {
   newFolder: "Nueva carpeta",
   foldersAndNotes: "Carpetas y notas",
   sidebarPanel: "Panel de carpetas y notas",
-  unfiled: "Sin carpeta",
+  unfiled: "Fuera de carpetas",
   dropHere: "Soltar aquí",
   emptySpaceTitle: "Tu espacio está vacío",
   emptySpaceBody:

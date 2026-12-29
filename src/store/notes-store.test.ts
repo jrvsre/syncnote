@@ -464,7 +464,7 @@ describe("folders and drag & drop moves", () => {
       getNotesInFolder(persisted?.notes ?? [], folderId).map((n) => n.id),
     ).toEqual([noteB.id, noteA.id]);
 
-    // Drop B on the "Sin carpeta" root zone -> back to root.
+    // Drop B on the "Fuera de carpetas" root zone -> back to root.
     await useNotesStore.getState().moveNote(noteB.id, null);
     state = useNotesStore.getState();
     expect(getNotesInFolder(state.notes, null).map((n) => n.id)).toEqual([
