@@ -87,8 +87,9 @@ repository and Firebase initialize lazily so they do not touch
 - `createFolder`, `renameFolder`, `deleteFolder`, `moveFolder`.
 - `saveNote` (inserts or updates by `id`), `deleteNote` (moves to the trash).
 - `getTrashedNotes`, `getTrashedFolders`, `restoreNote`, `restoreFolder`, `deleteNoteForever`, `deleteFolderForever`, `emptyTrash`, `purgeExpiredTrash`.
-- `Note` includes `content` (plain text) and `marks` (inline formatting ranges,
-  never HTML). Older documents/notes without `marks` are read as `[]`; when
+- `Note` includes `content` (plain text, at most 20,000 characters), `marks`
+  (inline formatting ranges, never HTML), and optional `pinned`. Older
+  documents/notes without `marks` are read as `[]`; when
   saving text only without `marks`, existing ranges are reconciled with the
   change. `importGuestSnapshot` carries and validates `marks`.
 - Business-rule errors: `DomainRuleError` is thrown with a
@@ -107,13 +108,15 @@ Implementations:
     `users/{uid}/notes/{noteId}`; the document id is the entity id and
     is not duplicated in the fields.
   - `folders`: `name`, `parentId`, `depth`, `createdAt`, and, if in the trash, `deletedAt`.
-  - `notes`: `folderId`, `content`, `marks`, `position`, `createdAt`, `updatedAt`, and, if in the trash, `deletedAt`.
-    `content` is plain text; `marks` is a bounded list (≤ 2000) of ranges
+  - `notes`: `folderId`, `content`, `marks`, `position`, `pinned`, `createdAt`, `updatedAt`, and, if in the trash, `deletedAt`.
+    `content` is plain text capped at 20,000 characters; `marks` is a bounded list (≤ 2000) of ranges
     `{ type, start, end }` over `content`, never HTML. Older notes without
     `marks` are read with `marks: []`; `parseStoredMarks` rejects ranges
-    that are corrupt or outside the text.
+    that are corrupt or outside the text. Older notes without `pinned` are
+    read as unpinned.
   - Revalidates domain rules with `isGuest: false`: 20 folders, 100
-    notes in total, 100 notes in the trash, max depth 5, and name ≤ 80.
+    notes in total, 100 notes in the trash, max depth 5, name ≤ 80, and
+    note body ≤ 20,000 characters.
   - `deleteFolder` applies `applyFolderDeletion`: an empty folder is deleted;
     a folder with notes goes to the trash with those notes, in a batch.
   - Serializes mutations in order (internal queue) so fast editor
@@ -144,7 +147,8 @@ Implementations:
 They restrict read/write to the owner
 (`request.auth.uid == userId`) with a verified email
 (`request.auth.token.email_verified`), require allowed fields (`keys().hasOnly`),
-types, lengths, `depth` 1–5, timestamps, and immutable `createdAt` on updates.
+types, lengths (including a 20,000-character note body), optional `pinned`,
+`depth` 1–5, timestamps, and immutable `createdAt` on updates.
 Depth and capacity limits are validated in `FirebaseRepository`
 (and in the domain) as an application layer, with no counts in the rules.
 Inactivity is measured with `accountProfiles/{uid}.lastActiveAt`. The old `meta` and `activity` subcollections can only be read and deleted, so they can be cleaned up.
@@ -218,6 +222,8 @@ Local storage keys (do not break without a migration):
 | `mynotes:sidebar` | Sidebar open/collapsed preference |
 | `mynotes:editor-text-size` | Editor text size (`sm` \| `md` \| `lg`) |
 | `mynotes:language` | Interface language (`en` \| `es`). If there is no value, the browser language is used and, if it is neither Spanish nor English, `en` |
+| `mynotes:remember-last-note` | When `true`, opening or reloading the site reopens the last note |
+| `mynotes:last-note-id` | Id of the last selected note, used only when remembering is on |
 | `mynotes:pending-edits:v1` | Account edits that have not reached Firestore yet |
 | `mynotes:retention:v1` | Deduplication of retention events |
 

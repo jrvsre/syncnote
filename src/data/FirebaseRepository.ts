@@ -13,6 +13,7 @@ import {
   DomainRuleError,
   folderSubtreeIds,
   isFolderTrashed,
+  isNotePinned,
   isNoteTrashed,
   NOTE_LIMITS,
   nextNotePosition,
@@ -27,6 +28,7 @@ import {
   validateMoveFolder,
   validateMoveNote,
   validateNewNote,
+  validateNoteContent,
   validateRestoreFolder,
   validateRestoreNote,
   validateTrashNote,
@@ -67,6 +69,7 @@ function toNoteData(note: Note): StoredRecord {
       end: mark.end,
     })),
     position: note.position,
+    pinned: isNotePinned(note),
     createdAt: note.createdAt,
     updatedAt: note.updatedAt,
   };
@@ -122,12 +125,16 @@ function parseNote(doc: FirestoreDoc): Note {
   if (data.deletedAt != null && !isTimestamp(data.deletedAt)) {
     throw new Error(`Invalid note document: ${doc.id}`);
   }
+  if (data.pinned != null && typeof data.pinned !== "boolean") {
+    throw new Error(`Invalid note document: ${doc.id}`);
+  }
   return {
     id: doc.id,
     folderId: data.folderId as string | null,
     content: data.content,
     marks,
     position: data.position,
+    pinned: data.pinned === true,
     createdAt: data.createdAt,
     updatedAt: data.updatedAt,
     ...(typeof data.deletedAt === "string" ? { deletedAt: data.deletedAt } : {}),
@@ -557,6 +564,10 @@ export class FirebaseRepository implements CloudNotesRepository {
         }
 
         const nextContent = input.content ?? existing.content;
+        const contentRule = validateNoteContent(nextContent, existing.content);
+        if (!contentRule.ok) {
+          throw new DomainRuleError(contentRule.code, contentRule.message);
+        }
         const nextMarks: TextMark[] =
           input.marks !== undefined
             ? normalizeMarks(input.marks, nextContent.length)
@@ -572,6 +583,10 @@ export class FirebaseRepository implements CloudNotesRepository {
           ...existing,
           content: nextContent,
           marks: nextMarks,
+          pinned:
+            typeof input.pinned === "boolean"
+              ? input.pinned
+              : isNotePinned(existing),
           folderId: nextFolderId,
           position:
             input.position ??
@@ -607,11 +622,16 @@ export class FirebaseRepository implements CloudNotesRepository {
       }
 
       const content = input.content ?? "";
+      const contentRule = validateNoteContent(content);
+      if (!contentRule.ok) {
+        throw new DomainRuleError(contentRule.code, contentRule.message);
+      }
       const created: Note = {
         id,
         folderId,
         content,
         marks: input.marks ? normalizeMarks(input.marks, content.length) : [],
+        pinned: input.pinned === true,
         position: input.position ?? nextNotePosition(notes, folderId),
         createdAt: input.createdAt ?? timestamp,
         updatedAt: timestamp,
@@ -843,6 +863,16 @@ export class FirebaseRepository implements CloudNotesRepository {
             "The snapshot contains a note with invalid data.",
           );
         }
+        const contentRule = validateNoteContent(note.content);
+        if (!contentRule.ok) {
+          throw new DomainRuleError(contentRule.code, contentRule.message);
+        }
+        if (note.pinned != null && typeof note.pinned !== "boolean") {
+          throw new DomainRuleError(
+            "INVALID_SAVE",
+            "The snapshot contains a note with an invalid pin.",
+          );
+        }
 
         const marks = parseStoredMarks(note.marks ?? [], note.content.length);
         if (marks === null) {
@@ -880,6 +910,7 @@ export class FirebaseRepository implements CloudNotesRepository {
           data: toNoteData({
             ...note,
             marks: normalizedMarks.get(note.id) ?? [],
+            pinned: isNotePinned(note),
           }),
         });
       }
@@ -921,11 +952,15 @@ export class FirebaseRepository implements CloudNotesRepository {
             "The snapshot contains a note with invalid formatting.",
           );
         }
+        const contentRule = validateNoteContent(note.content);
+        if (!contentRule.ok) {
+          throw new DomainRuleError(contentRule.code, contentRule.message);
+        }
         writes.push({
           type: "set",
           path: this.notesPath,
           id: note.id,
-          data: toNoteData({ ...note, marks }),
+          data: toNoteData({ ...note, marks, pinned: isNotePinned(note) }),
         });
       }
 

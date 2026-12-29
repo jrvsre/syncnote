@@ -29,6 +29,8 @@ import {
   getFolderPath,
   getNotesInFolder,
   isDomainRuleError,
+  isNotePinned,
+  limitNoteContent,
   moveNoteInList,
   planGuestMerge,
   nextNotePosition,
@@ -75,6 +77,8 @@ import { NoteSaveScheduler } from "./note-save-scheduler";
 export const THEME_STORAGE_KEY = "mynotes:theme";
 export const SIDEBAR_STORAGE_KEY = "mynotes:sidebar";
 export const EDITOR_TEXT_SIZE_STORAGE_KEY = "mynotes:editor-text-size";
+export const REMEMBER_LAST_NOTE_STORAGE_KEY = "mynotes:remember-last-note";
+export const LAST_NOTE_STORAGE_KEY = "mynotes:last-note-id";
 export { LANGUAGE_STORAGE_KEY } from "@/lib/i18n";
 
 export type AuthStatus =
@@ -100,6 +104,8 @@ export interface NotesState {
   language: Locale;
   /** Preferred reading/typing size of the note editor (3 steps). */
   editorTextSize: EditorTextSize;
+  /** When true, opening or reloading the site reopens the last selected note. */
+  rememberLastNote: boolean;
   upgradeModal: { reason: UpgradeReason } | null;
   /** Folder currently showing its inline rename input in the sidebar. */
   renamingFolderId: string | null;
@@ -131,6 +137,10 @@ export interface NotesState {
   toggleFolderExpanded: (folderId: string, expanded?: boolean) => void;
   selectFolder: (folderId: string | null) => void;
   selectNote: (noteId: string) => void;
+  /** Returns to the empty home view and clears the open note, folder, and draft. */
+  goHome: () => void;
+  setRememberLastNote: (remember: boolean) => void;
+  toggleNotePin: (noteId: string) => Promise<void>;
 
   /** FAB "+": creates an in-memory blank buffer without touching storage. */
   startNewNote: () => void;
@@ -434,6 +444,62 @@ function persistEditorTextSizePreference(size: EditorTextSize): void {
   }
 }
 
+function readRememberLastNotePreference(): boolean {
+  try {
+    return window.localStorage.getItem(REMEMBER_LAST_NOTE_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function persistRememberLastNotePreference(remember: boolean): void {
+  try {
+    window.localStorage.setItem(
+      REMEMBER_LAST_NOTE_STORAGE_KEY,
+      String(remember),
+    );
+  } catch {
+    // Ignore storage errors for a UI preference.
+  }
+}
+
+function readLastNoteId(): string | null {
+  try {
+    const stored = window.localStorage.getItem(LAST_NOTE_STORAGE_KEY);
+    return stored && stored.length > 0 ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+function persistLastNoteId(noteId: string | null): void {
+  try {
+    if (noteId) window.localStorage.setItem(LAST_NOTE_STORAGE_KEY, noteId);
+    else window.localStorage.removeItem(LAST_NOTE_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors for a UI preference.
+  }
+}
+
+function rememberedSelection(notes: readonly Note[]): {
+  selectedNoteId: string | null;
+  selectedFolderId: string | null;
+  expandedFolderIds?: Record<string, boolean>;
+} {
+  if (!readRememberLastNotePreference()) {
+    return { selectedNoteId: null, selectedFolderId: null };
+  }
+  const lastNoteId = readLastNoteId();
+  const note = lastNoteId
+    ? notes.find((item) => item.id === lastNoteId && !item.deletedAt)
+    : undefined;
+  if (!note) return { selectedNoteId: null, selectedFolderId: null };
+  return {
+    selectedNoteId: note.id,
+    selectedFolderId: note.folderId,
+  };
+}
+
 function applyThemeToDocument(theme: Theme): void {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
@@ -486,6 +552,13 @@ function ruleFailureToUi(
   if (code === "FOLDER_MOVE_CYCLE") {
     return { toastMessage: uiText(locale, "errorFolderMoveCycle") };
   }
+  if (code === "NOTE_CONTENT_TOO_LONG") {
+    return {
+      toastMessage: uiText(locale, "errorNoteContentTooLong", {
+        max: NOTE_LIMITS.MAX_NOTE_CONTENT_LENGTH,
+      }),
+    };
+  }
   return { toastMessage: uiText(locale, "errorInvalidSave") };
 }
 
@@ -509,16 +582,23 @@ function loadedState(
   initial: boolean,
 ): Partial<NotesState> {
   const liveFolders = folders.filter((folder) => !folder.deletedAt);
+  const liveNotes = activeNotes(notes);
   const expandedFolderIds: Record<string, boolean> = {};
   for (const folder of liveFolders) expandedFolderIds[folder.id] = true;
+  const remembered = rememberedSelection(liveNotes);
+  if (remembered.selectedFolderId) {
+    for (const folder of getFolderPath(remembered.selectedFolderId, liveFolders)) {
+      expandedFolderIds[folder.id] = true;
+    }
+  }
 
   const next: Partial<NotesState> = {
     folders: liveFolders,
-    notes: activeNotes(notes),
+    notes: liveNotes,
     trashedNotes: trashedNotes(notes),
     trashedFolders: trashedFolders(folders),
-    selectedNoteId: null,
-    selectedFolderId: null,
+    selectedNoteId: remembered.selectedNoteId,
+    selectedFolderId: remembered.selectedFolderId,
     draft: null,
     expandedFolderIds,
     renamingFolderId: null,
@@ -544,6 +624,7 @@ function loadedState(
         : "light";
     next.sidebarOpen = readSidebarPreference();
     next.editorTextSize = readEditorTextSizePreference();
+    next.rememberLastNote = readRememberLastNotePreference();
     next.language = readLanguagePreference();
     applyLanguageToDocument(next.language);
   }
@@ -912,6 +993,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     theme: "light",
     language: "en",
     editorTextSize: "md",
+    rememberLastNote: false,
     upgradeModal: null,
     renamingFolderId: null,
     user: null,
@@ -1066,6 +1148,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
           ? state.draft
           : null;
 
+      persistLastNoteId(note.id);
       set({
         draft,
         selectedNoteId: note.id,
@@ -1078,6 +1161,59 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         ),
         sidebarOpen: isSmallViewport() ? false : state.sidebarOpen,
       });
+    },
+
+    goHome: () => {
+      const state = get();
+      void pendingEdits.flushAll();
+      set({
+        draft: null,
+        selectedNoteId: null,
+        selectedFolderId: null,
+        renamingFolderId: null,
+        sidebarOpen: isSmallViewport() ? false : state.sidebarOpen,
+      });
+    },
+
+    setRememberLastNote: (remember) => {
+      persistRememberLastNotePreference(remember);
+      const selectedNoteId = get().selectedNoteId;
+      if (remember && selectedNoteId) persistLastNoteId(selectedNoteId);
+      set({ rememberLastNote: remember });
+    },
+
+    toggleNotePin: async (noteId) => {
+      const state = get();
+      const existing = state.notes.find((note) => note.id === noteId);
+      if (!existing) return;
+      const pinned = !isNotePinned(existing);
+      const previous = state.notes;
+      set({
+        notes: state.notes.map((note) =>
+          note.id === noteId ? { ...note, pinned } : note,
+        ),
+      });
+      try {
+        const saved = await requireRepository().saveNote({ id: noteId, pinned });
+        set({
+          notes: get().notes.map((note) =>
+            note.id === noteId ? { ...note, pinned: isNotePinned(saved) } : note,
+          ),
+        });
+      } catch (error: unknown) {
+        set({ notes: previous });
+        if (isDomainRuleError(error)) {
+          const ui = ruleFailureToUi(error.code, get().language);
+          if (ui.toastMessage) toast.error(ui.toastMessage);
+          return;
+        }
+        toast.error(
+          uiText(
+            get().language,
+            state.user ? "toastSaveNoteCloud" : "toastSaveNoteLocal",
+          ),
+        );
+      }
     },
 
     /* -------------------------------- notes -------------------------------- */
@@ -1141,15 +1277,17 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       const draft = state.draft;
       if (!draft) return;
 
+      const limited = limitNoteContent(content, draft.content);
       const nextMarks: TextMark[] =
         marks !== undefined
-          ? normalizeMarks(marks, content.length)
-          : reconcileMarksAfterTextChange(draft.marks, draft.content, content);
+          ? normalizeMarks(marks, limited.length)
+          : reconcileMarksAfterTextChange(draft.marks, draft.content, limited);
       const nextDraft: EphemeralDraft = {
         ...draft,
-        content,
+        content: limited,
         marks: nextMarks,
       };
+      content = limited;
 
       // Keep the buffer in memory while there is no real text yet.
       if (!hasSubstantiveNoteText(content)) {
@@ -1184,11 +1322,13 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         folderId: draft.folderId,
         content,
         marks: nextMarks,
+        pinned: false,
         position: nextNotePosition(state.notes, draft.folderId),
         createdAt: timestamp,
         updatedAt: timestamp,
       };
 
+      persistLastNoteId(note.id);
       set({
         notes: [...state.notes, note],
         draft: null,
@@ -1257,6 +1397,9 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       const state = get();
       const existing = state.notes.find((note) => note.id === noteId);
       if (!existing) return;
+
+      const limited = limitNoteContent(content, existing.content);
+      content = limited;
 
       const nextMarks: TextMark[] =
         marks !== undefined
@@ -1405,6 +1548,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         selectedFolderId: state.selectedFolderId,
       };
 
+      persistLastNoteId(nextSelected);
       set({
         notes: state.notes.filter((item) => item.id !== noteId),
         trashedNotes: [trashed, ...state.trashedNotes],

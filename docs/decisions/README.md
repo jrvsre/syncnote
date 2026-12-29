@@ -37,6 +37,7 @@ previous one (history is not rewritten).
 - [0029 — Show the Vercel host during Google sign-in](0029-authdomain-on-vercel-host.md)
 - [0030 — Verify the email before opening the cloud](0030-email-verification.md)
 - [0031 — App Check on the Firebase client](0031-app-check.md)
+- [0032 — Note length, pins, search, and quick capture](0032-note-length-pin-search-and-quick-capture.md)
 
 > Note: ADR 0005 refines the “no rich HTML” rule from earlier ADRs:
 > the body stays plain text and formatting is stored as `marks` ranges,

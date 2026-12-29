@@ -54,6 +54,8 @@ import type {
 import {
   countWords,
   getFolderPath,
+  limitNoteContent,
+  NOTE_LIMITS,
 } from "@/domain/notes";
 import type { Folder } from "@/domain/notes";
 import {
@@ -968,6 +970,21 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
   ) {
     const element = editorRef.current;
     if (!element) return;
+    const previousContent = contentRef.current;
+    const limited = limitNoteContent(nextContent, previousContent);
+    if (limited !== nextContent) {
+      toast.error(
+        t("errorNoteContentTooLong", {
+          max: NOTE_LIMITS.MAX_NOTE_CONTENT_LENGTH,
+        }),
+      );
+      nextContent = limited;
+      nextMarks = normalizeMarks(nextMarks, nextContent.length);
+      range = {
+        start: Math.min(range.start, nextContent.length),
+        end: Math.min(range.end, nextContent.length),
+      };
+    }
     contentRef.current = nextContent;
     marksRef.current = nextMarks;
     renderEditorDom(element, nextContent, nextMarks);
@@ -1219,7 +1236,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
     }
 
     const composing = composingRef.current || nativeEvent.isComposing;
-    const nextContent = readEditorText(element);
+    let nextContent = readEditorText(element);
     const previousContent = contentRef.current;
     const previousMarks = marksRef.current;
     const before = beforeInputRef.current;
@@ -1255,7 +1272,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
       }
     }
 
-    const nextMarks = edit
+    let nextMarks = edit
       ? applyMarksForEdit(previousMarks, {
           ...edit,
           inheritFormatting: true,
@@ -1267,6 +1284,18 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
           nextContent,
           { insertedMarkTypes: typingMarksRef.current },
         );
+
+    const limited = limitNoteContent(nextContent, previousContent);
+    if (limited !== nextContent) {
+      toast.error(
+        t("errorNoteContentTooLong", {
+          max: NOTE_LIMITS.MAX_NOTE_CONTENT_LENGTH,
+        }),
+      );
+      nextContent = limited;
+      nextMarks = normalizeMarks(nextMarks, nextContent.length);
+      renderEditorDom(element, nextContent, nextMarks);
+    }
 
     const liveSelection = getSelectionOffsets(element) ?? {
       start: nextContent.length,
@@ -1664,6 +1693,14 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
           <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-4 pr-20 sm:pr-24">
             <span className="tabular-nums">
               {words} {words === 1 ? t("word") : t("words")}
+              {content.length >= NOTE_LIMITS.MAX_NOTE_CONTENT_LENGTH - 500
+                ? ` · ${t("charactersLeft", {
+                    count: Math.max(
+                      0,
+                      NOTE_LIMITS.MAX_NOTE_CONTENT_LENGTH - content.length,
+                    ),
+                  })}`
+                : ""}
             </span>
             <span className="hidden sm:inline">
               {t("clipboardHint")}

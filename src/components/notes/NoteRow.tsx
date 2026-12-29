@@ -1,9 +1,9 @@
 "use client";
 
 import { useDraggable, useDroppable } from "@dnd-kit/core";
-import { GripVertical } from "lucide-react";
+import { GripVertical, Pin } from "lucide-react";
 
-import { deriveNoteTitle } from "@/domain/notes";
+import { deriveNoteTitle, isNotePinned } from "@/domain/notes";
 import type { Note } from "@/domain/notes";
 import { cn } from "@/lib/cn";
 import { useI18n } from "@/lib/use-i18n";
@@ -13,14 +13,18 @@ interface NoteRowProps {
   note: Note;
   /** Left padding in pixels so the row follows the folder hierarchy. */
   indent: number;
+  /** Distinguishes the same note when it is listed twice (pinned + folder). */
+  instance?: string;
 }
 
-export function NoteRow({ note, indent }: NoteRowProps) {
+export function NoteRow({ note, indent, instance = "tree" }: NoteRowProps) {
   const selected = useNotesStore(
     (state) => state.selectedNoteId === note.id,
   );
   const selectNote = useNotesStore((state) => state.selectNote);
+  const toggleNotePin = useNotesStore((state) => state.toggleNotePin);
   const { t } = useI18n();
+  const pinned = isNotePinned(note);
 
   const {
     attributes,
@@ -28,12 +32,12 @@ export function NoteRow({ note, indent }: NoteRowProps) {
     setNodeRef: setDragRef,
     isDragging,
   } = useDraggable({
-    id: `note-drag:${note.id}`,
+    id: `note-drag:${instance}:${note.id}`,
     data: { kind: "note", noteId: note.id },
   });
 
   const { setNodeRef: setDropRef, isOver } = useDroppable({
-    id: `note-drop:${note.id}`,
+    id: `note-drop:${instance}:${note.id}`,
     data: { kind: "note", noteId: note.id, folderId: note.folderId },
     disabled: isDragging,
   });
@@ -80,6 +84,29 @@ export function NoteRow({ note, indent }: NoteRowProps) {
           )}
         >
           {title}
+        </button>
+        <button
+          type="button"
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation();
+            void toggleNotePin(note.id);
+          }}
+          aria-label={t(pinned ? "unpinNoteAria" : "pinNoteAria", { title })}
+          title={t(pinned ? "unpinNote" : "pinNote")}
+          aria-pressed={pinned}
+          className={cn(
+            "focus-ring flex size-6 shrink-0 items-center justify-center rounded-md transition-colors",
+            pinned
+              ? "text-accent"
+              : "text-muted opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 hover:text-ink",
+          )}
+        >
+          <Pin
+            className="size-3.5"
+            strokeWidth={pinned ? 2.2 : 1.9}
+            aria-hidden="true"
+          />
         </button>
       </div>
     </div>

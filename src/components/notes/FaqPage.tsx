@@ -18,12 +18,16 @@ const FAQ_ITEMS: { question: MessageKey; answer: MessageKey }[] = [
   { question: "faqMoreSpaceQ", answer: "faqMoreSpaceA" },
   { question: "faqPasswordQ", answer: "faqPasswordA" },
   { question: "faqInstallQ", answer: "faqInstallA" },
+  { question: "faqFindQ", answer: "faqFindA" },
+  { question: "faqQuickQ", answer: "faqQuickA" },
+  { question: "faqLengthQ", answer: "faqLengthA" },
 ];
 
 const FAQ_LIMITS = {
   folders: NOTE_LIMITS.ACCOUNT_MAX_FOLDERS,
   notes: NOTE_LIMITS.ACCOUNT_MAX_NOTES,
   trash: NOTE_LIMITS.ACCOUNT_MAX_TRASH,
+  max: NOTE_LIMITS.MAX_NOTE_CONTENT_LENGTH,
 };
 
 export function FaqPage() {

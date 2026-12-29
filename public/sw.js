@@ -1,6 +1,7 @@
-const CACHE = "syncnote-shell-v1";
+const CACHE = "syncnote-shell-v2";
 const PRECACHE = [
   "/",
+  "/new",
   "/faq",
   "/manifest.webmanifest",
   "/icons/icon-192.png",

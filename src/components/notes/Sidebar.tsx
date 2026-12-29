@@ -12,6 +12,7 @@ import {
   LogOut,
   Moon,
   PanelLeftClose,
+  Search,
   Settings,
   StickyNote,
   Sun,
@@ -29,8 +30,10 @@ import {
   deriveNoteTitle,
   getChildFolders,
   getNotesInFolder,
+  getPinnedNotes,
   NOTE_LIMITS,
   folderSubtreeIds,
+  searchNotes,
   trashRootFolders,
 } from "@/domain/notes";
 import { accountAvatarInitial } from "@/lib/account-avatar";
@@ -260,6 +263,8 @@ function SettingsMenu() {
   const { t, locale } = useI18n();
   const theme = useNotesStore((state) => state.theme);
   const toggleTheme = useNotesStore((state) => state.toggleTheme);
+  const rememberLastNote = useNotesStore((state) => state.rememberLastNote);
+  const setRememberLastNote = useNotesStore((state) => state.setRememberLastNote);
   const user = useNotesStore((state) => state.user);
   const isAdmin = useNotesStore((state) => state.isAdmin);
   const authBusy = useNotesStore((state) => state.authBusy);
@@ -404,6 +409,28 @@ function SettingsMenu() {
                     className={cn(
                       "absolute left-0 top-0.5 size-5 rounded-full bg-white shadow-sm transition-transform",
                       theme === "dark" ? "translate-x-[22px]" : "translate-x-0.5",
+                    )}
+                  />
+                </button>
+              </div>
+              <div className="flex items-center justify-between gap-3 rounded-lg px-2.5 py-2">
+                <span className="text-xs text-ink-soft">{t("rememberLastNote")}</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={rememberLastNote}
+                  aria-label={t("rememberLastNote")}
+                  title={t("rememberLastNote")}
+                  onClick={() => setRememberLastNote(!rememberLastNote)}
+                  className={cn(
+                    "focus-ring relative h-6 w-11 shrink-0 rounded-full transition-colors",
+                    rememberLastNote ? "bg-accent-solid" : "bg-active",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "absolute left-0 top-0.5 size-5 rounded-full bg-white shadow-sm transition-transform",
+                      rememberLastNote ? "translate-x-[22px]" : "translate-x-0.5",
                     )}
                   />
                 </button>
@@ -668,6 +695,9 @@ export function Sidebar() {
   const folders = useNotesStore((state) => state.folders);
   const notes = useNotesStore((state) => state.notes);
   const createFolder = useNotesStore((state) => state.createFolder);
+  const goHome = useNotesStore((state) => state.goHome);
+  const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
 
   const [dragging, setDragging] = useState(false);
   useDndMonitor({
@@ -686,6 +716,21 @@ export function Sidebar() {
     [folders],
   );
   const rootNotes = useMemo(() => getNotesInFolder(notes, null), [notes]);
+  const pinnedNotes = useMemo(() => getPinnedNotes(notes), [notes]);
+  const matchingNotes = useMemo(
+    () => searchNotes(notes, query, t("untitledNote")),
+    [notes, query, t],
+  );
+  const searching = query.trim().length > 0;
+
+  useEffect(() => {
+    function focusSearch() {
+      searchRef.current?.focus();
+      searchRef.current?.select();
+    }
+    window.addEventListener("syncnote:focus-search", focusSearch);
+    return () => window.removeEventListener("syncnote:focus-search", focusSearch);
+  }, []);
 
   const isEmpty = folders.length === 0 && notes.length === 0;
 
@@ -703,7 +748,13 @@ export function Sidebar() {
     >
       <div className="flex h-full w-[min(86vw,320px)] shrink-0 flex-col md:w-[304px]">
         <header className="flex h-14 shrink-0 items-center gap-2 px-3.5">
-          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <button
+            type="button"
+            onClick={goHome}
+            aria-label={t("goHome")}
+            title={t("goHome")}
+            className="focus-ring flex min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left"
+          >
             <AppLogo className="size-8" />
             <div className="min-w-0">
               <p className="truncate text-[14px] font-semibold tracking-tight text-ink">
@@ -713,7 +764,7 @@ export function Sidebar() {
                 {t("tagline")}
               </p>
             </div>
-          </div>
+          </button>
           <button
             type="button"
             onClick={toggleSidebar}
@@ -730,6 +781,24 @@ export function Sidebar() {
         </header>
 
         <div className="shrink-0 px-3 pb-2 pt-1">
+          <label className="relative mb-2 block">
+            <span className="sr-only">{t("searchNotes")}</span>
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted"
+              strokeWidth={1.9}
+              aria-hidden="true"
+            />
+            <input
+              ref={searchRef}
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={t("searchNotes")}
+              aria-label={t("searchNotes")}
+              title={t("searchNotesShortcut")}
+              className="focus-ring h-9 w-full rounded-xl border border-line bg-surface/70 pl-8 pr-3 text-[13px] text-ink placeholder:text-muted"
+            />
+          </label>
           <button
             type="button"
             onClick={() => void createFolder(null)}
@@ -744,6 +813,41 @@ export function Sidebar() {
           aria-label={t("foldersAndNotes")}
           className="thin-scrollbar min-h-0 flex-1 overflow-y-auto px-2 pb-4"
         >
+          {searching ? (
+            matchingNotes.length > 0 ? (
+              matchingNotes.map((note) => (
+                <NoteRow
+                  key={note.id}
+                  note={note}
+                  indent={8}
+                  instance="search"
+                />
+              ))
+            ) : (
+              <p className="px-3 py-4 text-center text-xs text-muted">
+                {t("searchNoResults")}
+              </p>
+            )
+          ) : (
+            <>
+          {pinnedNotes.length > 0 && (
+            <div className="mb-2">
+              <div className="mx-1 mb-1 flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted">
+                <span className="min-w-0 truncate">{t("pinnedNotes")}</span>
+                <span className="ml-auto shrink-0 text-[10px] font-medium tabular-nums tracking-normal">
+                  {pinnedNotes.length}
+                </span>
+              </div>
+              {pinnedNotes.map((note) => (
+                <NoteRow
+                  key={`pinned-${note.id}`}
+                  note={note}
+                  indent={8}
+                  instance="pinned"
+                />
+              ))}
+            </div>
+          )}
           <div
             ref={setRootDropRef}
             className={cn(
@@ -799,6 +903,8 @@ export function Sidebar() {
                 {t("emptySpaceBody")}
               </p>
             </div>
+          )}
+            </>
           )}
         </nav>
 

@@ -5,7 +5,7 @@ one of these items moves forward, update its status here in the same
 change. Loose product pending items stay in `docs/todo.md` and technical
 phases in `docs/roadmap.md`.
 
-Created on **2026-12-27**. Last update: **2026-12-28**.
+Created on **2026-12-27**. Last update: **2026-12-29**.
 
 ## Core idea
 
@@ -39,13 +39,6 @@ only accepts personal providers such as Gmail or Outlook.
 ## Pending
 
 ### Retention
-
-**G7. Quick capture.** A link such as `/new` that opens an empty
-note directly, useful as a bookmark. Change `Ctrl+N`, which Chrome and other browsers
-reserve for opening a new window.
-
-**G8. Search and pinned notes.** With more than a dozen notes, finding them
-matters as much as writing them.
 
 **G9. Task lists.** Checkable boxes that give a concrete reason to
 reopen a note the next day.
@@ -139,6 +132,14 @@ visit, without `mynotes:language`, the interface uses Spanish if the browser ask
 for `es` and English in any other case. If the person already chose a language, that
 preference is kept.
 
+**G7. Quick capture.** Done on 2026-12-29. `/new` opens a blank note.
+The new-note shortcut is Ctrl+Alt+N (Cmd+Option+N on a Mac), because
+browsers reserve Ctrl+N for a new window.
+
+**G8. Search and pinned notes.** Done on 2026-12-29. The sidebar can
+search note titles and bodies, including with Ctrl+K. A pin keeps a note
+in a short list at the top of the sidebar.
+
 ## Discarded
 
 - **Ads.** They contradict the promise of writing without distractions and
@@ -200,4 +201,4 @@ to register `user_type` and `limit_code` as custom dimensions,
 4. Offer Pro to that group with a founder offer and build only what
    they are willing to pay for. (G19–G22)
 
-G7–G11 can be interleaved depending on what returning users ask for.
+G9–G11 can be interleaved depending on what returning users ask for.

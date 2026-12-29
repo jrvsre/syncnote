@@ -12,9 +12,13 @@ import {
   getDescendantFolderIds,
   getFolderPath,
   getNotesInFolder,
+  getPinnedNotes,
   isTrashExpired,
+  limitNoteContent,
   moveNoteInList,
   NOTE_LIMITS,
+  searchNotes,
+  validateNoteContent,
   validateCreateFolder,
   validateFolderName,
   validateMoveFolder,
@@ -530,5 +534,42 @@ describe("title and tree helpers", () => {
       "f5",
     ]);
     expect(getFolderPath(null, folders)).toEqual([]);
+  });
+});
+
+describe("note content, search, and pins", () => {
+  it("caps a note at 20,000 characters and lets an oversized note shrink", () => {
+    expect(NOTE_LIMITS.MAX_NOTE_CONTENT_LENGTH).toBe(20_000);
+    expect(validateNoteContent("x".repeat(20_000))).toEqual({ ok: true });
+    expect(validateNoteContent("x".repeat(20_001))).toMatchObject({
+      ok: false,
+      code: "NOTE_CONTENT_TOO_LONG",
+    });
+    expect(
+      validateNoteContent("x".repeat(20_000), "x".repeat(20_010)),
+    ).toEqual({ ok: true });
+    expect(
+      validateNoteContent("x".repeat(20_011), "x".repeat(20_010)),
+    ).toMatchObject({ ok: false, code: "NOTE_CONTENT_TOO_LONG" });
+    expect(limitNoteContent("abcd", "")).toBe("abcd");
+    expect(limitNoteContent("x".repeat(20_005))).toHaveLength(20_000);
+    expect(limitNoteContent("x".repeat(20_008), "x".repeat(20_010))).toHaveLength(
+      20_008,
+    );
+    expect(limitNoteContent("x".repeat(20_012), "x".repeat(20_010))).toHaveLength(
+      20_010,
+    );
+  });
+
+  it("finds notes by title or body and lists pinned notes first by recency", () => {
+    const notes = [
+      makeNote("a", null, 0, "Shopping list\nmilk"),
+      makeNote("b", null, 1, "Meeting notes"),
+      { ...makeNote("c", null, 2, "Pinned idea"), pinned: true, updatedAt: "2026-01-02T00:00:00.000Z" },
+    ];
+    expect(searchNotes(notes, "milk").map((note) => note.id)).toEqual(["a"]);
+    expect(searchNotes(notes, "MEETING").map((note) => note.id)).toEqual(["b"]);
+    expect(searchNotes(notes, "   ")).toEqual([]);
+    expect(getPinnedNotes(notes).map((note) => note.id)).toEqual(["c"]);
   });
 });

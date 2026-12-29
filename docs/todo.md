@@ -23,23 +23,13 @@ Noted on **2026-12-26**.
 
 Noted on **2026-12-28**.
 
-8. **Home from the logo and the Notes title.** Clicking the icon or
-   the Notes title at the top left returns to the initial view
-   “Your ideas, without noise.”, the same screen
-   that appears when no note or folder is open. It is a
-   quick way to clear whatever is open at that moment.
-9. **Remember the last note.** Add a settings option
-   to remember the last note. If it is selected, opening the site or
-   reloading opens that last note. If it is unselected, the initial view
-   “Your ideas, without noise.” is always shown, both on reload and
-   when visiting the site. It stays unselected by default, matching the
-   current behavior.
 10. **Protection against abusive load (partial).** Password
     sign-up already asks to verify the email, and the rules close the cloud
     until then (ADR 0030). The client can start App Check; still
     missing are creating the key, watching metrics, and enforcing the block in the console
-    (ADR 0031). Still pending are the per-note content cap, quotas
-    in the rules, and a limit on repeated writes. Account quotas
+    (ADR 0031). A note body is capped at 20,000 characters in the domain,
+    the repositories, and `firestore.rules` (ADR 0032). Still pending are
+    quotas in the rules and a limit on repeated writes. Account quotas
     (100 notes, 20 folders, and 100 in the trash) are still validated on the
     client.
 
@@ -58,3 +48,12 @@ Closed on **2026-12-26**.
    the text without `• `. Bullets come only from the format menu (ADR 0015).
 7. **More visible guest quota.** The folder and note bars fill
    with use and pulse when the quota is reached.
+
+Closed on **2026-12-29**.
+
+8. **Home from the logo and the Notes title.** Clicking the icon or
+   the Notes title returns to “Your ideas, without noise.”
+9. **Remember the last note.** Settings can reopen the last note on
+   visit or reload. The option stays off by default.
+11. **Per-note content cap.** A note body is limited to 20,000
+    characters (ADR 0032).

@@ -49,6 +49,7 @@ function note(
     position: 0,
     createdAt: "2026-01-01T10:00:00.000Z",
     updatedAt: "2026-01-01T10:00:00.000Z",
+    pinned: false,
     ...overrides,
   };
 }
@@ -109,6 +110,7 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
         content: "Note",
         marks: [],
         position: 0,
+        pinned: false,
         createdAt: createdNote.createdAt,
         updatedAt: createdNote.updatedAt,
       },
@@ -134,6 +136,7 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
           { type: "code", start: 5, end: 10 },
         ],
         position: 0,
+        pinned: false,
         createdAt: created.createdAt,
         updatedAt: created.updatedAt,
       },
@@ -445,5 +448,36 @@ describe("FirebaseRepository guest snapshot import", () => {
         notes,
       }),
     ).rejects.toMatchObject({ code: "ACCOUNT_NOTE_LIMIT" });
+  });
+
+  it("rejects a note body over the content cap and stores pins", async () => {
+    const repo = createRepo();
+    await expect(
+      repo.saveNote({ content: "x".repeat(NOTE_LIMITS.MAX_NOTE_CONTENT_LENGTH + 1) }),
+    ).rejects.toMatchObject({ code: "NOTE_CONTENT_TOO_LONG" });
+
+    const created = await repo.saveNote({ content: "Cloud note" });
+    expect(created.pinned).toBe(false);
+    const pinned = await repo.saveNote({ id: created.id, pinned: true });
+    expect(pinned.pinned).toBe(true);
+    expect(driver.dump("users/user-1/notes")[created.id]).toMatchObject({
+      pinned: true,
+    });
+  });
+
+  it("reads a legacy note without a pin as unpinned", async () => {
+    const repo = createRepo();
+    await driver.set("users/user-1/notes", "legacy-pin", {
+      folderId: null,
+      content: "Old note",
+      marks: [],
+      position: 0,
+      createdAt: "2026-01-01T10:00:00.000Z",
+      updatedAt: "2026-01-01T10:00:00.000Z",
+    });
+    expect((await repo.getNotes())[0]).toMatchObject({
+      id: "legacy-pin",
+      pinned: false,
+    });
   });
 });

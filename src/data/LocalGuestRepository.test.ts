@@ -320,6 +320,18 @@ describe("LocalGuestRepository", () => {
     expect(await repository.getNotes()).toEqual([]);
     expect(await repository.getTrashedNotes()).toEqual([]);
   });
+
+  it("rejects a note body over the content cap and persists pins", async () => {
+    const repository = makeRepository().repository;
+    await expect(
+      repository.saveNote({ content: "x".repeat(20_001) }),
+    ).rejects.toMatchObject({ code: "NOTE_CONTENT_TOO_LONG" });
+
+    const note = await repository.saveNote({ content: "Keep me" });
+    const pinned = await repository.saveNote({ id: note.id, pinned: true });
+    expect(pinned.pinned).toBe(true);
+    expect((await repository.getNotes())[0]?.pinned).toBe(true);
+  });
 });
 
 const contractStorage = new MemoryStorage();
