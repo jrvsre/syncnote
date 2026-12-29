@@ -20,6 +20,7 @@ const FAQ_ITEMS: { question: MessageKey; answer: MessageKey }[] = [
   { question: "faqInstallQ", answer: "faqInstallA" },
   { question: "faqFindQ", answer: "faqFindA" },
   { question: "faqQuickQ", answer: "faqQuickA" },
+  { question: "faqDictateQ", answer: "faqDictateA" },
   { question: "faqLengthQ", answer: "faqLengthA" },
 ];
 

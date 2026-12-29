@@ -16,7 +16,12 @@ English if dictation used the interface language.
 
 Desktop browsers that expose `SpeechRecognition` or
 `webkitSpeechRecognition` get a Dictate button in the note editor top
-bar. Phones hide the button. The recognized text is inserted at the
+bar. Phones hide the button. Ctrl+Alt+X (Cmd+Option+X on a Mac) starts
+or stops dictation while a note is open. Chrome does not reserve that
+combination, and Ctrl, Alt, and X sit together on the left of the
+keyboard. Holding Control or Alt keeps dictation running until the
+letter arrives, so the same shortcut can start it and stop it.
+The recognized text is inserted at the
 caret as plain text and inherits the active typing marks.
 
 Recognition language is the first `navigator.languages` tag, else

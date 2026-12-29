@@ -118,7 +118,9 @@ const en = {
   undo: "Undo",
   redo: "Redo",
   startDictation: "Dictate",
+  startDictationShortcut: "Dictate (Ctrl+Alt+X)",
   stopDictation: "Stop dictation",
+  stopDictationShortcut: "Stop dictation (Ctrl+Alt+X)",
   dictationUnsupported: "Dictation is not available in this browser.",
   dictationMicDenied:
     "The microphone could not be used. Check the permission and try again.",
@@ -303,6 +305,9 @@ const en = {
   faqQuickQ: "How do I start a blank note quickly?",
   faqQuickA:
     "Open /new, or press Ctrl+Alt+N. Chrome and other browsers reserve Ctrl+N for a new window.",
+  faqDictateQ: "How do I dictate a note on a computer?",
+  faqDictateA:
+    "Open a note and press the microphone, or press Ctrl+Alt+X. Press it again to stop. Phones already offer dictation on the keyboard.",
   faqLengthQ: "Is there a length limit for a note?",
   faqLengthA:
     "Yes. A note can hold up to {max} characters. The editor stops accepting more text at that point.",
@@ -501,7 +506,9 @@ const es: Record<MessageKey, string> = {
   undo: "Deshacer",
   redo: "Rehacer",
   startDictation: "Dictar",
+  startDictationShortcut: "Dictar (Ctrl+Alt+X)",
   stopDictation: "Detener dictado",
+  stopDictationShortcut: "Detener dictado (Ctrl+Alt+X)",
   dictationUnsupported: "El dictado no está disponible en este navegador.",
   dictationMicDenied:
     "No se pudo usar el micrófono. Revisa el permiso e inténtalo de nuevo.",
@@ -689,6 +696,9 @@ const es: Record<MessageKey, string> = {
   faqQuickQ: "¿Cómo empiezo una nota en blanco rápido?",
   faqQuickA:
     "Abre /new, o pulsa Ctrl+Alt+N. Chrome y otros navegadores reservan Ctrl+N para una ventana nueva.",
+  faqDictateQ: "¿Cómo dicto una nota en el computador?",
+  faqDictateA:
+    "Abre una nota y pulsa el micrófono, o pulsa Ctrl+Alt+X. Púlsalo otra vez para detener. En el celular el teclado ya trae dictado.",
   faqLengthQ: "¿Hay un límite de largo para una nota?",
   faqLengthA:
     "Sí. Una nota puede tener hasta {max} caracteres. El editor deja de aceptar más texto en ese punto.",

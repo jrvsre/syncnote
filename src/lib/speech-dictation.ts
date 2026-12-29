@@ -6,6 +6,41 @@
  * `es`; leaving `recognition.lang` unset would force those two languages.
  */
 
+/** Starts or stops desktop dictation. Ctrl and Alt sit next to X. */
+export const DICTATION_SHORTCUT_EVENT = "syncnote:toggle-dictation";
+
+export type DictationShortcutEvent = {
+  ctrlKey: boolean;
+  metaKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+  key: string;
+  repeat?: boolean;
+};
+
+/**
+ * Matches Ctrl+Alt+X, or Cmd+Option+X on a Mac.
+ * The check uses the typed key. When a layout turns a combination into
+ * another character, such as », that key stays available for typing.
+ */
+export function isDictationShortcut(event: DictationShortcutEvent): boolean {
+  if (event.repeat || event.shiftKey || !event.altKey) return false;
+  if (!(event.ctrlKey || event.metaKey)) return false;
+  return event.key.toLowerCase() === "x";
+}
+
+/** True for Control, Alt, Shift, and Meta keydowns that precede a shortcut. */
+export function isModifierOnlyKey(key: string): boolean {
+  return (
+    key === "Control" ||
+    key === "Alt" ||
+    key === "AltGraph" ||
+    key === "Meta" ||
+    key === "Shift" ||
+    key === "OS"
+  );
+}
+
 export type DictationErrorCode =
   | "unsupported"
   | "not-allowed"

@@ -253,8 +253,8 @@ Local storage keys (do not break without a migration):
    dark). Text size (`sm | md | lg`) is a global UI preference
    persisted in `mynotes:editor-text-size`.
    On a computer, Dictate uses the browser speech API and inserts text at
-   the caret. The recognition language is the browser language, not the
-   interface language (ADR 0033).
+   the caret. Ctrl+Alt+X starts or stops it. The recognition language is
+   the browser language, not the interface language (ADR 0033).
 3. **Drag & drop:** notes and folders can be dragged from anywhere on
    the row. `validateMoveNote` → `moveNoteInList` (pure transition that
    recalculates positions) → save only the notes that changed. Folders

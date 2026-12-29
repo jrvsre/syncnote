@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   bindSpeechDictationHandlers,
   dictationLanguageFrom,
+  isDictationShortcut,
+  isModifierOnlyKey,
   isSpeechDictationRunning,
   isSpeechDictationSupported,
   mapSpeechRecognitionError,
@@ -60,6 +62,36 @@ describe("speech dictation", () => {
     expect(dictationLanguageFrom(["  es-CO  "])).toBe("es-CO");
     expect(dictationLanguageFrom(["", "fr-FR"])).toBe("fr-FR");
     expect(dictationLanguageFrom([])).toBe("en-US");
+  });
+
+  it("matches the dictation shortcut and ignores typing keys", () => {
+    const shortcut = {
+      ctrlKey: true,
+      metaKey: false,
+      altKey: true,
+      shiftKey: false,
+      key: "x",
+    };
+    expect(isDictationShortcut(shortcut)).toBe(true);
+    expect(isDictationShortcut({ ...shortcut, key: "X" })).toBe(true);
+    expect(
+      isDictationShortcut({ ...shortcut, ctrlKey: false, metaKey: true }),
+    ).toBe(true);
+    expect(isDictationShortcut({ ...shortcut, altKey: false })).toBe(false);
+    expect(isDictationShortcut({ ...shortcut, shiftKey: true })).toBe(false);
+    expect(isDictationShortcut({ ...shortcut, key: "c" })).toBe(false);
+    expect(isDictationShortcut({ ...shortcut, key: "»" })).toBe(false);
+    expect(isDictationShortcut({ ...shortcut, repeat: true })).toBe(false);
+  });
+
+  it("treats modifier keydowns as holds, not typing", () => {
+    expect(isModifierOnlyKey("Control")).toBe(true);
+    expect(isModifierOnlyKey("Alt")).toBe(true);
+    expect(isModifierOnlyKey("AltGraph")).toBe(true);
+    expect(isModifierOnlyKey("Meta")).toBe(true);
+    expect(isModifierOnlyKey("Shift")).toBe(true);
+    expect(isModifierOnlyKey("x")).toBe(false);
+    expect(isModifierOnlyKey("Escape")).toBe(false);
   });
 
   it("reads navigator languages for dictation", () => {

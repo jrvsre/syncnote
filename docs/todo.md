@@ -53,4 +53,5 @@ Closed on **2026-12-29**.
     characters (ADR 0032).
 12. **Dictation on a computer.** A microphone button in the editor
     writes speech into the open note on desktop. Recognition uses the
-    browser language, not the interface language (ADR 0033).
+    browser language, not the interface language. Ctrl+Alt+X starts or
+    stops dictation (ADR 0033).

@@ -70,6 +70,9 @@ import { cn } from "@/lib/cn";
 import { isMobilePhone } from "@/lib/device";
 import {
   bindSpeechDictationHandlers,
+  DICTATION_SHORTCUT_EVENT,
+  isDictationShortcut,
+  isModifierOnlyKey,
   isSpeechDictationRunning,
   isSpeechDictationSupported,
   prepareDictatedInsert,
@@ -669,6 +672,8 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
     onError: () => {},
     onEnd: () => {},
   });
+  const showDictationButtonRef = useRef(false);
+  const toggleDictationRef = useRef<() => void>(() => {});
   const { t } = useI18n();
 
   const updateDraftContent = useNotesStore((state) => state.updateDraftContent);
@@ -879,6 +884,20 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
     updateDeviceButtons();
     window.addEventListener("resize", updateDeviceButtons);
     return () => window.removeEventListener("resize", updateDeviceButtons);
+  }, []);
+
+  useEffect(() => {
+    function handleDictationShortcut() {
+      if (!showDictationButtonRef.current) return;
+      toggleDictationRef.current();
+    }
+
+    window.addEventListener(DICTATION_SHORTCUT_EVENT, handleDictationShortcut);
+    return () =>
+      window.removeEventListener(
+        DICTATION_SHORTCUT_EVENT,
+        handleDictationShortcut,
+      );
   }, []);
 
   useLayoutEffect(() => {
@@ -1307,6 +1326,9 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
     setDictating(true);
   }
 
+  toggleDictationRef.current = toggleDictation;
+  showDictationButtonRef.current = showDictationButton;
+
   function insertPlainText(
     text: string,
     inheritFormatting: boolean,
@@ -1584,6 +1606,8 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
       haltDictation();
       return;
     }
+    if (isDictationShortcut(event.nativeEvent)) return;
+    if (isModifierOnlyKey(event.key)) return;
     haltDictation();
 
     const modifier = event.ctrlKey || event.metaKey;
@@ -1793,9 +1817,17 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
               type="button"
               onMouseDown={(event) => event.preventDefault()}
               onClick={toggleDictation}
-              aria-label={dictating ? t("stopDictation") : t("startDictation")}
+              aria-label={
+                dictating
+                  ? t("stopDictationShortcut")
+                  : t("startDictationShortcut")
+              }
               aria-pressed={dictating}
-              title={dictating ? t("stopDictation") : t("startDictation")}
+              title={
+                dictating
+                  ? t("stopDictationShortcut")
+                  : t("startDictationShortcut")
+              }
               className={cn(
                 "focus-ring flex size-8 items-center justify-center rounded-lg transition-colors",
                 dictating

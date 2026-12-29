@@ -97,7 +97,7 @@ Real accounts, sync, and migration of local data:
   sync (ADR 0024).
 - Retention measurement with Firebase Analytics (ADR 0026).
 - Desktop dictation in the note editor, using the browser speech
-  language (ADR 0033).
+  language. Ctrl+Alt+X starts or stops it (ADR 0033).
 
 ### Known debt / cleanup candidates
 

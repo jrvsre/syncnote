@@ -7,6 +7,10 @@ import { EmailVerificationGate } from "@/components/auth/EmailVerificationGate";
 import { SuggestionFab } from "@/components/suggestions/SuggestionFab";
 import { AppLogo } from "@/components/ui/AppLogo";
 import { DEFAULT_LOCALE, readLanguagePreference, t } from "@/lib/i18n";
+import {
+  DICTATION_SHORTCUT_EVENT,
+  isDictationShortcut,
+} from "@/lib/speech-dictation";
 import { useI18n } from "@/lib/use-i18n";
 import { useNotesStore } from "@/store/notes-store";
 
@@ -67,6 +71,13 @@ export function NotesApp({
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
+      if (isDictationShortcut(event)) {
+        if (document.querySelector('[role="dialog"]')) return;
+        event.preventDefault();
+        window.dispatchEvent(new Event(DICTATION_SHORTCUT_EVENT));
+        return;
+      }
+
       const modifier = event.ctrlKey || event.metaKey;
       if (!modifier || event.shiftKey) return;
 
