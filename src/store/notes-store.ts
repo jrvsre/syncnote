@@ -77,7 +77,11 @@ export const SIDEBAR_STORAGE_KEY = "mynotes:sidebar";
 export const EDITOR_TEXT_SIZE_STORAGE_KEY = "mynotes:editor-text-size";
 export { LANGUAGE_STORAGE_KEY } from "@/lib/i18n";
 
-export type AuthStatus = "initializing" | "guest" | "authenticated";
+export type AuthStatus =
+  | "initializing"
+  | "guest"
+  | "unverified"
+  | "authenticated";
 export type AuthModalMode = "signin" | "signup" | "reset";
 export type SyncStatus = "guest" | "synced" | "offline";
 
@@ -164,6 +168,8 @@ export interface NotesState {
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signUpWithEmail: (email: string, password: string) => Promise<void>;
   sendPasswordReset: (email: string) => Promise<void>;
+  resendVerificationEmail: () => Promise<void>;
+  confirmEmailVerification: (quiet?: boolean) => Promise<void>;
   signOut: () => Promise<void>;
   keepGuestNotesLocal: () => void;
   uploadFittingGuestNotes: () => Promise<void>;
@@ -188,6 +194,7 @@ let cloudUnsubscribe: (() => void) | null = null;
 let sessionEpoch = 0;
 let hasSession = false;
 let activeUserId: string | null = null;
+let activeEmailVerified: boolean | null = null;
 let currentLoadPromise: Promise<void> | null = null;
 const pendingNoteSaves = new Map<string, number>();
 const seenRemoteFolderIds = new Set<string>();
@@ -245,6 +252,7 @@ export function configureNotesBackend(nextBackend: NotesBackend): void {
   sessionEpoch += 1;
   hasSession = false;
   activeUserId = null;
+  activeEmailVerified = null;
   currentLoadPromise = null;
   activeRepository = null;
   stopCloudSync();
@@ -592,14 +600,64 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     }
   }
 
+  async function loadUnverifiedSession(
+    authUser: AuthUser,
+    epoch: number,
+    signedInNow: boolean,
+  ): Promise<void> {
+    stopCloudSync();
+    const guestRepo = backend.getGuestRepository();
+    activeRepository = guestRepo;
+    const initial = get().authStatus === "initializing";
+
+    try {
+      await guestRepo.purgeExpiredTrash();
+      const [folders, trashedFolderList, notes, trash] = await Promise.all([
+        guestRepo.getFolders(),
+        guestRepo.getTrashedFolders(),
+        guestRepo.getNotes(),
+        guestRepo.getTrashedNotes(),
+      ]);
+      if (epoch !== sessionEpoch) return;
+      set({
+        ...loadedState(
+          [...folders, ...trashedFolderList],
+          [...notes, ...trash],
+          { user: authUser, authStatus: "unverified" },
+          initial,
+        ),
+      });
+    } catch (error) {
+      if (epoch !== sessionEpoch) return;
+      console.error("No se pudieron cargar las notas locales.", error);
+      set({
+        ...loadedState(
+          [],
+          [],
+          { user: authUser, authStatus: "unverified" },
+          initial,
+        ),
+      });
+    }
+
+    if (epoch !== sessionEpoch) return;
+    retention?.accountSession(authUser, { hadCloudData: false, signedInNow });
+  }
+
   async function applyAuthState(authUser: AuthUser | null): Promise<void> {
-    const signedInNow = get().authStatus === "guest";
+    const signedInNow =
+      get().authStatus === "guest" || get().authStatus === "unverified";
     void pendingEdits.flushAll();
     const epoch = ++sessionEpoch;
     if (get().hydrated) set({ hydrated: false });
 
     if (!authUser) {
       await loadGuestSession(epoch);
+      return;
+    }
+
+    if (!authUser.emailVerified) {
+      await loadUnverifiedSession(authUser, epoch, signedInNow);
       return;
     }
 
@@ -822,12 +880,19 @@ export const useNotesStore = create<NotesState>()((set, get) => {
 
   function handleAuthCallback(authUser: AuthUser | null): Promise<void> {
     const nextUid = authUser?.uid ?? null;
+    const nextVerified = authUser ? authUser.emailVerified : null;
     // Ignore duplicate callbacks (e.g. token refreshes for the same user).
-    if (hasSession && nextUid === activeUserId) {
+    // A verified email on the same uid must reload the cloud library.
+    if (
+      hasSession &&
+      nextUid === activeUserId &&
+      nextVerified === activeEmailVerified
+    ) {
       return currentLoadPromise ?? Promise.resolve();
     }
     hasSession = true;
     activeUserId = nextUid;
+    activeEmailVerified = nextVerified;
     const load = applyAuthState(authUser);
     currentLoadPromise = load;
     return load;
@@ -878,6 +943,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
 
         hasSession = false;
         activeUserId = null;
+        activeEmailVerified = null;
         currentLoadPromise = null;
         authUnsubscribe?.();
         bindConnectivity();
@@ -2035,6 +2101,55 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       }
     },
 
+    resendVerificationEmail: async () => {
+      if (get().authBusy || get().authStatus !== "unverified") return;
+      set({ authBusy: true, authError: null, authNotice: null });
+      try {
+        await backend.auth.sendEmailVerification();
+        set({
+          authBusy: false,
+          authNotice: t(get().language, "verificationResent"),
+        });
+      } catch (error: unknown) {
+        set({
+          authBusy: false,
+          authError: getErrorMessage(
+            error,
+            t(get().language, "toastVerificationSend"),
+          ),
+        });
+      }
+    },
+
+    confirmEmailVerification: async (quiet = false) => {
+      if (get().authStatus !== "unverified") return;
+      if (!quiet && get().authBusy) return;
+      if (!quiet) set({ authBusy: true, authError: null, authNotice: null });
+      try {
+        const refreshed = await backend.auth.reloadCurrentUser();
+        if (refreshed) await handleAuthCallback(refreshed);
+        if (get().authStatus === "unverified") {
+          if (!quiet) {
+            set({
+              authBusy: false,
+              authNotice: t(get().language, "verificationStillPending"),
+            });
+          }
+          return;
+        }
+        if (!quiet) set({ authBusy: false });
+      } catch (error: unknown) {
+        if (quiet) return;
+        set({
+          authBusy: false,
+          authError: getErrorMessage(
+            error,
+            t(get().language, "toastVerificationCheck"),
+          ),
+        });
+      }
+    },
+
     signUpWithEmail: async (email, password) => {
       if (get().authBusy) return;
       if (!isAllowedSignupEmail(email)) {
@@ -2189,6 +2304,10 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         return false;
       }
       const user = get().user;
+      if (get().authStatus === "unverified") {
+        toast.error(t(language, "verificationRequired"));
+        return false;
+      }
       try {
         await backend.suggestions.submit({
           topic,

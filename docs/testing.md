@@ -32,6 +32,7 @@ src/lib/clipboard-formatting.test.ts         HTML del portapapeles: serializar y
 src/lib/account-avatar.test.ts               Inicial única del avatar de cuenta
 src/lib/site-metadata.test.ts                Nombre, título y descripción públicos
 src/data/firebase-auth-domain.test.ts        Host de authDomain en producción y fuera de ella
+src/data/firebase-app-check.test.ts          Clave de App Check, proveedor y token de depuración local
 src/data/LocalGuestRepository.test.ts        Persistencia local + límites + migración
 src/data/FirebaseRepository.test.ts          Firestore fake: límites de cuenta, batch, snapshot
 src/data/live-collection-driver.test.ts      Lecturas desde el snapshot en vivo
@@ -106,7 +107,8 @@ Notas:
 | `src/app/manifest.ts` | Manifiesto instalable: nombre, `display` e iconos de 192 y 512 |
 | `src/lib/device.ts` | Detección de teléfono para los botones de deshacer/rehacer |
 | `src/data/MemoryFirestoreDriver.ts` | Infraestructura de tests: no se prueba en aislamiento; replica `list`/`set`/`delete`/`commit` atómico y fallos simulados. |
-| `src/store/notes-store.ts` | Hidratación, borrador efímero (no se persiste vacío), CRUD optimista con rollback, `marks` al materializar/editar/limpiar, tamaño de texto del editor persistido, DnD y reordenado, tema/sidebar persistidos, cupos de invitado, login/logout, recuperación de contraseña, carga de notas de la cuenta, cambios remotos en tiempo real, guardado agrupado, migración local→nube (éxito, fallo, nube con datos y subida parcial), errores de auth y apertura del diálogo de auth desde límites. |
+| `src/store/notes-store.ts` | Hidratación, borrador efímero (no se persiste vacío), CRUD optimista con rollback, `marks` al materializar/editar/limpiar, tamaño de texto del editor persistido, DnD y reordenado, tema/sidebar persistidos, cupos de invitado, login/logout, recuperación de contraseña, verificación de correo (sin migrar ni cargar la nube hasta confirmar), carga de notas de la cuenta, cambios remotos en tiempo real, guardado agrupado, migración local→nube (éxito, fallo, nube con datos y subida parcial), errores de auth y apertura del diálogo de auth desde límites. |
+| `src/data/firebase-app-check.ts` | Sin clave de sitio no hay App Check; en producción se ignora el token de depuración; en localhost se activa. |
 | `src/app/**` | Route handlers, server actions o metadata con lógica propia (`manifest.ts`). Las reglas de notas siguen viviendo en `domain`. |
 
 ## Tests de integración

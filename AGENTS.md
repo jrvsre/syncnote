@@ -72,24 +72,31 @@ Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
   (`src/data/backend.ts`) y en tests un fake determinista.
 - El SDK de `firebase` solo se importa dentro de `src/data/`
  (`firebase-client.ts`, `firebase-auth.ts`, `firebase-analytics.ts`,
- `firestore-web-driver.ts`). En `syncnote-live.vercel.app` el `authDomain`
+ `firebase-app-check.ts`, `firestore-web-driver.ts`). En `syncnote-live.vercel.app` el `authDomain`
  es ese host y `/__/auth/*` se reenvía a Firebase (ADR 0029).
  Componentes, store y dominio nunca lo importan. Con sesión, Firestore
  escucha cambios en tiempo real y guarda una caché local para seguir
- escribiendo sin red.
+ escribiendo sin red. App Check se inicia en `firebase-client.ts` si hay
+ `NEXT_PUBLIC_FIREBASE_APP_CHECK_SITE_KEY`; la aplicación del bloqueo se
+ activa en la consola después de revisar métricas (ADR 0031).
 - Sin sesión el store usa `LocalGuestRepository` (1 carpeta / 2 notas / 2 en
-  papelera). Con sesión usa `FirebaseRepository` (`isGuest: false`; 20 carpetas,
+  papelera). Con sesión y correo verificado usa `FirebaseRepository` (`isGuest: false`; 20 carpetas,
   100 notas en total sin tope por carpeta, 100 en papelera; profundidad 5).
+  Una cuenta con correo sin verificar queda en `authStatus: "unverified"`:
+  no carga la nube ni migra notas de invitado hasta confirmar el correo
+  (ADR 0030).
   Con sesión, las ediciones del editor se agrupan antes de guardarse
   (`src/store/note-save-scheduler.ts`) y se respaldan mientras tanto con
   `PendingEditJournal`.
-- Migración invitado → nube: al iniciar sesión, si la nube está vacía y hay
-  datos locales se importa el snapshot en un único batch atómico y luego se
-  limpia el almacenamiento local; si falla, no se borran los datos locales; si
-  la cuenta ya tiene datos, se pregunta antes de subir las notas de invitado
-  que quepan; lo que exceda un límite se queda en el navegador.
+- Migración invitado → nube: cuando el correo ya está verificado, si la nube
+  está vacía y hay datos locales se importa el snapshot en un único batch
+  atómico y luego se limpia el almacenamiento local; si falla, no se borran
+  los datos locales; si la cuenta ya tiene datos, se pregunta antes de subir
+  las notas de invitado que quepan; lo que exceda un límite se queda en el
+  navegador.
 - `firestore.rules` (versionado en la raíz) es la segunda capa de validación en
-  Firestore: propiedad por `request.auth.uid`, campos permitidos, tipos,
+  Firestore: propiedad por `request.auth.uid`, correo verificado
+  (`request.auth.token.email_verified`), campos permitidos, tipos,
   longitudes, `depth` 1–5 y `createdAt` inmutable en updates. Si cambias una
   regla de dominio que afecte a lo persistido, actualiza `firestore.rules` y
   republica las reglas en Firebase.
@@ -129,7 +136,9 @@ Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
   (Auth + Firestore). Los tests unitarios nunca llaman a Firebase real.
 - En la app, Google usa popup en escritorio y redirect en móvil; email y
   contraseña son el otro método de acceso, con recuperación de contraseña
-  (magic link no se usa por límites del plan Spark).
+  (magic link no se usa por límites del plan Spark). El registro con
+  contraseña envía un enlace de verificación; la nube espera a que el correo
+  quede confirmado.
 - Tests unitarios colocados junto al código con sufijo `*.test.ts`
   (`vitest.config.mts`, entorno `node`). Integración:
   `*.integration.test.ts`. No hay tests de componentes con Testing Library.

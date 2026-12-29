@@ -13,6 +13,7 @@ import type { Firestore } from "firebase/firestore";
 
 import { readLanguagePreference } from "@/lib/i18n";
 
+import { initializeFirebaseAppCheck } from "./firebase-app-check";
 import { resolveFirebaseAuthDomain } from "./firebase-auth-domain";
 
 /**
@@ -67,6 +68,9 @@ let dbInstance: Firestore | null = null;
 export function getFirebaseApp(): FirebaseApp {
   if (!appInstance) {
     appInstance = getApps().length > 0 ? getApp() : initializeApp(readFirebaseConfig());
+    // App Check has to start before Auth or Firestore so later requests carry
+    // a token. A missing site key leaves the current client unchanged.
+    initializeFirebaseAppCheck(appInstance);
   }
   return appInstance;
 }

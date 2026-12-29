@@ -34,14 +34,14 @@ Anotado el **2026-12-28**.
    muestra la vista inicial «Tus ideas, sin ruido», tanto al recargar como
    al visitar el sitio. Por defecto queda deseleccionada, igual que el
    comportamiento actual.
-10. **Protección contra carga abusiva (por estudiar).** Hoy el invitado solo
-    guarda en el navegador (1 carpeta y 2 notas) y la cuenta tiene cupos
-    (100 notas, 20 carpetas y 100 en papelera), pero esos cupos se validan
-    en el cliente. Las reglas de Firestore exigen dueño y forma de los
-    campos, y no el tope de notas ni un tamaño máximo del cuerpo. Tampoco
-    hay un freno de ritmo al crear notas, cuentas o sugerencias. Estudiar
-    un tope de contenido por nota, cupos en las reglas o en servidor, y un
-    límite a escrituras repetidas.
+10. **Protección contra carga abusiva (parcial).** El registro con
+    contraseña ya pide verificar el correo, y las reglas cierran la nube
+    hasta entonces (ADR 0030). El cliente puede iniciar App Check; falta
+    crear la clave, mirar métricas y aplicar el bloqueo en la consola
+    (ADR 0031). Sigue pendiente el tope de contenido por nota, los cupos
+    en las reglas y un límite a escrituras repetidas. Los cupos de cuenta
+    (100 notas, 20 carpetas y 100 en papelera) todavía se validan en el
+    cliente.
 
 ## Hechos
 

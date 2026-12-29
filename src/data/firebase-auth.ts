@@ -1,9 +1,12 @@
 import {
   createUserWithEmailAndPassword,
   deleteUser,
+  getIdToken,
   getRedirectResult,
   GoogleAuthProvider,
-  onAuthStateChanged,
+  onIdTokenChanged,
+  reload,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -31,7 +34,14 @@ function toAuthUser(user: User): AuthUser {
     createdAt: toIso(user.metadata.creationTime),
     lastSignInAt: toIso(user.metadata.lastSignInTime),
     provider: user.providerData[0]?.providerId ?? null,
+    emailVerified: user.emailVerified,
   };
+}
+
+function verificationContinueUrl(): string {
+  return typeof window === "undefined"
+    ? "https://syncnote-live.vercel.app"
+    : window.location.origin;
 }
 
 function isMobileBrowser(): boolean {
@@ -53,7 +63,8 @@ export class FirebaseAuthService implements AuthService {
     const auth = getFirebaseAuth();
 
     // Completes or surfaces errors from a redirect sign-in. The session
-    // itself is delivered by onAuthStateChanged below.
+    // itself is delivered by onIdTokenChanged below. That listener also
+    // fires after the email is verified and the ID token is refreshed.
     void getRedirectResult(auth).catch((error: unknown) => {
       onError?.(
         authErrorMessage(
@@ -63,7 +74,7 @@ export class FirebaseAuthService implements AuthService {
       );
     });
 
-    return onAuthStateChanged(auth, (user) => {
+    return onIdTokenChanged(auth, (user) => {
       listener(user ? toAuthUser(user) : null);
     });
   }
@@ -110,15 +121,64 @@ export class FirebaseAuthService implements AuthService {
   }
 
   async signUpWithEmail(email: string, password: string): Promise<void> {
+    const auth = getFirebaseAuth();
+    auth.languageCode = readLanguagePreference();
     try {
-      await createUserWithEmailAndPassword(
-        getFirebaseAuth(),
+      const credential = await createUserWithEmailAndPassword(
+        auth,
         email.trim(),
         password,
       );
+      try {
+        await sendEmailVerification(credential.user, {
+          url: verificationContinueUrl(),
+        });
+      } catch (error) {
+        // The account already exists. The verification screen can resend.
+        console.error("No se pudo enviar el correo de verificación.", error);
+      }
     } catch (error) {
       throw new Error(
         authErrorMessage(error, t(readLanguagePreference(), "toastSignUp")),
+      );
+    }
+  }
+
+  async sendEmailVerification(): Promise<void> {
+    const auth = getFirebaseAuth();
+    const user = auth.currentUser;
+    if (!user) {
+      throw new Error(t(readLanguagePreference(), "toastVerificationSend"));
+    }
+    auth.languageCode = readLanguagePreference();
+    try {
+      await sendEmailVerification(user, { url: verificationContinueUrl() });
+    } catch (error) {
+      throw new Error(
+        authErrorMessage(
+          error,
+          t(readLanguagePreference(), "toastVerificationSend"),
+        ),
+      );
+    }
+  }
+
+  async reloadCurrentUser(): Promise<AuthUser | null> {
+    const auth = getFirebaseAuth();
+    const user = auth.currentUser;
+    if (!user) return null;
+    try {
+      await reload(user);
+      const refreshed = auth.currentUser;
+      if (!refreshed) return null;
+      await getIdToken(refreshed, true);
+      return toAuthUser(refreshed);
+    } catch (error) {
+      throw new Error(
+        authErrorMessage(
+          error,
+          t(readLanguagePreference(), "toastVerificationCheck"),
+        ),
       );
     }
   }

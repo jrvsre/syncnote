@@ -34,7 +34,10 @@ Cuentas reales, sincronización y migración de datos locales:
   `src/data/`, mediante un `FirestoreDriver` inyectable.
 - Firebase Auth con **Google** (popup en escritorio, redirect en móvil) y
   **correo/contraseña** (login, registro y recuperación de contraseña). Sin
-  magic link (límite del plan Spark).
+  magic link (límite del plan Spark). El registro con contraseña pide
+  confirmar el correo antes de abrir la nube (ADR 0030).
+- El cliente inicia App Check cuando hay clave de sitio. El bloqueo se
+  activa en la consola después de revisar métricas (ADR 0031).
 - `AuthDialog` reemplaza el antiguo modal informativo: `GuestUpgradeModal` y
   la tarjeta de cuenta del sidebar abren el login/registro real. Con sesión, el
   sidebar muestra el usuario; cerrar sesión vive en el menú de configuración
@@ -58,8 +61,9 @@ Cuentas reales, sincronización y migración de datos locales:
 - `deleteFolder` en Firestore borra una carpeta vacía o mueve a la papelera
   una carpeta con notas, en un batch atómico; las mutaciones se serializan.
 - Security Rules versionadas en `firestore.rules` (+ `firebase.json`):
-  propiedad por `request.auth.uid`, campos permitidos, tipos, longitudes,
-  `depth` 1–5 y `createdAt` inmutable en updates. Sin `exists()` ni conteos.
+  propiedad por `request.auth.uid`, correo verificado, campos permitidos,
+  tipos, longitudes, `depth` 1–5 y `createdAt` inmutable en updates. Sin
+  conteos.
 - Tests: suite de contrato reutilizable para `NotesRepository`
   (`notes-repository.contract.ts`), `FirebaseRepository` contra
   `MemoryFirestoreDriver` (incluida la importación del snapshot) y store con

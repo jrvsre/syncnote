@@ -11,10 +11,10 @@ Si algo no encaja en la tabla, probablemente estés mezclando capas: consulta
 | Reglas de negocio, tipos del modelo, límites, validadores, transiciones de estado | `src/domain/` | `src/domain/notes.ts`, `src/domain/formatting.ts` |
 | Contrato de persistencia | `src/data/` | `src/data/notes-repository.ts`, `firestore-driver.ts`, `auth-service.ts` |
 | Implementación de persistencia | `src/data/` | `LocalGuestRepository.ts`, `FirebaseRepository.ts`, `firestore-web-driver.ts` |
-| Integración con SDKs externos (Firebase) | `src/data/` | `firebase-client.ts`, `firebase-auth.ts`, `firebase-auth-domain.ts`, `backend.ts` |
+| Integración con SDKs externos (Firebase) | `src/data/` | `firebase-client.ts`, `firebase-auth.ts`, `firebase-app-check.ts`, `firebase-auth-domain.ts`, `backend.ts` |
 | Estado global, sesión, hidratación, acciones, DnD optimista, tema, toasts | `src/store/` | `src/store/notes-store.ts` |
 | Componentes de la feature de notas | `src/components/notes/` | `NotesApp.tsx`, `Sidebar.tsx`, `Editor.tsx`, `FormattingToolbar.tsx`, `DragProvider.tsx` |
-| Componentes de autenticación | `src/components/auth/` | `AuthDialog.tsx` |
+| Componentes de autenticación | `src/components/auth/` | `AuthDialog.tsx`, `EmailVerificationGate.tsx` |
 | Buzón de sugerencias | `src/components/suggestions/` | `SuggestionFab.tsx` |
 | Administración | `src/components/admin/` | `AdminSuggestionsPage.tsx`, `AdminUsersPage.tsx` |
 | Componentes reutilizables sin lógica de negocio | `src/components/ui/` | `Modal.tsx`, `ConfirmDialog.tsx`, `AppLogo.tsx` |
@@ -126,12 +126,15 @@ Reglas de ubicación:
   - acción destructiva → `ConfirmDialog`.
 - Sesión y auth: `AuthDialog` solo dispara acciones del store
   (`signInWithGoogle`, `signInWithEmail`, `signUpWithEmail`,
-  `sendPasswordReset`). El store expone `user`, `authStatus`, `authBusy`,
-  `authError`, `authNotice` y `openAuthModal`. La tarjeta de cuenta del
-  `Sidebar` muestra el usuario autenticado o el modo invitado. `signOut` se
-  ofrece en el menú de configuración y pide confirmación en ese mismo menú.
+  `sendPasswordReset`). `EmailVerificationGate` usa
+  `confirmEmailVerification`, `resendVerificationEmail` y `signOut`. El
+  store expone `user`, `authStatus`, `authBusy`, `authError`, `authNotice` y
+  `openAuthModal`. La tarjeta de cuenta del `Sidebar` muestra el usuario
+  autenticado o el modo invitado. `signOut` se ofrece en el menú de
+  configuración y pide confirmación en ese mismo menú.
 - Textos de "este navegador" vs "tu cuenta": usa `authStatus === "authenticated"`
-  (o `isGuest`) para elegir el copy; no asumas modo invitado fijo.
+  (o `isGuest`) para elegir el copy; no asumas modo invitado fijo. El correo
+  sin verificar no cuenta como cuenta lista para la nube.
 - No añadas estado global nuevo fuera del store sin justificarlo.
 - El tema se controla con `data-theme="light" | "dark"` en `<html>` y tokens
   semánticos definidos en `src/app/globals.css` (`bg-canvas`, `text-ink`,
@@ -192,7 +195,8 @@ Reglas de ubicación:
 - Con sesión (`authStatus === "authenticated"`) los cupos de invitado no
   aplican; aplican 20 carpetas, 100 notas en total sin tope por carpeta,
   100 en papelera y profundidad 5. Sin sesión, invitado 1 carpeta / 2 notas / 2 en papelera.
-- Migración invitado → nube: si la cuenta está vacía, snapshot en un único
+- Migración invitado → nube: solo después de verificar el correo. Si la
+  cuenta está vacía, snapshot en un único
   batch atómico y `clear()` local solo tras éxito. Si la cuenta ya tiene
   datos, preguntar y subir solo lo que quepa; lo que exceda un límite se
   queda en el navegador. Si falla, conservar lo local y avisar.

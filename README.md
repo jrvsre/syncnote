@@ -43,7 +43,17 @@ Requisitos: Node.js 20.9 o superior y npm.
    `/__/auth/*` a Firebase, para que Google muestre ese dominio.
 5. En **Firestore Database**, crea la base de datos y publica las reglas de
    `firestore.rules` (consola o `firebase deploy --only firestore:rules` con
-   `firebase.json`).
+   `firebase.json`). Vuelve a publicarlas después de este cambio: ahora
+   exigen correo verificado.
+6. En **Authentication** → Templates, el correo de verificación puede
+   quedarse con la plantilla de Firebase. El enlace vuelve a la app.
+7. App Check (después de desplegar el cliente): crea una clave de sitio de
+   reCAPTCHA Enterprise, sin `localhost` en los dominios de producción.
+   Registra la app web en Firebase → Security → App Check. Pon la clave en
+   `NEXT_PUBLIC_FIREBASE_APP_CHECK_SITE_KEY` (Vercel y `.env.local`). Mira
+   las métricas y solo entonces aplica App Check en Authentication y
+   Firestore. En local, registra el token de depuración que imprime la
+   consola del navegador. Sin la clave, App Check no se inicia.
 
 Sin `.env.local`, la app muestra un error claro al intentar inicializar
 Firebase; el modo invitado local sigue funcionando.
@@ -52,7 +62,9 @@ Firebase; el modo invitado local sigue funcionando.
 
 - **Cuentas reales** con Firebase Auth: Google (popup en escritorio, redirect
   en móvil) y correo/contraseña (iniciar sesión, crear cuenta y restablecer
-  la contraseña). Sin magic link por límites del plan Spark.
+  la contraseña). Sin magic link por límites del plan Spark. Crear una
+  cuenta con contraseña envía un enlace; hasta confirmarlo, las notas de
+  invitado siguen en este navegador.
 - **Sincronización en Cloud Firestore** por usuario:
   `users/{uid}/folders/{folderId}` y `users/{uid}/notes/{noteId}`. El SDK de
   Firebase solo se importa dentro de `src/data/`. Con sesión, los cambios de
@@ -117,8 +129,9 @@ src/
   data/firestore-web-driver.ts     Driver real con el SDK de Firestore.
   data/MemoryFirestoreDriver.ts    Driver en memoria para tests.
   data/auth-service.ts             Contrato AuthService/AuthUser.
-  data/firebase-auth.ts            Firebase Auth (Google, email/contraseña, reset).
-  data/firebase-client.ts          Inicialización perezosa de app/auth/db.
+  data/firebase-auth.ts            Firebase Auth (Google, email/contraseña, reset y verificación).
+  data/firebase-client.ts          Inicialización perezosa de app/auth/db y App Check.
+  data/firebase-app-check.ts       App Check con reCAPTCHA; se omite si no hay clave.
   data/auth-errors.ts              Traducción de errores de Firebase Auth.
   data/backend.ts                  Backend inyectable en el store.
   store/notes-store.ts             Estado Zustand: sesión, hidratación, borrador
@@ -126,7 +139,7 @@ src/
   components/notes/                UI: NotesApp, Sidebar, FolderNode, NoteRow,
                                    Editor, FormattingToolbar, DragProvider,
                                    NewNoteFab, modales.
-  components/auth/                 AuthDialog (login/registro y reset).
+  components/auth/                 AuthDialog (login/registro y reset) y la pantalla para confirmar el correo.
   components/ui/                   Modal y ConfirmDialog reutilizables.
   components/pwa/                  Registro del service worker en producción.
   app/                             Layout, página, estilos, favicon, manifiesto e imagen OG.
@@ -159,8 +172,9 @@ con el cupo alcanzado.
 ## Seguridad
 
 - `firestore.rules` restringe lectura/escritura al propietario
-  (`request.auth.uid == userId`), valida campos permitidos, tipos, longitudes,
-  `depth` 1–5 y `createdAt` inmutable en updates. No usa `exists()` ni conteos.
+  (`request.auth.uid == userId`) con correo verificado, valida campos
+  permitidos, tipos, longitudes, `depth` 1–5 y `createdAt` inmutable en
+  updates. No usa conteos.
 - La configuración de Firebase del cliente son claves públicas por diseño; el
   control de acceso está en las reglas.
 - Los tests unitarios nunca tocan Firebase real.

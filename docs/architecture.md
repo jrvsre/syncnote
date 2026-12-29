@@ -12,7 +12,7 @@ contrato `NotesRepository`, nunca con el SDK de Firebase ni con
 src/app/                         Next.js App Router: layout, page, estilos, metadata
       │ renderiza
 src/components/notes/            UI de notas (NotesApp, Sidebar, Editor…)
-src/components/auth/             UI de autenticación (AuthDialog)
+src/components/auth/             UI de autenticación (AuthDialog, EmailVerificationGate)
 src/components/suggestions/      Buzón de sugerencias (FAB y popup)
 src/components/admin/            Páginas de administración (sugerencias y usuarios inactivos)
 src/components/ui/               Primitivos reutilizables (Modal, ConfirmDialog)
@@ -25,7 +25,7 @@ src/data/notes-repository.ts     Contrato NotesRepository (+ GuestRepository, Cl
 src/data/LocalGuestRepository.ts Invitado: localStorage (mynotes:guest:v1)
 src/data/FirebaseRepository.ts   Cuenta: Cloud Firestore vía FirestoreDriver
 src/data/backend.ts              Bundle inyectable: auth + repo invitado + repo nube
-src/data/firebase-*.ts           SDK de Firebase (app, auth) y errores traducidos
+src/data/firebase-*.ts           SDK de Firebase (app, auth, App Check) y errores traducidos
 src/data/firestore-*.ts          Driver de Firestore (web + abstracción)
       │ usa
 src/domain/notes.ts              Tipos, límites, validaciones y transiciones puras
@@ -142,16 +142,19 @@ Implementaciones:
 
 **Security Rules:** versionadas en `firestore.rules` (config `firebase.json`).
 Restringen lectura/escritura al propietario
-(`request.auth.uid == userId`), exigen campos permitidos (`keys().hasOnly`),
+(`request.auth.uid == userId`) con correo verificado
+(`request.auth.token.email_verified`), exigen campos permitidos (`keys().hasOnly`),
 tipos, longitudes, `depth` 1–5, timestamps y `createdAt` inmutable en updates.
 Los límites de profundidad y capacidad se validan en `FirebaseRepository`
 (y en el dominio) como capa de aplicación, sin conteos en las reglas.
 La inactividad se mide con `accountProfiles/{uid}.lastActiveAt`. Las subcolecciones antiguas `meta` y `activity` solo se pueden leer y borrar, para limpiarlas.
-Las sugerencias viven en `suggestions/{id}`: cualquiera puede crear una, y
-solo un administrador puede leerlas o moverlas. El administrador se reconoce
-con un documento `admins/{uid}` creado en la consola; las reglas usan
-`exists()` solo para esa comprobación. El directorio `accountProfiles/{uid}`
-guarda correo, `createdAt` y `lastActiveAt` para listar cuentas inactivas.
+Las sugerencias viven en `suggestions/{id}`: sin sesión se puede crear una
+con remitente vacío; con sesión, el correo tiene que estar verificado.
+Solo un administrador puede leerlas o moverlas. El administrador se reconoce
+con un documento `admins/{uid}` creado en la consola y también necesita el
+correo verificado; las reglas usan `exists()` solo para esa comprobación. El
+directorio `accountProfiles/{uid}` guarda correo, `createdAt` y
+`lastActiveAt` para listar cuentas inactivas.
 
 ## Autenticación y sesión
 
@@ -164,26 +167,37 @@ guarda correo, `createdAt` y `lastActiveAt` para listar cuentas inactivas.
   intercepta `/__/`.
 - `AuthService` (`src/data/auth-service.ts`) abstrae `subscribe`,
   `signInWithGoogle`, `signInWithEmail`, `signUpWithEmail`,
-  `sendPasswordResetEmail`, `signOut`.
+  `sendPasswordResetEmail`, `sendEmailVerification`, `reloadCurrentUser` y
+  `signOut`.
   `FirebaseAuthService` traduce errores de Firebase (`auth-errors.ts`).
   El restablecimiento usa `sendPasswordResetEmail` y muestra el mismo aviso
   exista o no la cuenta, para no revelar correos registrados. El idioma del
-  correo sigue la preferencia de la app.
+  correo sigue la preferencia de la app. El registro con contraseña envía
+  el enlace de verificación (ADR 0030).
+- App Check se inicializa en `firebase-client.ts` antes de Auth y Firestore
+  cuando existe la clave de sitio. Sin esa clave, el cliente no cambia
+  (ADR 0031).
 - Cerrar sesión se pide en el menú de configuración y se confirma en ese
   mismo menú: la lista de opciones se sustituye por el mensaje, con Volver,
   la X y el clic fuera para cancelar.
 - El store mantiene `user`, `authStatus` (`initializing | guest |
-  authenticated`) y el estado del diálogo de auth. El repositorio activo se
-  elige según la sesión: `LocalGuestRepository` sin usuario,
-  `FirebaseRepository(uid)` con usuario.
-- Al cambiar de usuario (login, logout, cambio de cuenta) se incrementa una
-  época de sesión, se descartan cargas antiguas, se corta el listener anterior
-  y se recargan notas/carpetas del repositorio correspondiente.
+  unverified | authenticated`) y el estado del diálogo de auth. El
+  repositorio activo se elige según la sesión: `LocalGuestRepository` sin
+  usuario o con el correo sin verificar, `FirebaseRepository(uid)` cuando el
+  correo ya está verificado.
+- Al cambiar de usuario (login, logout, cambio de cuenta) o al pasar de
+  correo sin verificar a verificado, se incrementa una época de sesión, se
+  descartan cargas antiguas, se corta el listener anterior y se recargan
+  notas/carpetas del repositorio correspondiente. Un refresco de token del
+  mismo usuario y el mismo estado de verificación se ignora.
   `configureNotesBackend()` permite inyectar un backend falso en tests.
+- Con el correo sin verificar, `EmailVerificationGate` pide confirmar el
+  enlace, permite reenviarlo o cerrar la sesión. Las notas de invitado
+  siguen en el navegador.
 
 ## Migración invitado → nube
 
-Al iniciar sesión con un usuario:
+Cuando el correo de la cuenta ya está verificado:
 
 1. Se cargan sus carpetas y notas de Firestore.
 2. Si la nube está vacía y hay datos locales (`dump()`), se llama a

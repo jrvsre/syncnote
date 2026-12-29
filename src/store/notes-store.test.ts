@@ -111,6 +111,7 @@ function createFakeAuth() {
         uid: "google-uid",
         email: "google@example.com",
         displayName: "Google User",
+        emailVerified: true,
       });
     },
     async signInWithEmail(email) {
@@ -119,7 +120,12 @@ function createFakeAuth() {
         failNext = null;
         throw error;
       }
-      setUser({ uid: "email-uid", email, displayName: null });
+      setUser({
+        uid: "email-uid",
+        email,
+        displayName: null,
+        emailVerified: nextSignInVerified,
+      });
     },
     async signUpWithEmail(email) {
       if (failNext) {
@@ -127,7 +133,13 @@ function createFakeAuth() {
         failNext = null;
         throw error;
       }
-      setUser({ uid: "signup-uid", email, displayName: null });
+      verificationSends += 1;
+      setUser({
+        uid: "signup-uid",
+        email,
+        displayName: null,
+        emailVerified: false,
+      });
     },
     async sendPasswordResetEmail(email) {
       if (failNext) {
@@ -136,6 +148,23 @@ function createFakeAuth() {
         throw error;
       }
       lastResetEmail = email;
+    },
+    async sendEmailVerification() {
+      if (failNext) {
+        const error = failNext;
+        failNext = null;
+        throw error;
+      }
+      if (!currentUser) throw new Error("No signed-in user");
+      verificationSends += 1;
+    },
+    async reloadCurrentUser() {
+      if (failNext) {
+        const error = failNext;
+        failNext = null;
+        throw error;
+      }
+      return currentUser;
     },
     async signOut() {
       if (failNext) {
@@ -150,6 +179,9 @@ function createFakeAuth() {
     },
   };
 
+  let nextSignInVerified = true;
+  let verificationSends = 0;
+
   return {
     service,
     setUser,
@@ -158,6 +190,16 @@ function createFakeAuth() {
     },
     lastResetEmail() {
       return lastResetEmail;
+    },
+    verificationSends() {
+      return verificationSends;
+    },
+    setNextSignInVerified(verified: boolean) {
+      nextSignInVerified = verified;
+    },
+    markEmailVerified() {
+      if (!currentUser) return;
+      setUser({ ...currentUser, emailVerified: true });
     },
   };
 }
@@ -224,13 +266,20 @@ function resetStoreState() {
   });
 }
 
-async function freshStore(initialUser: AuthUser | null = null) {
+async function freshStore(
+  initialUser: (Omit<AuthUser, "emailVerified"> & { emailVerified?: boolean }) | null = null,
+) {
   installBrowserStubs();
   dataset.theme = "light";
   style.colorScheme = "light";
   storage.clear();
   ctx = createTestBackend();
-  if (initialUser) ctx.auth.setUser(initialUser);
+  if (initialUser) {
+    ctx.auth.setUser({
+      ...initialUser,
+      emailVerified: initialUser.emailVerified ?? true,
+    });
+  }
   configureNotesBackend(ctx.backend);
   resetStoreState();
   await useNotesStore.getState().hydrate();
@@ -1155,5 +1204,98 @@ describe("cloud accounts and guest migration", () => {
     expect(state.upgradeModal).toBeNull();
     expect(state.authModalOpen).toBe(true);
     expect(state.authModalMode).toBe("signup");
+  });
+
+  it("keeps guest notes local until a new password account confirms its email", async () => {
+    await freshStore();
+    typeNewNote("Nota de invitado");
+    expect(readSnapshot()?.notes).toHaveLength(1);
+
+    await useNotesStore
+      .getState()
+      .signUpWithEmail("ana@gmail.com", "secret12");
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().authStatus).toBe("unverified");
+      expect(useNotesStore.getState().hydrated).toBe(true);
+    });
+
+    expect(useNotesStore.getState().user?.email).toBe("ana@gmail.com");
+    expect(useNotesStore.getState().notes.map((note) => note.content)).toEqual([
+      "Nota de invitado",
+    ]);
+    expect(readSnapshot()?.notes).toHaveLength(1);
+    expect(await ctx.cloudFor("signup-uid").getNotes()).toEqual([]);
+    expect(ctx.auth.verificationSends()).toBe(1);
+
+    ctx.auth.markEmailVerified();
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().authStatus).toBe("authenticated");
+      expect(useNotesStore.getState().hydrated).toBe(true);
+    });
+
+    expect(useNotesStore.getState().notes.map((note) => note.content)).toEqual([
+      "Nota de invitado",
+    ]);
+    expect(readSnapshot()).toBeNull();
+    expect(
+      (await ctx.cloudFor("signup-uid").getNotes()).map((note) => note.content),
+    ).toEqual(["Nota de invitado"]);
+  });
+
+  it("does not load cloud notes for a signed-in account whose email is still unverified", async () => {
+    await freshStore();
+    await ctx.cloudFor("email-uid").saveNote({ content: "Nota de la cuenta" });
+    ctx.auth.setNextSignInVerified(false);
+
+    void useNotesStore.getState().signInWithEmail("ana@example.com", "secret1");
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().authStatus).toBe("unverified");
+      expect(useNotesStore.getState().hydrated).toBe(true);
+    });
+
+    expect(useNotesStore.getState().notes).toEqual([]);
+    expect(useNotesStore.getState().user?.emailVerified).toBe(false);
+
+    await useNotesStore.getState().confirmEmailVerification();
+    expect(useNotesStore.getState().authStatus).toBe("unverified");
+    expect(useNotesStore.getState().authNotice).toBe(
+      "That email is not confirmed yet. Open the link in the message, then try again.",
+    );
+
+    ctx.auth.markEmailVerified();
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().authStatus).toBe("authenticated");
+      expect(useNotesStore.getState().hydrated).toBe(true);
+    });
+    expect(useNotesStore.getState().notes.map((note) => note.content)).toEqual([
+      "Nota de la cuenta",
+    ]);
+  });
+
+  it("resends the confirmation link and can sign out of an unverified session", async () => {
+    await freshStore();
+    typeNewNote("Sigue local");
+    await useNotesStore
+      .getState()
+      .signUpWithEmail("ana@gmail.com", "secret12");
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().authStatus).toBe("unverified");
+    });
+
+    await useNotesStore.getState().resendVerificationEmail();
+    expect(ctx.auth.verificationSends()).toBe(2);
+    expect(useNotesStore.getState().authNotice).toBe(
+      "If the account still needs confirmation, we sent another link.",
+    );
+
+    await useNotesStore.getState().signOut();
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().authStatus).toBe("guest");
+      expect(useNotesStore.getState().hydrated).toBe(true);
+    });
+    expect(useNotesStore.getState().notes.map((note) => note.content)).toEqual([
+      "Sigue local",
+    ]);
+    expect(readSnapshot()?.notes).toHaveLength(1);
   });
 });
