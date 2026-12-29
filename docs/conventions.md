@@ -179,7 +179,7 @@ Reglas de ubicación:
   portapapeles se parsea a texto y `marks`; no se inserta en la nota.
   Sin selección, activar un formato deja ese estilo listo para el siguiente
   texto; «Limpiar formato» sin selección limpia toda la nota.
-- Al eliminar una carpeta, sus notas se conservan en la raíz ("Sin carpeta").
+- Al eliminar una carpeta, sus notas se conservan en la raíz ("Fuera de carpetas").
 - Los límites de negocio viven en `NOTE_LIMITS` (`src/domain/notes.ts`):
   profundidad 5, invitado 1 carpeta / 2 notas / 2 en papelera, cuenta
   20 carpetas / 100 notas en total / 100 en papelera,

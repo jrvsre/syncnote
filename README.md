@@ -91,10 +91,10 @@ Firebase; el modo invitado local sigue funcionando.
   usuario; cerrar sesión pide confirmación en el menú de configuración.
 - **Tema claro/oscuro** persistido y aplicado antes de pintar (sin destello).
 - **Drag & Drop** con `@dnd-kit/core`: arrastra notas a una carpeta, a la zona
-  «Sin carpeta» o sobre otra nota para reordenar. Actualización optimista con
+  «Fuera de carpetas» o sobre otra nota para reordenar. Actualización optimista con
   rollback si el repositorio rechaza el movimiento.
 - **Carpetas**: crear, renombrar en línea y eliminar. Al eliminar una carpeta,
-  sus notas se conservan en «Sin carpeta»; en Firestore se hace en un batch
+  sus notas se conservan en «Fuera de carpetas»; en Firestore se hace en un batch
   atómico.
 - **Límites de negocio** en `src/domain/notes.ts`, revalidados en cada
   repositorio y en las Security Rules (`firestore.rules`).

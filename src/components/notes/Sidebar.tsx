@@ -688,7 +688,6 @@ export function Sidebar() {
   const rootNotes = useMemo(() => getNotesInFolder(notes, null), [notes]);
 
   const isEmpty = folders.length === 0 && notes.length === 0;
-  const showUnfiledHeader = folders.length === 0 || dragging;
 
   return (
     <aside
@@ -745,35 +744,29 @@ export function Sidebar() {
           aria-label={t("foldersAndNotes")}
           className="thin-scrollbar min-h-0 flex-1 overflow-y-auto px-2 pb-4"
         >
-          {showUnfiledHeader && (
-            <div
-              ref={setRootDropRef}
-              className={cn(
-                "mx-1 mb-1 flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[10.5px] font-semibold uppercase tracking-[0.12em] transition-colors",
-                isRootOver
-                  ? "bg-accent-soft text-accent ring-1 ring-inset ring-accent/40"
-                  : "text-muted",
-              )}
-            >
-              <FileText className="size-3" strokeWidth={2} aria-hidden="true" />
-              <span>{t("unfiled")}</span>
-              {dragging ? (
-                <span className="ml-auto text-[10px] font-medium normal-case tracking-normal text-accent">
-                  {t("dropHere")}
+          <div
+            ref={setRootDropRef}
+            className={cn(
+              "mx-1 mb-1 flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[10.5px] font-semibold uppercase tracking-[0.12em] transition-colors",
+              isRootOver
+                ? "bg-accent-soft text-accent ring-1 ring-inset ring-accent/40"
+                : "text-muted",
+            )}
+          >
+            <FileText className="size-3" strokeWidth={2} aria-hidden="true" />
+            <span className="min-w-0 truncate">{t("unfiled")}</span>
+            {dragging ? (
+              <span className="ml-auto shrink-0 text-[10px] font-medium normal-case tracking-normal text-accent">
+                {t("dropHere")}
+              </span>
+            ) : (
+              rootNotes.length > 0 && (
+                <span className="ml-auto shrink-0 text-[10px] font-medium tabular-nums tracking-normal">
+                  {rootNotes.length}
                 </span>
-              ) : (
-                rootNotes.length > 0 && (
-                  <span className="ml-auto text-[10px] font-medium tabular-nums tracking-normal">
-                    {rootNotes.length}
-                  </span>
-                )
-              )}
-            </div>
-          )}
-
-          {!showUnfiledHeader && (
-            <div ref={setRootDropRef} className="hidden" />
-          )}
+              )
+            )}
+          </div>
 
           {rootNotes.map((note) => (
             <NoteRow key={note.id} note={note} indent={28} />
