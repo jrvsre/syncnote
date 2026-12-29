@@ -1,60 +1,60 @@
 # Todo
 
-Backlog de pendientes. Lista viva de cosas por hacer o por estudiar; se irá
-actualizando. El plan por fases vive en `docs/roadmap.md` y el de retención,
-adquisición y monetización en `docs/growth-plan.md`.
+Pending backlog. Living list of things to do or to study; it will keep
+being updated. The phase plan lives in `docs/roadmap.md` and the retention,
+acquisition, and monetization plan lives in `docs/growth-plan.md`.
 
-Cuando un punto se cierre, márcalo como hecho o quítalo. Si se descarta,
-indícalo aquí.
+When an item is closed, mark it done or remove it. If it is discarded,
+say so here.
 
-## Pendientes
+## Pending
 
-Anotados el **2026-12-26**.
+Noted on **2026-12-26**.
 
-4. **Sticky notes (por estudiar).** Valorar notas tipo sticky que se puedan
-   arrastrar por toda la pantalla y agrandar o achicar, visibles aunque se
-   cambie de carpeta o de nota, para dejar un apunte más presente.
-5. **Dictado en computador (por estudiar).** Valorar un botón de dictado que
-   escriba en la nota abierta. Antes de implementarlo, hay que estudiar cómo
-   se elige el idioma: si un visitante, por ejemplo desde India, ya dicta en
-   su idioma porque el sistema o el navegador lo interpretan así, o si depende
-   de cómo se configure aquí (idioma de la app, del documento o de la API de
-   reconocimiento de voz).
+4. **Sticky notes (to study).** Consider sticky-style notes that can be
+   dragged across the screen and resized, visible even when
+   switching folders or notes, so a reminder stays more present.
+5. **Dictation on a computer (to study).** Consider a dictation button that
+   writes into the open note. Before implementing it, study how
+   the language is chosen: whether a visitor, for example from India, already dictates in
+   their language because the system or browser interprets it that way, or whether it depends
+   on how this is configured here (app language, document language, or the speech
+   recognition API).
 
-Anotado el **2026-12-28**.
+Noted on **2026-12-28**.
 
-8. **Inicio desde el logo y el título Notes.** Al hacer clic en el icono o
-   en el título Notes de arriba a la izquierda, volver a la vista inicial
-   «Tus ideas, sin ruido» (o «Your ideas, without noise.»), la misma pantalla
-   que aparece cuando no hay ninguna nota ni carpeta abierta. Es una forma
-   rápida de limpiar lo que esté abierto en ese momento.
-9. **Recordar última nota.** Añadir al menú de configuraciones una opción
-   para recordar la última nota. Si está seleccionada, al abrir el sitio o
-   recargar se abre esa última nota. Si está deseleccionada, siempre se
-   muestra la vista inicial «Tus ideas, sin ruido», tanto al recargar como
-   al visitar el sitio. Por defecto queda deseleccionada, igual que el
-   comportamiento actual.
-10. **Protección contra carga abusiva (por estudiar).** Hoy el invitado solo
-    guarda en el navegador (1 carpeta y 2 notas) y la cuenta tiene cupos
-    (100 notas, 20 carpetas y 100 en papelera), pero esos cupos se validan
-    en el cliente. Las reglas de Firestore exigen dueño y forma de los
-    campos, y no el tope de notas ni un tamaño máximo del cuerpo. Tampoco
-    hay un freno de ritmo al crear notas, cuentas o sugerencias. Estudiar
-    un tope de contenido por nota, cupos en las reglas o en servidor, y un
-    límite a escrituras repetidas.
+8. **Home from the logo and the Notes title.** Clicking the icon or
+   the Notes title at the top left returns to the initial view
+   “Your ideas, without noise.”, the same screen
+   that appears when no note or folder is open. It is a
+   quick way to clear whatever is open at that moment.
+9. **Remember the last note.** Add a settings option
+   to remember the last note. If it is selected, opening the site or
+   reloading opens that last note. If it is unselected, the initial view
+   “Your ideas, without noise.” is always shown, both on reload and
+   when visiting the site. It stays unselected by default, matching the
+   current behavior.
+10. **Protection against abusive load (partial).** Password
+    sign-up already asks to verify the email, and the rules close the cloud
+    until then (ADR 0030). The client can start App Check; still
+    missing are creating the key, watching metrics, and enforcing the block in the console
+    (ADR 0031). Still pending are the per-note content cap, quotas
+    in the rules, and a limit on repeated writes. Account quotas
+    (100 notes, 20 folders, and 100 in the trash) are still validated on the
+    client.
 
-## Hechos
+## Done
 
-Cerrados el **2026-12-26**.
+Closed on **2026-12-26**.
 
-1. **Avatar de invitado y de cuenta.** El invitado muestra la silueta de una
-   persona. Con sesión, el círculo muestra una sola inicial: la primera letra
-   del nombre o, si no hay nombre, la del correo.
-2. **Título de la pestaña.** El `<title>` queda
+1. **Guest and account avatar.** The guest shows a person
+   silhouette. With a session, the circle shows a single initial: the first letter
+   of the name or, if there is no name, of the email.
+2. **Tab title.** The `<title>` is
    `SyncNote — Free Online Notes Taker — Notepad Online`.
-3. **Pista del estado vacío.** Se quitó «You can also use the button or press
-   Ctrl+N».
-6. **Tabulación sin puntos automáticos.** `Tab` y el botón de tabular sangran
-   el texto sin `• `. Los puntos solo salen del menú de formato (ADR 0015).
-7. **Cupo de invitado más visible.** Las barras de carpetas y notas se llenan
-   con el uso y pulsan al llegar al cupo.
+3. **Empty-state hint.** “You can also use the button or press
+   Ctrl+N” was removed.
+6. **Indentation without automatic bullets.** `Tab` and the indent button indent
+   the text without `• `. Bullets come only from the format menu (ADR 0015).
+7. **More visible guest quota.** The folder and note bars fill
+   with use and pulse when the quota is reached.

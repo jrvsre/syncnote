@@ -12,6 +12,11 @@ export interface AuthUser {
   createdAt?: string | null;
   lastSignInAt?: string | null;
   provider?: string | null;
+  /**
+   * True when Firebase considers the email verified. Google accounts usually
+   * arrive verified. Password accounts stay unverified until the link is used.
+   */
+  emailVerified: boolean;
 }
 
 export interface AuthService {
@@ -34,6 +39,13 @@ export interface AuthService {
    * so the UI does not reveal whether the address is registered.
    */
   sendPasswordResetEmail(email: string): Promise<void>;
+  /** Sends another verification link to the signed-in password account. */
+  sendEmailVerification(): Promise<void>;
+  /**
+   * Reloads the current user and refreshes the ID token so a newly verified
+   * email is visible to the session listener and to Firestore rules.
+   */
+  reloadCurrentUser(): Promise<AuthUser | null>;
   signOut(): Promise<void>;
   /** Deletes the signed-in Auth user. Used after a 12-month inactivity wipe. */
   deleteCurrentUser?(): Promise<void>;

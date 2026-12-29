@@ -200,7 +200,7 @@ export class LocalGuestRepository implements GuestRepository {
 
     const folderId = id ?? this.newId();
     if (snapshot.folders.some((folder) => folder.id === folderId)) {
-      throw new DomainRuleError("INVALID_SAVE", "Ya existe una carpeta con ese identificador.");
+      throw new DomainRuleError("INVALID_SAVE", "A folder with that id already exists.");
     }
 
     const parentFolder = parent
@@ -231,7 +231,7 @@ export class LocalGuestRepository implements GuestRepository {
       (folder) => folder.id === id && !isFolderTrashed(folder),
     );
     if (!existing) {
-      throw new DomainRuleError("FOLDER_NOT_FOUND", "La carpeta no existe.");
+      throw new DomainRuleError("FOLDER_NOT_FOUND", "The folder does not exist.");
     }
 
     const updated: Folder = { ...existing, name: name.trim() };
@@ -321,7 +321,7 @@ export class LocalGuestRepository implements GuestRepository {
       if (isNoteTrashed(existing)) {
         throw new DomainRuleError(
           "NOTE_NOT_FOUND",
-          "La nota está en la papelera.",
+          "The note is in the trash.",
         );
       }
       const nextFolderId =
@@ -336,7 +336,7 @@ export class LocalGuestRepository implements GuestRepository {
         ) {
           throw new DomainRuleError(
             "FOLDER_NOT_FOUND",
-            "La carpeta destino no existe.",
+            "The destination folder does not exist.",
           );
         }
       }
@@ -389,20 +389,20 @@ export class LocalGuestRepository implements GuestRepository {
     ) {
       throw new DomainRuleError(
         "FOLDER_NOT_FOUND",
-        "La carpeta destino no existe.",
+        "The destination folder does not exist.",
       );
     }
 
     if (activeNotes(snapshot.notes).length >= NOTE_LIMITS.GUEST_MAX_NOTES) {
       throw new DomainRuleError(
         "GUEST_NOTE_LIMIT",
-        `El modo invitado permite crear hasta ${NOTE_LIMITS.GUEST_MAX_NOTES} notas.`,
+        `Guest mode can create up to ${NOTE_LIMITS.GUEST_MAX_NOTES} notes.`,
       );
     }
 
     const id = input.id ?? this.newId();
     if (snapshot.notes.some((note) => note.id === id)) {
-      throw new DomainRuleError("INVALID_SAVE", "Ya existe una nota con ese identificador.");
+      throw new DomainRuleError("INVALID_SAVE", "A note with that id already exists.");
     }
 
     const content = input.content ?? "";
@@ -459,7 +459,7 @@ export class LocalGuestRepository implements GuestRepository {
     });
     if (!rule.ok) throw new DomainRuleError(rule.code, rule.message);
     if (!existing) {
-      throw new DomainRuleError("NOTE_NOT_FOUND", "La nota ya no está en la papelera.");
+      throw new DomainRuleError("NOTE_NOT_FOUND", "The note is no longer in the trash.");
     }
 
     const folderId = restoreNoteFolderId(snapshot.folders, existing);

@@ -31,7 +31,7 @@ function makeFolder(
   parentId: string | null,
   depth: number,
 ): Folder {
-  return { id, name: `Carpeta ${id}`, parentId, depth, createdAt: NOW };
+  return { id, name: `Folder ${id}`, parentId, depth, createdAt: NOW };
 }
 
 function makeNote(
@@ -93,7 +93,7 @@ describe("folder validators", () => {
     expect(
       validateCreateFolder({
         folders,
-        name: "Otra",
+        name: "Other",
         parentId: null,
         isGuest: true,
       }),
@@ -105,7 +105,7 @@ describe("folder validators", () => {
     expect(
       validateCreateFolder({
         folders,
-        name: "Otra",
+        name: "Other",
         parentId: null,
         isGuest: false,
       }),
@@ -120,7 +120,7 @@ describe("folder validators", () => {
     expect(
       validateCreateFolder({
         folders,
-        name: "Otra",
+        name: "Other",
         parentId: null,
         isGuest: false,
       }),
@@ -151,7 +151,7 @@ describe("folder validators", () => {
     expect(
       validateCreateFolder({
         folders: [],
-        name: "Hija",
+        name: "Child",
         parentId: "missing",
         isGuest: false,
       }),
@@ -312,7 +312,7 @@ describe("applyFolderDeletion", () => {
       makeFolder("keep", null, 1),
     ];
     const notes: Note[] = [
-      makeNote("root", null, 0, "ya en raíz"),
+      makeNote("root", null, 0, "already at root"),
       makeNote("n1", "a", 0, "en a"),
       makeNote("n2", "b", 0, "en b"),
       makeNote("n3", "keep", 0, "en keep"),
@@ -458,9 +458,9 @@ describe("guest merge plan", () => {
   it("imports loose guest notes while the destination still has room", () => {
     const plan = planGuestMerge(
       [],
-      [makeNote("cloud", null, 0, "Cuenta")],
+      [makeNote("cloud", null, 0, "Account")],
       [],
-      [makeNote("guest", null, 0, "Invitado")],
+      [makeNote("guest", null, 0, "Guest")],
     );
     expect(plan.notes.map((item) => item.id)).toEqual(["guest"]);
     expect(plan.leftoverNotes).toEqual([]);
@@ -501,12 +501,12 @@ describe("guest merge plan", () => {
 
 describe("title and tree helpers", () => {
   it("derives the title from the first non-empty line", () => {
-    expect(deriveNoteTitle("\n\n  Comprar pan  \nOtra línea")).toBe(
-      "Comprar pan",
+    expect(deriveNoteTitle("\n\n  Buy bread  \nAnother line")).toBe(
+      "Buy bread",
     );
-    expect(deriveNoteTitle("   \n\n")).toBe("Nota sin título");
-    expect(deriveNoteTitle("• \n• Comprar pan")).toBe("Comprar pan");
-    expect(deriveNoteTitle("\t\n\tComprar pan")).toBe("Comprar pan");
+    expect(deriveNoteTitle("   \n\n")).toBe("Untitled note");
+    expect(deriveNoteTitle("• \n• Buy bread")).toBe("Buy bread");
+    expect(deriveNoteTitle("\t\n\tBuy bread")).toBe("Buy bread");
   });
 
   it("caps titles at 120 characters with an ellipsis", () => {

@@ -34,7 +34,7 @@ const en = {
   newFolder: "New folder",
   foldersAndNotes: "Folders and notes",
   sidebarPanel: "Folders and notes panel",
-  unfiled: "No folder",
+  unfiled: "Outside folders",
   dropHere: "Drop here",
   emptySpaceTitle: "Your space is empty",
   emptySpaceBody: "Create a folder or tap + to write your first note.",
@@ -180,7 +180,8 @@ const en = {
   gotIt: "Got it",
   signUpTitle: "Create your account",
   signInTitle: "Sign in",
-  signUpBody: "Save your notes in the cloud and open them from any device.",
+  signUpBody:
+    "Save your notes in the cloud and open them from any device. We will send a link to confirm your email.",
   signInBody: "Sign in to access your notes on this and other devices.",
   signIn: "Sign in",
   signUp: "Create account",
@@ -200,10 +201,22 @@ const en = {
   backToSignIn: "Back to sign in",
   passwordResetSent:
     "If an account exists for that email, we sent a reset link.",
+  verifyEmailTitle: "Confirm your email",
+  verifyEmailBody:
+    "Confirm {email} before this account can open cloud notes. Open the link in your inbox, then come back here. Guest notes stay in this browser until the email is confirmed.",
+  verifyEmailCheck: "I already confirmed",
+  verifyEmailResend: "Send the link again",
+  verifyEmailSignOut: "Use another account",
+  verificationResent: "If the account still needs confirmation, we sent another link.",
+  verificationStillPending:
+    "That email is not confirmed yet. Open the link in the message, then try again.",
+  verificationRequired: "Confirm your email before sending a suggestion from this account.",
+  toastVerificationSend: "Could not send the confirmation email.",
+  toastVerificationCheck: "Could not check whether the email is confirmed.",
   signUpMigrate:
-    "If you have guest notes in this browser, they will be uploaded to your account automatically.",
+    "If you have guest notes in this browser, they upload after you confirm your email.",
   signInMigrate:
-    "If this account has no notes yet, your guest notes are uploaded when you sign in. If the account already has notes, you can choose whether to upload the guest notes that fit.",
+    "If this account has no notes yet, guest notes upload once the email is confirmed. If the account already has notes, you can choose whether to upload the guest notes that fit.",
   alreadyHaveAccountQuestion: "Already have an account?",
   noAccountQuestion: "Don't have an account yet?",
   createOneFree: "Create one for free",
@@ -373,7 +386,7 @@ const es: Record<MessageKey, string> = {
   newFolder: "Nueva carpeta",
   foldersAndNotes: "Carpetas y notas",
   sidebarPanel: "Panel de carpetas y notas",
-  unfiled: "Sin carpeta",
+  unfiled: "Fuera de carpetas",
   dropHere: "Soltar aquí",
   emptySpaceTitle: "Tu espacio está vacío",
   emptySpaceBody:
@@ -522,7 +535,7 @@ const es: Record<MessageKey, string> = {
   signUpTitle: "Crea tu cuenta",
   signInTitle: "Inicia sesión",
   signUpBody:
-    "Guarda tus notas en la nube y accede a ellas desde cualquier dispositivo.",
+    "Guarda tus notas en la nube y accede a ellas desde cualquier dispositivo. Te enviaremos un enlace para confirmar tu correo.",
   signInBody: "Entra para acceder a tus notas desde este y otros dispositivos.",
   signIn: "Iniciar sesión",
   signUp: "Crear cuenta",
@@ -542,10 +555,24 @@ const es: Record<MessageKey, string> = {
   backToSignIn: "Volver a iniciar sesión",
   passwordResetSent:
     "Si existe una cuenta con ese correo, enviamos un enlace para restablecer la contraseña.",
+  verifyEmailTitle: "Confirma tu correo",
+  verifyEmailBody:
+    "Confirma {email} antes de que esta cuenta abra las notas en la nube. Abre el enlace del correo y vuelve aquí. Las notas de invitado se quedan en este navegador hasta que el correo quede confirmado.",
+  verifyEmailCheck: "Ya lo confirmé",
+  verifyEmailResend: "Enviar el enlace otra vez",
+  verifyEmailSignOut: "Usar otra cuenta",
+  verificationResent:
+    "Si la cuenta todavía necesita confirmación, enviamos otro enlace.",
+  verificationStillPending:
+    "Ese correo todavía no está confirmado. Abre el enlace del mensaje y vuelve a intentarlo.",
+  verificationRequired:
+    "Confirma tu correo antes de enviar una sugerencia desde esta cuenta.",
+  toastVerificationSend: "No se pudo enviar el correo de confirmación.",
+  toastVerificationCheck: "No se pudo comprobar si el correo está confirmado.",
   signUpMigrate:
-    "Si tienes notas en modo invitado en este navegador, se subirán a tu cuenta automáticamente.",
+    "Si tienes notas en modo invitado en este navegador, se subirán cuando confirmes el correo.",
   signInMigrate:
-    "Si esta cuenta aún no tiene notas, tus notas de invitado se suben al entrar. Si la cuenta ya tiene notas, puedes elegir si subir las notas de invitado que quepan.",
+    "Si esta cuenta aún no tiene notas, las de invitado se suben cuando el correo quede confirmado. Si la cuenta ya tiene notas, puedes elegir si subir las notas de invitado que quepan.",
   alreadyHaveAccountQuestion: "¿Ya tienes cuenta?",
   noAccountQuestion: "¿Aún no tienes cuenta?",
   createOneFree: "Crea una gratis",

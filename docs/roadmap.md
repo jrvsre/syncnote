@@ -1,149 +1,153 @@
 # Roadmap
 
-Estado y dirección del proyecto. Última actualización: **Fase 2 implementada**
-(Firebase Auth + Cloud Firestore, hosting en Vercel) y PWA instalable de la
-Fase 3.
+Project status and direction. Last update: **Phase 2 implemented**
+(Firebase Auth + Cloud Firestore, hosting on Vercel) and the installable PWA from
+Phase 3.
 
-## Fase 1 — MVP web local (cerrada)
+## Phase 1 — Local web MVP (closed)
 
-App 100 % cliente, sin backend ni registro; se conserva como modo invitado:
+100% client app, with no backend or sign-up; kept as guest mode:
 
-- Panel lateral colapsable con árbol de carpetas y notas; drawer en móvil.
-- Editor de texto plano con borrador efímero en memoria (nada se persiste
-  hasta el primer carácter real).
-- Copiar/pegar en texto plano (solo `text/plain`).
-- Tema claro/oscuro persistido y aplicado antes del primer pintado.
-- Drag & drop con `@dnd-kit/core` y actualización optimista con rollback.
-- Carpetas: crear, renombrar en línea, eliminar (las notas pasan a "Sin
-  carpeta").
-- Límites: 5 niveles de profundidad, 3 notas por carpeta, nombre 80 chars,
-  título 120 chars; invitado: 1 carpeta, 2 notas y 2 en papelera.
-- Modo invitado en `localStorage` (`mynotes:guest:v1`) con `dump` /
+- Collapsible sidebar with a folder and note tree; drawer on mobile.
+- Plain-text editor with an ephemeral in-memory draft (nothing is persisted
+  until the first real character).
+- Copy/paste as plain text (`text/plain` only).
+- Light/dark theme persisted and applied before the first paint.
+- Drag & drop with `@dnd-kit/core` and optimistic updates with rollback.
+- Folders: create, rename inline, delete (notes move to “Outside
+  folders”).
+- Limits: 5 nesting levels, 3 notes per folder, name 80 chars,
+  title 120 chars; guest: 1 folder, 2 notes, and 2 in the trash.
+- Guest mode in `localStorage` (`mynotes:guest:v1`) with `dump` /
   `bulkInsert` / `clear`.
-- Toasts con Sonner, confirmaciones de borrado, atajos `Ctrl/Cmd + N` y
-  `Escape`.
-- Tests Vitest de dominio, repositorio local y store.
+- Sonner toasts, delete confirmations, `Ctrl/Cmd + N` and
+  `Escape` shortcuts.
+- Vitest tests for domain, local repository, and store.
 
-## Fase 2 — Firebase: Auth + Cloud Firestore (actual, implementada)
+## Phase 2 — Firebase: Auth + Cloud Firestore (current, implemented)
 
-Cuentas reales, sincronización y migración de datos locales:
+Real accounts, sync, and migration of local data:
 
-- `FirebaseRepository` implementa `NotesRepository` sobre Cloud Firestore con
-  datos por usuario (`users/{uid}/folders/{folderId}` y
-  `users/{uid}/notes/{noteId}`). El SDK de Firebase solo se importa en
-  `src/data/`, mediante un `FirestoreDriver` inyectable.
-- Firebase Auth con **Google** (popup en escritorio, redirect en móvil) y
-  **correo/contraseña** (login, registro y recuperación de contraseña). Sin
-  magic link (límite del plan Spark).
-- `AuthDialog` reemplaza el antiguo modal informativo: `GuestUpgradeModal` y
-  la tarjeta de cuenta del sidebar abren el login/registro real. Con sesión, el
-  sidebar muestra el usuario; cerrar sesión vive en el menú de configuración
-  y pide confirmación dentro del mismo menú, sin un diálogo a pantalla
-  completa.
-- Invitados y cuentas pueden enviar sugerencias. El administrador las revisa
-  en `/admin/suggestions` y ve solo las cuentas inactivas 12 meses en
+- `FirebaseRepository` implements `NotesRepository` on Cloud Firestore with
+  per-user data (`users/{uid}/folders/{folderId}` and
+  `users/{uid}/notes/{noteId}`). The Firebase SDK is imported only in
+  `src/data/`, through an injectable `FirestoreDriver`.
+- Firebase Auth with **Google** (popup on desktop, redirect on mobile) and
+  **email/password** (sign-in, sign-up, and password recovery). No
+  magic link (Spark plan limit). Password sign-up asks to
+  confirm the email before opening the cloud (ADR 0030).
+- The client starts App Check when a site key is present. Enforcement is
+  turned on in the console after reviewing metrics (ADR 0031).
+- `AuthDialog` replaces the old informational modal: `GuestUpgradeModal` and
+  the sidebar account card open real sign-in/sign-up. With a session, the
+  sidebar shows the user; sign-out lives in the settings menu
+  and asks for confirmation inside that same menu, without a full-screen
+  dialog.
+- Guests and accounts can send suggestions. The administrator reviews them
+  at `/admin/suggestions` and sees only accounts inactive for 12 months at
   `/admin/users`.
-- Backend inyectado en el store (`configureNotesBackend()` /
-  `createFirebaseBackend()`): el repositorio activo cambia entre
-  `LocalGuestRepository` (sin sesión) y `FirebaseRepository(uid)` (con sesión).
-- Cuentas autenticadas: 20 carpetas, 100 notas en total sin tope por carpeta,
-  100 en papelera y profundidad 5 (ADR 0025). El invitado conserva 1 carpeta / 2 notas / 2 en papelera.
-- Interfaz en inglés por defecto, con español seleccionable desde
-  Configuración. El tema claro/oscuro también vive en ese menú.
-- Migración invitado → nube: si la cuenta está vacía, `importGuestSnapshot()`
-  escribe todo en un único batch atómico con los ids originales y solo
-  entonces se limpia lo local. Si falla, se conservan los datos locales. Si la
-  nube ya tiene datos, se pregunta si subir lo que quepa; el resto permanece
-  en el navegador hasta cerrar sesión.
-- `deleteFolder` en Firestore borra una carpeta vacía o mueve a la papelera
-  una carpeta con notas, en un batch atómico; las mutaciones se serializan.
-- Security Rules versionadas en `firestore.rules` (+ `firebase.json`):
-  propiedad por `request.auth.uid`, campos permitidos, tipos, longitudes,
-  `depth` 1–5 y `createdAt` inmutable en updates. Sin `exists()` ni conteos.
-- Tests: suite de contrato reutilizable para `NotesRepository`
-  (`notes-repository.contract.ts`), `FirebaseRepository` contra
-  `MemoryFirestoreDriver` (incluida la importación del snapshot) y store con
-  backend fake (login, logout, límites, migración, errores).
-- Configuración de cliente por variables públicas `NEXT_PUBLIC_FIREBASE_*`
-  (plantilla en `.env.example`). Hosting en Vercel.
-- **Formato inline en el editor** (disponible para todos los usuarios, sin
-  gating): negrita, cursiva, subrayado, resaltado, código en línea y limpiar
-  formato. Con selección se aplica al texto marcado; sin selección, el formato
-  queda activo para lo que se escriba después. Sin selección, «Limpiar
-  formato» limpia toda la nota. Tamaño de texto en 3 pasos
-  (`sm | md | lg`) persistido en `mynotes:editor-text-size`. El cuerpo sigue
-  siendo texto plano; el formato se guarda como rangos `marks` en la nota
-  (ADR 0005 y 0006) y el resaltado cambia por tema (amarillo pastel en claro,
-  menta pastel en oscuro). `firestore.rules` admite `marks` (lista ≤ 2000).
-  Copiar y pegar conservan negrita, cursiva, subrayado, resaltado y código
-  en ambos sentidos, también al traer texto desde Slack (ADR 0008, 0009 y 0010).
-  Si Slack en iPhone copia el código entre acentos graves, el pegado quita
-  esos acentos y aplica la marca `code`.
-- Arrastrar notas y carpetas desde cualquier parte de la fila del panel
-  lateral. Las carpetas se pueden soltar en otra carpeta o en la raíz.
-- Papelera: al eliminar una nota se conserva 10 días, se puede restaurar o
-  vaciar en cualquier momento, y pasado ese plazo se borra sola.
-  La tabulación es por párrafo: `Tab`, `Shift+Tab` y el botón de tabular
-  sangran o desangran el texto con un tabulador, sin puntos. Los puntos `• `
-  solo aparecen desde el menú de formato.
-- Cuentas: listeners en tiempo real y caché offline de Firestore (ADR 0016).
-  Un cambio en un dispositivo aparece en los demás sin recargar. Sin red, la
-  cuenta guarda en el dispositivo y sincroniza al volver la conexión.
-- Guardado agrupado de ediciones y validaciones desde la sincronización en
-  tiempo real (ADR 0024).
-- Medición de retención con Firebase Analytics (ADR 0026).
+- Backend injected into the store (`configureNotesBackend()` /
+  `createFirebaseBackend()`): the active repository switches between
+  `LocalGuestRepository` (no session) and `FirebaseRepository(uid)` (with a session).
+- Signed-in accounts: 20 folders, 100 notes in total with no per-folder cap,
+  100 in the trash, and depth 5 (ADR 0025). The guest keeps 1 folder / 2 notes / 2 in the trash.
+- Interface in English by default, with Spanish selectable from
+  Settings. Light/dark theme also lives in that menu.
+- Guest → cloud migration: if the account is empty, `importGuestSnapshot()`
+  writes everything in a single atomic batch with the original ids and only
+  then is local data cleared. If it fails, local data is kept. If the
+  cloud already has data, it asks whether to upload what fits; the rest stays
+  in the browser until sign-out.
+- `deleteFolder` in Firestore deletes an empty folder or moves a
+  folder with notes to the trash, in an atomic batch; mutations are serialized.
+- Security Rules versioned in `firestore.rules` (+ `firebase.json`):
+  ownership by `request.auth.uid`, verified email, allowed fields,
+  types, lengths, `depth` 1–5, and immutable `createdAt` on updates. No
+  counts.
+- Tests: reusable contract suite for `NotesRepository`
+  (`notes-repository.contract.ts`), `FirebaseRepository` against
+  `MemoryFirestoreDriver` (including snapshot import), and store with a
+  fake backend (login, logout, limits, migration, errors).
+- Client config through public `NEXT_PUBLIC_FIREBASE_*` variables
+  (template in `.env.example`). Hosting on Vercel.
+- **Inline formatting in the editor** (available to every user, no
+  gating): bold, italic, underline, highlight, inline code, and clear
+  formatting. With a selection it applies to the marked text; without a selection, the format
+  stays active for what is typed next. Without a selection, “Clear
+  formatting” clears the whole note. Text size in 3 steps
+  (`sm | md | lg`) persisted in `mynotes:editor-text-size`. The body stays
+  plain text; formatting is stored as `marks` ranges on the note
+  (ADR 0005 and 0006) and highlight changes by theme (pastel yellow in light,
+  pastel mint in dark). `firestore.rules` allows `marks` (list ≤ 2000).
+  Copy and paste keep bold, italic, underline, highlight, and code
+  both ways, including when bringing text from Slack (ADR 0008, 0009, and 0010).
+  If Slack on iPhone copies code between backticks, paste strips
+  those marks and applies the `code` mark.
+- Drag notes and folders from anywhere on the sidebar
+  row. Folders can be dropped into another folder or at the root.
+- Trash: deleting a note keeps it for 10 days, it can be restored or
+  emptied at any time, and after that deadline it is deleted on its own.
+  Indentation is per paragraph: `Tab`, `Shift+Tab`, and the indent button
+  indent or outdent the text with a tab, without bullets. `• ` bullets
+  appear only from the format menu.
+- Accounts: realtime listeners and Firestore offline cache (ADR 0016).
+  A change on one device appears on the others without a reload. Without a network, the
+  account saves on the device and syncs when the connection returns.
+- Batched edit saves and validations from realtime
+  sync (ADR 0024).
+- Retention measurement with Firebase Analytics (ADR 0026).
 
-### Deuda conocida / candidatos a limpieza
+### Known debt / cleanup candidates
 
-- No hay tests de componentes (ver `docs/testing.md`).
-- Los cupos se validan en el cliente. Antes de cobrar hará falta validarlos
-  en servidor o en las reglas de Firestore.
-- Si dos dispositivos editan la misma nota a la vez, gana el `updatedAt` más
-  reciente; no hay fusión carácter a carácter.
-- La app desplegada necesita que el dominio de Vercel esté en Firebase Auth →
-  Authorized domains y que los proveedores Google/Email estén activados.
-  El cliente OAuth web también necesita
+- There are no component tests (see `docs/testing.md`).
+- Quotas are validated on the client. Before charging, they will need to be
+  validated on the server or in Firestore rules.
+- If two devices edit the same note at once, the more recent
+  `updatedAt` wins; there is no character-by-character merge.
+- The deployed app needs the Vercel domain in Firebase Auth →
+  Authorized domains and the Google/Email providers enabled.
+  The web OAuth client also needs
   `https://syncnote-live.vercel.app/__/auth/handler` (ADR 0029).
 
-## Fase 3 — Temas avanzados y offline (siguiente)
+## Phase 3 — Advanced themes and offline (next)
 
-- Temas avanzados / personalización.
-- ~~PWA instalable (service worker y caché de la app).~~ Hecho el 2026-12-28.
-  La caché de notas de cuenta sigue en Firestore; el service worker cubre la
-  carcasa de la app y la instalación.
-- Interacciones ampliadas.
+- Advanced themes / customization.
+- ~~Installable PWA (service worker and app cache).~~ Done on 2026-12-28.
+  Account note cache stays in Firestore; the service worker covers the
+  app shell and install.
+- Expanded interactions.
 
-## Fase 4 — Monorepo con Expo
+## Phase 4 — Monorepo with Expo
 
-- Monorepo con app móvil Expo/React Native compartiendo `src/domain` (por eso
-  el dominio es puro y sin dependencias de React/Next/DOM).
+- Monorepo with an Expo/React Native mobile app sharing `src/domain` (that is why
+  the domain is pure and has no React/Next/DOM dependencies).
 
-## Qué NO hacer ahora
+## What NOT to do now
 
-- No importar el SDK de Firebase fuera de `src/data/`.
-- No exponer claves privadas ni service accounts con `NEXT_PUBLIC_*`; solo la
-  configuración pública de la app web.
-- No añadir otro backend/base de datos: el backend es Firebase (Auth +
-  Firestore). Magic link no se usa por límites del plan Spark.
-- No guardar ni exponer HTML enriquecido: el cuerpo de la nota es texto plano
-  y el formato inline se persiste como rangos `marks` (nunca HTML). El
-  portapapeles puede llevar HTML semántico solo para intercambiar esos
-  formatos; la nota no guarda ese HTML. La tabulación usa un `\t` por nivel
-  y los puntos `• ` solo cuando el usuario los pide.
-- No duplicar límites de negocio fuera de `src/domain/notes.ts` ni reglas de
-  formato fuera de `src/domain/formatting.ts`; si cambia una regla persistida,
-  actualiza también `firestore.rules` y republica.
-- No romper claves de almacenamiento (`mynotes:guest:v1`, `mynotes:theme`,
-  `mynotes:sidebar`, `mynotes:editor-text-size`, `mynotes:language`) sin plan
-  de migración.
-- No tocar Firebase real en tests unitarios.
+- Do not import the Firebase SDK outside `src/data/`.
+- Do not expose private keys or service accounts with `NEXT_PUBLIC_*`; only the
+  public web app config.
+- Do not add another backend/database: the backend is Firebase (Auth +
+  Firestore). Magic link is not used because of Spark plan limits.
+- Do not store or expose rich HTML: the note body is plain text
+  and inline formatting is persisted as `marks` ranges (never HTML). The
+  clipboard may carry semantic HTML only to exchange those
+  formats; the note does not store that HTML. Indentation uses a `\t` per level
+  and `• ` bullets only when the user asks for them.
+- Do not duplicate business limits outside `src/domain/notes.ts` or formatting
+  rules outside `src/domain/formatting.ts`; if a persisted rule changes,
+  also update `firestore.rules` and republish.
+- Do not break storage keys (`mynotes:guest:v1`, `mynotes:theme`,
+  `mynotes:sidebar`, `mynotes:editor-text-size`, `mynotes:language`) without a
+  migration plan.
+- Do not touch real Firebase in unit tests.
 
-## Cómo se actualiza este documento
+## How this document is updated
 
-- Al cerrar o empezar una fase, mueve los puntos correspondientes y refleja el
-  estado en `README.md` (resumen para humanos).
-- Toda decisión técnica relevante se registra como ADR en `docs/decisions/`
-  (contexto, decisión y consecuencias), no solo aquí.
-- Si una tarea cambia de fase o se descarta, indícalo explícitamente.
-- Los pendientes sueltos, sin fase asignada, van en `docs/todo.md`.
-- El plan de retención, adquisición y monetización vive en `docs/growth-plan.md`.
+- When closing or starting a phase, move the matching items and reflect the
+  status in `README.md` (summary for humans).
+- Every relevant technical decision is recorded as an ADR in `docs/decisions/`
+  (context, decision, and consequences), not only here.
+- If a task changes phase or is discarded, say so explicitly.
+- Loose pending items, with no assigned phase, go in `docs/todo.md`.
+- The retention, acquisition, and monetization plan lives in `docs/growth-plan.md`.

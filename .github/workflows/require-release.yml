@@ -1,0 +1,24 @@
+name: Require release branch
+
+on:
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  require-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Pull requests into master must come from release
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [ "$HEAD_REF" != "release" ]; then
+            echo "Pull requests into master must use the release branch."
+            echo "Got head branch: $HEAD_REF"
+            exit 1
+          fi
+          echo "Head branch is release."

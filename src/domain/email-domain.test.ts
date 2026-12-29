@@ -11,9 +11,9 @@ describe("signup email domains", () => {
   });
 
   it("rejects arbitrary domains even when they end in a popular suffix", () => {
-    expect(isAllowedSignupEmail("ana@loquesea.com")).toBe(false);
-    expect(isAllowedSignupEmail("ana@empresa.es")).toBe(false);
-    expect(isAllowedSignupEmail("ana@sitio.co")).toBe(false);
+    expect(isAllowedSignupEmail("ana@whatever.com")).toBe(false);
+    expect(isAllowedSignupEmail("ana@company.es")).toBe(false);
+    expect(isAllowedSignupEmail("ana@site.co")).toBe(false);
     expect(isAllowedSignupEmail("not-an-email")).toBe(false);
     expect(emailDomain("not-an-email")).toBeNull();
   });

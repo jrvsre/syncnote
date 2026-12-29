@@ -23,10 +23,10 @@ function setup() {
 
 const edit: JournaledEdit = {
   noteId: "n1",
-  content: "Hola mundo",
+  content: "Note title",
   marks: [{ type: "bold", start: 0, end: 4 }],
   updatedAt: "2026-01-01T10:00:01.000Z",
-  baseContent: "Hola",
+  baseContent: "Note",
 };
 
 describe("LocalPendingEditJournal", () => {
@@ -42,7 +42,7 @@ describe("LocalPendingEditJournal", () => {
 
   it("does not remove a newer edit of the same note", () => {
     const { journal } = setup();
-    const newer = { ...edit, content: "Hola mundo!" };
+    const newer = { ...edit, content: "Note title!" };
     journal.put("u1", newer);
     journal.remove("u1", edit);
     expect(journal.list("u1")).toEqual([newer]);
@@ -56,10 +56,10 @@ describe("LocalPendingEditJournal", () => {
 
   it("replays only when the cloud note was not changed afterwards", () => {
     expect(
-      shouldReplayEdit(edit, { content: "Hola", updatedAt: "2026-01-01T10:00:02.000Z" }),
+      shouldReplayEdit(edit, { content: "Note", updatedAt: "2026-01-01T10:00:02.000Z" }),
     ).toBe(true);
     expect(
-      shouldReplayEdit(edit, { content: "Otro", updatedAt: "2026-01-01T10:00:02.000Z" }),
+      shouldReplayEdit(edit, { content: "Other", updatedAt: "2026-01-01T10:00:02.000Z" }),
     ).toBe(false);
   });
 });

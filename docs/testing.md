@@ -1,148 +1,173 @@
 # Testing
 
-Runner: **Vitest**. Configuración en `vitest.config.mts`:
+Runner: **Vitest**. Config in `vitest.config.mts`:
 
-- `environment: "node"` (sin DOM real).
+- `environment: "node"` (no real DOM).
 - `include: ["src/**/*.test.ts"]`.
 - Alias `@` → `./src`.
 
-## Comandos
+## Commands
 
 ```bash
-npm test           # Vitest en una pasada
+npm test           # Vitest in one pass
+npm run test:smoke # Playwright: UI smoke (after npm run build)
 npm run typecheck  # tsc --noEmit
 npm run lint       # ESLint
-npm run build      # build de producción
+npm run build      # production build
 ```
 
-Antes de dar por terminado un cambio: `npm test`, `npm run typecheck` y
-`npm run lint`. Ejecuta también `npm run build` si tocaste `src/app/`,
-`next.config.ts` o dependencias.
+Before calling a change finished: `npm test`, `npm run typecheck`, and
+`npm run lint`. Also run `npm run build` if you touched `src/app/`,
+`next.config.ts`, or dependencies. If the change affects a critical UI
+flow, also run `npm run build && npm run test:smoke`.
 
-## Dónde van los tests
+## Where tests go
 
-Los tests van **colocados junto al archivo que prueban** (misma carpeta):
+Tests sit **next to the file they cover** (same folder):
 
 ```
-src/domain/notes.test.ts                     Reglas puras, queries y transiciones
-src/domain/formatting.test.ts                Marcas inline: normalizar, toggle, limpiar, reconciliar, segmentos
-src/lib/clipboard-formatting.test.ts         HTML del portapapeles: serializar y leer formatos soportados
-src/lib/account-avatar.test.ts               Inicial única del avatar de cuenta
-src/lib/site-metadata.test.ts                Nombre, título y descripción públicos
-src/data/firebase-auth-domain.test.ts        Host de authDomain en producción y fuera de ella
-src/data/LocalGuestRepository.test.ts        Persistencia local + límites + migración
-src/data/FirebaseRepository.test.ts          Firestore fake: límites de cuenta, batch, snapshot
-src/data/live-collection-driver.test.ts      Lecturas desde el snapshot en vivo
-src/data/pending-edit-journal.test.ts        Copia local de ediciones pendientes
-src/data/retention-tracker.test.ts           Eventos de retención y su deduplicación
-src/store/note-save-scheduler.test.ts        Agrupación de guardados
-src/data/suggestions-repository.test.ts      Buzón de sugerencias: alta, papelera y purga
-src/data/admin-accounts.test.ts              Solo cuentas inactivas 12 meses y flag de admin
-src/domain/password.test.ts                  Contraseña nueva: longitud, letra y número
-src/domain/suggestions.test.ts               Búsqueda, paginación y validación del buzón
-src/data/MemoryFirestoreDriver.ts            Driver Firestore en memoria para tests
-src/data/notes-repository.contract.ts        Suite de contrato compartida (no es *.test.ts)
-src/store/notes-store.test.ts                Store: sesión, migración, DnD, borrador, tema
+src/domain/notes.test.ts                     Pure rules, queries, and transitions
+src/domain/formatting.test.ts                Inline marks: normalize, toggle, clear, reconcile, segments
+src/lib/clipboard-formatting.test.ts         Clipboard HTML: serialize and read supported formats
+src/lib/account-avatar.test.ts               Single initial for the account avatar
+src/lib/site-metadata.test.ts                Public name, title, and description
+src/data/firebase-auth-domain.test.ts        authDomain host in production and elsewhere
+src/data/firebase-app-check.test.ts          App Check key, provider, and local debug token
+src/data/LocalGuestRepository.test.ts        Local persistence + limits + migration
+src/data/FirebaseRepository.test.ts          Fake Firestore: account limits, batch, snapshot
+src/data/live-collection-driver.test.ts      Reads from the live snapshot
+src/data/pending-edit-journal.test.ts        Local copy of pending edits
+src/data/retention-tracker.test.ts           Retention events and their deduplication
+src/store/note-save-scheduler.test.ts        Save batching
+src/data/suggestions-repository.test.ts      Suggestion inbox: create, trash, and purge
+src/data/admin-accounts.test.ts              Only accounts inactive for 12 months and the admin flag
+src/domain/password.test.ts                  New password: length, letter, and number
+src/domain/suggestions.test.ts               Search, pagination, and inbox validation
+src/data/MemoryFirestoreDriver.ts            In-memory Firestore driver for tests
+src/data/notes-repository.contract.ts        Shared contract suite (not *.test.ts)
+src/store/notes-store.test.ts                Store: session, migration, DnD, draft, theme
 ```
 
-| Tipo | Patrón de archivo | Ubicación | ¿Hay hoy? |
+| Kind | File pattern | Location | Available today? |
 | --- | --- | --- | --- |
-| Unitario | `*.test.ts` | Junto al módulo (`src/<capa>/`) | Sí |
-| Integración | `*.integration.test.ts` | Junto al módulo o en `src/data/` / `src/store/` | Sí, vía tests que integran store + repositorios reales/fake |
-| Componentes / UI | `*.test.tsx` | Junto al componente | No (ver más abajo) |
+| Unit | `*.test.ts` | Next to the module (`src/<layer>/`) | Yes |
+| Integration | `*.integration.test.ts` | Next to the module or in `src/data/` / `src/store/` | Yes, via tests that integrate the store + real/fake repositories |
+| Components / UI | `*.test.tsx` | Next to the component | No (see below) |
+| UI smoke | `e2e/*.spec.ts` | `e2e/` | Yes, Playwright |
 
-Notas:
+Notes:
 
-- `*.integration.test.ts` ya cumple el `include` actual (`src/**/*.test.ts`)
-  porque termina en `.test.ts`; no hace falta tocar la config para añadirlos.
-- No crees una carpeta `tests/` paralela: el repo sigue la convención de tests
-  colocados.
-- Los archivos de test están incluidos en `tsconfig.json`, así que
-  `npm run typecheck` también los valida.
+- `*.integration.test.ts` already matches the current `include` (`src/**/*.test.ts`)
+  because it ends in `.test.ts`; there is no need to change the config to add them.
+- Do not create a parallel `tests/` folder: the repo follows the colocated-test
+  convention.
+- Test files are included in `tsconfig.json`, so
+  `npm run typecheck` also validates them.
 
-## Cómo se escriben los tests (patrones del repo)
+## How tests are written (repo patterns)
 
-- **Sé determinista:** `LocalGuestRepository` acepta `storage`, `now` y `newId`
-  por constructor. `FirebaseRepository` acepta un `FirestoreDriver` inyectado
-  (en tests `MemoryFirestoreDriver`) más `now` y `newId` fijos, en lugar de
-  usar `Date.now()`, `Math.random()` o Firebase real.
-- **Sustituye el navegador, no la lógica:** `notes-store.test.ts` usa
-  `vi.stubGlobal("window" | "document", ...)`, un `MemoryStorage` propio y
-  reinicia el store en `beforeEach`. No se mockea el dominio ni los
-  repositorios en los tests del store.
-- **Backend fake vía contrato:** para probar sesión y migración el store usa
+- **Be deterministic:** `LocalGuestRepository` accepts `storage`, `now`, and `newId`
+  in the constructor. `FirebaseRepository` accepts an injected `FirestoreDriver`
+  (in tests `MemoryFirestoreDriver`) plus fixed `now` and `newId`, instead of
+  using `Date.now()`, `Math.random()`, or real Firebase.
+- **Replace the browser, not the logic:** `notes-store.test.ts` uses
+  `vi.stubGlobal("window" | "document", ...)`, its own `MemoryStorage`, and
+  resets the store in `beforeEach`. Domain and
+  repositories are not mocked in the store tests.
+- **Fake backend through the contract:** to test session and migration the store uses
   `configureNotesBackend({ auth, getGuestRepository, createCloudRepository })`.
-  El fake de auth permite simular login, logout y errores (`failNext`) y el
-  repositorio de nube es un `FirebaseRepository` real contra
-  `MemoryFirestoreDriver`. Los tests nunca instancian el SDK de Firebase ni
-  llaman al proyecto real.
-- **Mockea solo el borde externo:** `sonner` se mockea con `vi.mock("sonner", ...)`
-  para poder afirmar qué toasts se dispararon sin montar React.
-- **Aserciones sobre efectos observables:** estado del store, resultado de
-  funciones puras, snapshot crudo en la clave `mynotes:guest:v1` o error
-  `DomainRuleError` con su `code`.
-- **Sin snapshots** de archivos completos ni tests dependientes de hora real.
-- Los tests actuales usan `describe`/`it` en inglés; mantén el estilo del
-  archivo que edites.
+  The auth fake can simulate login, logout, and errors (`failNext`), and the
+  cloud repository is a real `FirebaseRepository` against
+  `MemoryFirestoreDriver`. Tests never instantiate the Firebase SDK or
+  call the real project.
+- **Mock only the external edge:** `sonner` is mocked with `vi.mock("sonner", ...)`
+  so assertions can see which toasts fired without mounting React.
+- **Assertions on observable effects:** store state, result of
+  pure functions, raw snapshot at the `mynotes:guest:v1` key, or a
+  `DomainRuleError` with its `code`.
+- **No snapshots** of whole files and no tests that depend on real time.
+- Current tests use `describe`/`it` in English; keep that style.
 
-## Qué probar en cada capa
+## What to cover in each layer
 
-| Capa | Qué cubrir |
+| Layer | What to cover |
 | --- | --- |
-| `src/domain/notes.ts` | Límites (`NOTE_LIMITS`), validadores (`validateCreateFolder`, `validateNewNote`, `validateMoveNote`, `validateMoveFolder`, `validateFolderName`), transiciones (`moveNoteInList`, `applyFolderDeletion`, `applyFolderMove`), papelera (`isTrashExpired`) y queries (`getFolderPath`, `deriveNoteTitle`, etc.) incluyendo casos límite y entradas inválidas, y `planGuestMerge`. |
-| `src/domain/formatting.ts` | `normalizeMarks`, `parseStoredMarks`, `toggleMark`, `clearMarksInRange`, `getActiveMarkTypes`, `getMarkTypesAtOffset`, `applyMarksForEdit` (incluida herencia explícita en el cursor), `reconcileMarksAfterTextChange`, `diffTextEdit`, `buildTextSegments`, `sliceMarks`, tabulación por párrafo (`indentParagraphs`, `outdentParagraphs`), listas con puntos (`toggleParagraphBullets`, continuar/quitar el punto) y límites de `marks`, incluyendo rangos fuera de límites, solapes, splits y pegado sin herencia. |
-| `src/lib/clipboard-formatting.ts` | Serializar marcas a HTML semántico, leer código/negrita/cursiva/subrayado/resaltado desde HTML de Slack (incluidas `c-mrkdwn__code` y `data-stringify-type`), markdown del portapapeles, acentos graves de código en texto plano, saltos de línea, y el fallback a texto plano. |
-| `src/lib/account-avatar.ts` | Inicial única a partir del nombre o del correo. |
-| `src/domain/email-domain.ts` | Dominios de correo permitidos al crear una cuenta. |
-| `src/domain/account-activity.ts` | Inactividad de 12 meses según `lastActiveAt`. |
-| `src/data/account-activity.ts` | `lastActiveAt` en `accountProfiles` y borrado de notas tras 12 meses. |
-| `src/data/LocalGuestRepository.ts` | Persistencia entre instancias, validación duplicada de reglas con `DomainRuleError`, corrupción/ausencia de storage, notas antiguas sin `marks`, `dump` / `bulkInsert` / `clear`. Comparte la suite de contrato. |
-| `src/data/FirebaseRepository.ts` | Suite de contrato + cupo de cuenta (20 carpetas, 100 notas en total, 100 en papelera), `loadLibrary`, `saveNotePlacements`, serialización de escrituras, rollback de batch al borrar carpeta, forma de los documentos (incluido `marks` como rangos), notas antiguas sin `marks`, `marks` corruptos, documentos corruptos, `importGuestSnapshot` (éxito atómico con `marks`, fallo sin efectos, validación previa) y `subscribeLibrary`. |
-| `src/lib/i18n.ts` | Diccionario inglés/español, interpolación e idioma inicial según la preferencia guardada o el navegador |
-| `src/lib/site-metadata.ts` | Nombre, título, descripción y URL públicos del sitio |
-| `src/app/manifest.ts` | Manifiesto instalable: nombre, `display` e iconos de 192 y 512 |
-| `src/lib/device.ts` | Detección de teléfono para los botones de deshacer/rehacer |
-| `src/data/MemoryFirestoreDriver.ts` | Infraestructura de tests: no se prueba en aislamiento; replica `list`/`set`/`delete`/`commit` atómico y fallos simulados. |
-| `src/store/notes-store.ts` | Hidratación, borrador efímero (no se persiste vacío), CRUD optimista con rollback, `marks` al materializar/editar/limpiar, tamaño de texto del editor persistido, DnD y reordenado, tema/sidebar persistidos, cupos de invitado, login/logout, recuperación de contraseña, carga de notas de la cuenta, cambios remotos en tiempo real, guardado agrupado, migración local→nube (éxito, fallo, nube con datos y subida parcial), errores de auth y apertura del diálogo de auth desde límites. |
-| `src/app/**` | Route handlers, server actions o metadata con lógica propia (`manifest.ts`). Las reglas de notas siguen viviendo en `domain`. |
+| `src/domain/notes.ts` | Limits (`NOTE_LIMITS`), validators (`validateCreateFolder`, `validateNewNote`, `validateMoveNote`, `validateMoveFolder`, `validateFolderName`), transitions (`moveNoteInList`, `applyFolderDeletion`, `applyFolderMove`), trash (`isTrashExpired`), and queries (`getFolderPath`, `deriveNoteTitle`, etc.) including edge cases and invalid inputs, and `planGuestMerge`. |
+| `src/domain/formatting.ts` | `normalizeMarks`, `parseStoredMarks`, `toggleMark`, `clearMarksInRange`, `getActiveMarkTypes`, `getMarkTypesAtOffset`, `applyMarksForEdit` (including explicit caret inheritance), `reconcileMarksAfterTextChange`, `diffTextEdit`, `buildTextSegments`, `sliceMarks`, paragraph indentation (`indentParagraphs`, `outdentParagraphs`), bulleted lists (`toggleParagraphBullets`, continue/remove the bullet), and `marks` limits, including out-of-range ranges, overlaps, splits, and paste without inheritance. |
+| `src/lib/clipboard-formatting.ts` | Serialize marks to semantic HTML, read code/bold/italic/underline/highlight from Slack HTML (including `c-mrkdwn__code` and `data-stringify-type`), clipboard markdown, code backticks in plain text, line breaks, and the plain-text fallback. |
+| `src/lib/account-avatar.ts` | Single initial from the name or the email. |
+| `src/domain/email-domain.ts` | Email domains allowed when creating an account. |
+| `src/domain/account-activity.ts` | 12-month inactivity from `lastActiveAt`. |
+| `src/data/account-activity.ts` | `lastActiveAt` in `accountProfiles` and note deletion after 12 months. |
+| `src/data/LocalGuestRepository.ts` | Persistence across instances, duplicated rule validation with `DomainRuleError`, corrupt/missing storage, older notes without `marks`, `dump` / `bulkInsert` / `clear`. Shares the contract suite. |
+| `src/data/FirebaseRepository.ts` | Contract suite + account quota (20 folders, 100 notes in total, 100 in the trash), `loadLibrary`, `saveNotePlacements`, write serialization, batch rollback when deleting a folder, document shape (including `marks` as ranges), older notes without `marks`, corrupt `marks`, corrupt documents, `importGuestSnapshot` (atomic success with `marks`, failure with no effects, prior validation), and `subscribeLibrary`. |
+| `src/lib/i18n.ts` | English/Spanish dictionary, interpolation, and initial language from the saved preference or the browser |
+| `src/lib/site-metadata.ts` | Public site name, title, description, and URL |
+| `src/app/manifest.ts` | Installable manifest: name, `display`, and 192 and 512 icons |
+| `src/lib/device.ts` | Phone detection for the undo/redo buttons |
+| `src/data/MemoryFirestoreDriver.ts` | Test infrastructure: not tested in isolation; it mirrors `list`/`set`/`delete`/atomic `commit` and simulated failures. |
+| `src/store/notes-store.ts` | Hydration, ephemeral draft (empty drafts are not persisted), optimistic CRUD with rollback, `marks` when materializing/editing/clearing, persisted editor text size, DnD and reorder, persisted theme/sidebar, guest quotas, login/logout, password recovery, email verification (no migration or cloud load until confirmed), account note load, realtime remote changes, batched saves, local→cloud migration (success, failure, cloud with data, and partial upload), auth errors, and opening the auth dialog from limits. |
+| `src/data/firebase-app-check.ts` | Without a site key there is no App Check; in production the debug token is ignored; on localhost it is enabled. |
+| `src/app/**` | Route handlers, server actions, or metadata with their own logic (`manifest.ts`). Note rules still live in `domain`. |
 
-## Tests de integración
+## Integration tests
 
-Patrones actuales:
+Current patterns:
 
-- **Suite de contrato del repositorio:** `notes-repository.contract.ts`
-  exporta `runNotesRepositoryContract(name, { createRepository, reset })` y
-  valida el mismo comportamiento contra `LocalGuestRepository` y
-  `FirebaseRepository` (persistencia, validaciones, CRUD, movimiento, borrado
-  de carpeta, notas huérfanas).
-- **Store + repositorio real/fake:** `notes-store.test.ts` ejecuta el store real
-  contra `LocalGuestRepository` (storage en memoria), `FirebaseRepository` y
-  `MemoryFirestoreDriver`, y un `AuthService` fake inyectado con
+- **Repository contract suite:** `notes-repository.contract.ts`
+  exports `runNotesRepositoryContract(name, { createRepository, reset })` and
+  validates the same behavior against `LocalGuestRepository` and
+  `FirebaseRepository` (persistence, validations, CRUD, move, folder
+  delete, orphan notes).
+- **Store + real/fake repository:** `notes-store.test.ts` runs the real store
+  against `LocalGuestRepository` (in-memory storage), `FirebaseRepository` and
+  `MemoryFirestoreDriver`, and a fake `AuthService` injected with
   `configureNotesBackend`.
-- **Migración local → nube:** se prueba `dump()` →
-  `importGuestSnapshot()` → `clear()` sin pérdida de datos, el fallo del batch
-  sin estado parcial ni borrado local, y el caso de cuenta con notas propias.
+- **Local → cloud migration:** `dump()` →
+  `importGuestSnapshot()` → `clear()` is tested with no data loss, batch failure
+  with no partial state or local delete, and the case of an account with its own notes.
 
-No se usa Firebase real en tests unitarios. Si en el futuro se añade un
-`*.integration.test.ts`, debe cumplir el mismo `include` y seguir sin tocar
-producción (emulador o driver en memoria).
+Real Firebase is not used in unit tests. If a
+`*.integration.test.ts` is added later, it must match the same `include` and still avoid
+production (emulator or in-memory driver).
 
-## Tests de componentes (no disponibles todavía)
+## UI smoke
 
-No hay soporte para renderizar React en tests:
+Critical interface flows are covered with Playwright in `e2e/smoke.spec.ts`.
+They run against the production build in guest mode, with no real Firebase.
 
-- `environment` es `"node"`.
-- No están instalados `jsdom` / `happy-dom` ni `@testing-library/react`.
+Current scenarios:
 
-Si necesitas tests de componentes, primero añade esas dependencias y
-configura el entorno (por archivo con `// @vitest-environment jsdom` o
-creando un project/config aparte en `vitest.config.mts`). Actualiza este
-documento y `package.json` en el mismo cambio. No escribas tests de componentes
-asumiendo que `document` real existe.
+- Load the empty workspace.
+- Create a note and keep it after reload.
+- Create a folder and keep the “Outside folders” section visible.
+- Move a note into a folder and move it back out.
+- Send a note to the trash and restore it.
 
-## Mantenimiento
+`npm run test:smoke` starts `next start`. Run `npm run build` first.
+The `.github/workflows/smoke.yml` workflow runs every day at 03:00
+Colombia time and can also be started by hand by choosing the branch.
 
-- Si cambias la configuración de Vitest (`include`, `environment`, alias),
-  actualiza este documento.
-- Si añades una capa o carpeta nueva, añade su fila en la tabla de "Dónde van
-  los tests".
+These tests must stay short: the GitHub Actions job has a
+5-minute cap. Do not add slow scenarios or account/Firebase flows to the smoke.
+
+## Component tests (not available yet)
+
+There is no support for rendering React in unit tests:
+
+- `environment` is `"node"`.
+- `jsdom` / `happy-dom` and `@testing-library/react` are not installed.
+
+If you need component tests, first add those dependencies and
+configure the environment (per file with `// @vitest-environment jsdom` or
+by creating a separate project/config in `vitest.config.mts`). Update this
+document and `package.json` in the same change. Do not write component tests
+that assume a real `document` exists. UI smoke does not replace that layer:
+it uses Playwright against the running app.
+
+## Maintenance
+
+- If you change the Vitest config (`include`, `environment`, alias) or
+  Playwright (`playwright.config.ts`, `e2e/`), update this document.
+- If you add a new layer or folder, add its row to the “Where tests go”
+  table.

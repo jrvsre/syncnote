@@ -60,7 +60,7 @@ export class WebFirestoreDriver implements FirestoreDriver {
     if (writes.length === 0) return;
     if (writes.length > MAX_BATCH_WRITES) {
       throw new Error(
-        `La operación supera el máximo de ${MAX_BATCH_WRITES} escrituras por lote.`,
+        `The operation exceeds the maximum of ${MAX_BATCH_WRITES} writes per batch.`,
       );
     }
 

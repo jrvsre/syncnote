@@ -1,291 +1,305 @@
-# Arquitectura
+# Architecture
 
-App de notas minimalista. En la **Fase 2** las cuentas usan **Firebase Auth +
-Cloud Firestore**; sin sesión la app sigue funcionando en **modo invitado**
-100 % local en el navegador (`localStorage`). El store habla siempre con el
-contrato `NotesRepository`, nunca con el SDK de Firebase ni con
-`localStorage` para notas.
+Minimalist notes app. In **Phase 2**, accounts use **Firebase Auth +
+Cloud Firestore**; without a session the app still works in **guest mode**,
+100% local in the browser (`localStorage`). The store always talks to the
+`NotesRepository` contract, never to the Firebase SDK or to
+`localStorage` for notes.
 
-## Capas y dependencias
+## Layers and dependencies
 
 ```
-src/app/                         Next.js App Router: layout, page, estilos, metadata
-      │ renderiza
-src/components/notes/            UI de notas (NotesApp, Sidebar, Editor…)
-src/components/auth/             UI de autenticación (AuthDialog)
-src/components/suggestions/      Buzón de sugerencias (FAB y popup)
-src/components/admin/            Páginas de administración (sugerencias y usuarios inactivos)
-src/components/ui/               Primitivos reutilizables (Modal, ConfirmDialog)
-src/components/pwa/              Registro del service worker (solo producción)
-      │ lee estado / llama acciones
-src/store/notes-store.ts         Zustand: estado global, sesión, orquestación,
-      │                          DnD optimista, tema, toasts, migración
-      │ usa contrato + backend inyectado
-src/data/notes-repository.ts     Contrato NotesRepository (+ GuestRepository, CloudNotesRepository)
-src/data/LocalGuestRepository.ts Invitado: localStorage (mynotes:guest:v1)
-src/data/FirebaseRepository.ts   Cuenta: Cloud Firestore vía FirestoreDriver
-src/data/backend.ts              Bundle inyectable: auth + repo invitado + repo nube
-src/data/firebase-*.ts           SDK de Firebase (app, auth) y errores traducidos
-src/data/firestore-*.ts          Driver de Firestore (web + abstracción)
-      │ usa
-src/domain/notes.ts              Tipos, límites, validaciones y transiciones puras
-src/domain/formatting.ts         Marcas inline (rangos), reconciliación y segmentos
+src/app/                         Next.js App Router: layout, page, styles, metadata
+      │ renders
+src/components/notes/            Notes UI (NotesApp, Sidebar, Editor…)
+src/components/auth/             Auth UI (AuthDialog, EmailVerificationGate)
+src/components/suggestions/      Suggestion inbox (FAB and popup)
+src/components/admin/            Admin pages (suggestions and inactive users)
+src/components/ui/               Reusable primitives (Modal, ConfirmDialog)
+src/components/pwa/              Service worker registration (production only)
+      │ reads state / calls actions
+src/store/notes-store.ts         Zustand: global state, session, orchestration,
+      │                          optimistic DnD, theme, toasts, migration
+      │ uses contract + injected backend
+src/data/notes-repository.ts     NotesRepository contract (+ GuestRepository, CloudNotesRepository)
+src/data/LocalGuestRepository.ts Guest: localStorage (mynotes:guest:v1)
+src/data/FirebaseRepository.ts   Account: Cloud Firestore via FirestoreDriver
+src/data/backend.ts              Injectable bundle: auth + guest repo + cloud repo
+src/data/firebase-*.ts           Firebase SDK (app, auth, App Check) and translated errors
+src/data/firestore-*.ts          Firestore driver (web + abstraction)
+      │ uses
+src/domain/notes.ts              Types, limits, validations, and pure transitions
+src/domain/formatting.ts         Inline marks (ranges), reconciliation, and segments
 ```
 
-**Regla de dependencias: las flechas solo van hacia abajo.**
+**Dependency rule: arrows only go down.**
 
-| Capa | Puede importar | Nunca debe importar |
+| Layer | May import | Must never import |
 | --- | --- | --- |
-| `src/domain/notes.ts`, `src/domain/formatting.ts` | Nada del proyecto | React, Next, store, data, `window`/`localStorage` |
-| `src/data/notes-repository.ts` | Tipos de `domain` | Implementaciones concretas, React, store |
-| `src/data/LocalGuestRepository.ts` | `domain`, contrato, Web Storage | React, store, componentes |
-| `src/data/FirebaseRepository.ts` | `domain`, contrato, `FirestoreDriver` | SDK `firebase/*`, React, store |
-| `src/data/firebase-*.ts`, `firestore-web-driver.ts` | SDK `firebase/*`, contrato/driver | React, store, componentes |
-| `src/data/backend.ts` | implementaciones de `data`, contrato | React, store, componentes |
-| `src/store/notes-store.ts` | `domain`, `data` (contrato y `backend`) | Componentes, JSX, Next, SDK `firebase/*` |
-| `src/components/*` | `store`, `domain` (solo tipos/utilidades puras), `lib`, otros componentes | `data/*` directo para leer/escribir notas, SDK `firebase/*` |
-| `src/app/*` | `components`, `domain`/`data` si se añaden server components o route handlers | Reglas de negocio propias |
+| `src/domain/notes.ts`, `src/domain/formatting.ts` | Nothing from the project | React, Next, store, data, `window`/`localStorage` |
+| `src/data/notes-repository.ts` | Types from `domain` | Concrete implementations, React, store |
+| `src/data/LocalGuestRepository.ts` | `domain`, contract, Web Storage | React, store, components |
+| `src/data/FirebaseRepository.ts` | `domain`, contract, `FirestoreDriver` | `firebase/*` SDK, React, store |
+| `src/data/firebase-*.ts`, `firestore-web-driver.ts` | `firebase/*` SDK, contract/driver | React, store, components |
+| `src/data/backend.ts` | `data` implementations, contract | React, store, components |
+| `src/store/notes-store.ts` | `domain`, `data` (contract and `backend`) | Components, JSX, Next, `firebase/*` SDK |
+| `src/components/*` | `store`, `domain` (types/pure utilities only), `lib`, other components | `data/*` directly to read/write notes, `firebase/*` SDK |
+| `src/app/*` | `components`, `domain`/`data` if server components or route handlers are added | Its own business rules |
 
-## Dónde va la lógica web
+## Where web logic goes
 
-- **Rutas, layout, metadata, estilos globales, script de tema sin parpadeo** →
-  `src/app/`. Hoy existen `layout.tsx`, `page.tsx`, `globals.css`, `icon.svg`,
-  `apple-icon.png`, `manifest.ts` y `opengraph-image.tsx`. Título, descripción
-  y `applicationName` salen de `src/lib/site-metadata.ts`. Los iconos PNG de
-  instalación viven en `public/icons/`; el service worker, en `public/sw.js`.
-- **Server Components / Route Handlers / Server Actions** (si se añaden en
-  fases futuras) → dentro de `src/app/`, p. ej. `src/app/api/.../route.ts` o
-  `src/app/actions.ts`. Deben delegar reglas en `domain` y persistencia en
-  `data`, nunca implementar reglas dentro del handler.
-- **Estado de UI y orquestación** (sesión, selección, borrador efímero,
-  hidratación, drag & drop optimista, tema, sidebar, migración) →
+- **Routes, layout, metadata, global styles, flicker-free theme script** →
+  `src/app/`. Today that includes `layout.tsx`, `page.tsx`, `globals.css`, `icon.svg`,
+  `apple-icon.png`, `manifest.ts`, and `opengraph-image.tsx`. Title, description,
+  and `applicationName` come from `src/lib/site-metadata.ts`. Install PNG icons
+  live in `public/icons/`; the service worker lives in `public/sw.js`.
+- **Server Components / Route Handlers / Server Actions** (if added in
+  later phases) → inside `src/app/`, for example `src/app/api/.../route.ts` or
+  `src/app/actions.ts`. They must delegate rules to `domain` and persistence to
+  `data`, never implement rules inside the handler.
+- **UI state and orchestration** (session, selection, ephemeral draft,
+  hydration, optimistic drag & drop, theme, sidebar, migration) →
   `src/store/notes-store.ts`.
-- **Interacción y presentación** → `src/components/notes/`,
-  `src/components/auth/` y `src/components/pwa/`. Los componentes leen con
-  selectores del store y llaman acciones; no escriben en `localStorage` para
-  notas ni carpetas ni importan Firebase.
-- **PWA instalable** → `src/app/manifest.ts` publica `/manifest.webmanifest`.
-  `src/components/pwa/ServiceWorkerRegister.tsx` registra `/sw.js` solo en
-  builds de producción. El worker cachea la carcasa (navegación, estáticos de
-  Next e iconos) y deja pasar las peticiones a otros orígenes, incluido
-  Firebase, y las rutas `/__/` del inicio de sesión. No sustituye la
-  persistencia de notas.
-- **Reglas de negocio puras** → `src/domain/notes.ts`; formato inline →
+- **Interaction and presentation** → `src/components/notes/`,
+  `src/components/auth/`, and `src/components/pwa/`. Components read with
+  store selectors and call actions; they do not write `localStorage` for
+  notes or folders and do not import Firebase.
+- **Installable PWA** → `src/app/manifest.ts` publishes `/manifest.webmanifest`.
+  `src/components/pwa/ServiceWorkerRegister.tsx` registers `/sw.js` only in
+  production builds. The worker caches the shell (navigation, Next static
+  assets, and icons) and lets requests to other origins through, including
+  Firebase and the `/__/` sign-in routes. It does not replace
+  note persistence.
+- **Pure business rules** → `src/domain/notes.ts`; inline formatting →
   `src/domain/formatting.ts`.
 
-Hoy todos los componentes de `src/components/**` son Client Components
-(`"use client"`). `src/app/layout.tsx` y `src/app/page.tsx` son Server
-Components. El store se instancia en el cliente y tanto el repositorio de
-invitado como Firebase se inicializan de forma perezosa para no tocar
-`window` durante el SSR.
+Today every component in `src/components/**` is a Client Component
+(`"use client"`). `src/app/layout.tsx` and `src/app/page.tsx` are Server
+Components. The store is created on the client, and both the guest
+repository and Firebase initialize lazily so they do not touch
+`window` during SSR.
 
-## Contrato de persistencia
+## Persistence contract
 
-`NotesRepository` es el único contrato que el store usa para persistir:
+`NotesRepository` is the only contract the store uses to persist:
 
-- `getFolders`, `getNotes` (solo notas activas; devuelven copias, no referencias mutables).
+- `getFolders`, `getNotes` (active notes only; they return copies, not mutable references).
 - `createFolder`, `renameFolder`, `deleteFolder`, `moveFolder`.
-- `saveNote` (inserta o actualiza según `id`), `deleteNote` (mueve a la papelera).
+- `saveNote` (inserts or updates by `id`), `deleteNote` (moves to the trash).
 - `getTrashedNotes`, `getTrashedFolders`, `restoreNote`, `restoreFolder`, `deleteNoteForever`, `deleteFolderForever`, `emptyTrash`, `purgeExpiredTrash`.
-- `Note` incluye `content` (texto plano) y `marks` (rangos de formato inline,
-  nunca HTML). Los documentos/notas antiguos sin `marks` se leen como `[]`; al
-  guardar solo texto sin `marks`, los rangos existentes se reconcilian con el
-  cambio. `importGuestSnapshot` transporta y valida los `marks`.
-- Errores de reglas de negocio: se lanza `DomainRuleError` con un
+- `Note` includes `content` (plain text) and `marks` (inline formatting ranges,
+  never HTML). Older documents/notes without `marks` are read as `[]`; when
+  saving text only without `marks`, existing ranges are reconciled with the
+  change. `importGuestSnapshot` carries and validates `marks`.
+- Business-rule errors: `DomainRuleError` is thrown with a
   `RuleErrorCode`.
 
-Implementaciones:
+Implementations:
 
-- **`LocalGuestRepository`** (invitado) sobre `localStorage`:
-  - Clave `mynotes:guest:v1` con snapshot versionado `{ version: 1, folders, notes }`.
-  - Valida de nuevo las reglas (cupo de invitado, profundidad, capacidad por
-    carpeta, nombres) como segunda capa.
-  - Implementa `GuestRepository`: añade `dump()`, `bulkInsert()` y `clear()`
-    para la migración a la nube.
-- **`FirebaseRepository`** (cuenta autenticada) sobre Cloud Firestore:
-  - Datos por usuario en `users/{uid}/folders/{folderId}` y
-    `users/{uid}/notes/{noteId}`; el id del documento es el id de la entidad y
-    no se duplica en los campos.
-  - `folders`: `name`, `parentId`, `depth`, `createdAt` y, si está en la papelera, `deletedAt`.
-  - `notes`: `folderId`, `content`, `marks`, `position`, `createdAt`, `updatedAt` y, si está en la papelera, `deletedAt`.
-    `content` es texto plano; `marks` es una lista acotada (≤ 2000) de rangos
-    `{ type, start, end }` sobre `content`, nunca HTML. Las notas antiguas sin
-    `marks` se leen con `marks: []`; `parseStoredMarks` rechaza rangos
-    corruptos o fuera del texto.
-  - Revalida las reglas de dominio con `isGuest: false`: 20 carpetas, 100
-    notas en total, 100 notas en papelera, profundidad máxima 5 y nombre ≤ 80.
-  - `deleteFolder` aplica `applyFolderDeletion`: una carpeta vacía se borra;
-    una carpeta con notas pasa a la papelera con esas notas, en un batch.
-  - Serializa mutaciones en orden (cola interna) para que ediciones rápidas del
-    editor lleguen a Firestore en orden y gane la última.
-  - Implementa `CloudNotesRepository.importGuestSnapshot()`: valida el
-    snapshot completo y lo escribe en un único batch (si falla, no deja nada a
-    medias).
-  - No importa el SDK: depende de `FirestoreDriver`
-    (`firestore-driver.ts`). Producción usa `WebFirestoreDriver`
-    (`firestore-web-driver.ts`); tests usan `MemoryFirestoreDriver`.
-  - `loadLibrary` lee cada colección una vez al iniciar la sesión. Mientras
-    `subscribeLibrary` está activo, `LiveCollectionDriver` sirve las lecturas
-    desde el último snapshot; sin suscripción se hace `getDocs`.
-  - `saveNotePlacements` guarda los movimientos de varias notas en un lote.
-  - Con sesión, `subscribeLibrary` escucha las colecciones del usuario. El
-    store aplica los cambios remotos sin recargar. Si esta pestaña tiene un
-    guardado pendiente de una nota, conserva el texto local.
-  - Firestore usa caché persistente: sin red la cuenta sigue leyendo y
-    escribiendo en el dispositivo y sincroniza al reconectar.
-  - Al reanudar una consulta en caché, el SDK puede emitir el aviso interno
-    `BloomFilter error` si el filtro de existencia del servidor no se puede
-    aplicar; entonces reconsulta por completo y los datos siguen correctos.
-    El cliente de Firestore se inicia con `setLogLevel("error")` para que ese
-    aviso no aparezca en consola; los errores reales de Firestore sí se
-    muestran.
+- **`LocalGuestRepository`** (guest) on `localStorage`:
+  - Key `mynotes:guest:v1` with a versioned snapshot `{ version: 1, folders, notes }`.
+  - Revalidates the rules (guest quota, depth, capacity per
+    folder, names) as a second layer.
+  - Implements `GuestRepository`: adds `dump()`, `bulkInsert()`, and `clear()`
+    for cloud migration.
+- **`FirebaseRepository`** (signed-in account) on Cloud Firestore:
+  - Per-user data in `users/{uid}/folders/{folderId}` and
+    `users/{uid}/notes/{noteId}`; the document id is the entity id and
+    is not duplicated in the fields.
+  - `folders`: `name`, `parentId`, `depth`, `createdAt`, and, if in the trash, `deletedAt`.
+  - `notes`: `folderId`, `content`, `marks`, `position`, `createdAt`, `updatedAt`, and, if in the trash, `deletedAt`.
+    `content` is plain text; `marks` is a bounded list (≤ 2000) of ranges
+    `{ type, start, end }` over `content`, never HTML. Older notes without
+    `marks` are read with `marks: []`; `parseStoredMarks` rejects ranges
+    that are corrupt or outside the text.
+  - Revalidates domain rules with `isGuest: false`: 20 folders, 100
+    notes in total, 100 notes in the trash, max depth 5, and name ≤ 80.
+  - `deleteFolder` applies `applyFolderDeletion`: an empty folder is deleted;
+    a folder with notes goes to the trash with those notes, in a batch.
+  - Serializes mutations in order (internal queue) so fast editor
+    edits reach Firestore in order and the last one wins.
+  - Implements `CloudNotesRepository.importGuestSnapshot()`: validates the
+    full snapshot and writes it in a single batch (if it fails, it leaves nothing
+    half-written).
+  - Does not import the SDK: it depends on `FirestoreDriver`
+    (`firestore-driver.ts`). Production uses `WebFirestoreDriver`
+    (`firestore-web-driver.ts`); tests use `MemoryFirestoreDriver`.
+  - `loadLibrary` reads each collection once when the session starts. While
+    `subscribeLibrary` is active, `LiveCollectionDriver` serves reads
+    from the latest snapshot; without a subscription it uses `getDocs`.
+  - `saveNotePlacements` saves several note moves in one batch.
+  - With a session, `subscribeLibrary` listens to the user’s collections. The
+    store applies remote changes without a reload. If this tab has a
+    pending save for a note, it keeps the local text.
+  - Firestore uses a persistent cache: without a network the account can still read and
+    write on the device and syncs when it reconnects.
+  - When a cached query resumes, the SDK may emit the internal
+    `BloomFilter error` warning if the server existence filter cannot be
+    applied; it then re-queries fully and the data stays correct.
+    The Firestore client starts with `setLogLevel("error")` so that
+    warning does not appear in the console; real Firestore errors still
+    show.
 
-**Security Rules:** versionadas en `firestore.rules` (config `firebase.json`).
-Restringen lectura/escritura al propietario
-(`request.auth.uid == userId`), exigen campos permitidos (`keys().hasOnly`),
-tipos, longitudes, `depth` 1–5, timestamps y `createdAt` inmutable en updates.
-Los límites de profundidad y capacidad se validan en `FirebaseRepository`
-(y en el dominio) como capa de aplicación, sin conteos en las reglas.
-La inactividad se mide con `accountProfiles/{uid}.lastActiveAt`. Las subcolecciones antiguas `meta` y `activity` solo se pueden leer y borrar, para limpiarlas.
-Las sugerencias viven en `suggestions/{id}`: cualquiera puede crear una, y
-solo un administrador puede leerlas o moverlas. El administrador se reconoce
-con un documento `admins/{uid}` creado en la consola; las reglas usan
-`exists()` solo para esa comprobación. El directorio `accountProfiles/{uid}`
-guarda correo, `createdAt` y `lastActiveAt` para listar cuentas inactivas.
+**Security Rules:** versioned in `firestore.rules` (`firebase.json` config).
+They restrict read/write to the owner
+(`request.auth.uid == userId`) with a verified email
+(`request.auth.token.email_verified`), require allowed fields (`keys().hasOnly`),
+types, lengths, `depth` 1–5, timestamps, and immutable `createdAt` on updates.
+Depth and capacity limits are validated in `FirebaseRepository`
+(and in the domain) as an application layer, with no counts in the rules.
+Inactivity is measured with `accountProfiles/{uid}.lastActiveAt`. The old `meta` and `activity` subcollections can only be read and deleted, so they can be cleaned up.
+Suggestions live in `suggestions/{id}`: without a session one can be created
+with an empty sender; with a session, the email must be verified.
+Only an administrator can read or move them. The administrator is recognized
+by an `admins/{uid}` document created in the console and also needs a
+verified email; the rules use `exists()` only for that check. The
+`accountProfiles/{uid}` directory stores email, `createdAt`, and
+`lastActiveAt` to list inactive accounts.
 
-## Autenticación y sesión
+## Authentication and session
 
-- Firebase Auth con **Google** (popup en escritorio, redirect en móvil con
-  fallback si el popup se bloquea) y **correo/contraseña** (login, registro y
-  recuperación de contraseña). No se usa magic link por límites del plan Spark.
-- En `syncnote-live.vercel.app`, Firebase usa ese host como `authDomain` para
-  que Google muestre ese dominio al elegir la cuenta. `/__/auth/*` se reenvía
-  a `syncnote-c4ae5.firebaseapp.com` (ADR 0029). El service worker no
-  intercepta `/__/`.
-- `AuthService` (`src/data/auth-service.ts`) abstrae `subscribe`,
+- Firebase Auth with **Google** (popup on desktop, redirect on mobile with
+  fallback if the popup is blocked) and **email/password** (sign-in, sign-up, and
+  password recovery). Magic link is not used because of Spark plan limits.
+- On `syncnote-live.vercel.app`, Firebase uses that host as `authDomain` so
+  Google shows that domain when choosing the account. `/__/auth/*` is forwarded
+  to `syncnote-c4ae5.firebaseapp.com` (ADR 0029). The service worker does not
+  intercept `/__/`.
+- `AuthService` (`src/data/auth-service.ts`) abstracts `subscribe`,
   `signInWithGoogle`, `signInWithEmail`, `signUpWithEmail`,
-  `sendPasswordResetEmail`, `signOut`.
-  `FirebaseAuthService` traduce errores de Firebase (`auth-errors.ts`).
-  El restablecimiento usa `sendPasswordResetEmail` y muestra el mismo aviso
-  exista o no la cuenta, para no revelar correos registrados. El idioma del
-  correo sigue la preferencia de la app.
-- Cerrar sesión se pide en el menú de configuración y se confirma en ese
-  mismo menú: la lista de opciones se sustituye por el mensaje, con Volver,
-  la X y el clic fuera para cancelar.
-- El store mantiene `user`, `authStatus` (`initializing | guest |
-  authenticated`) y el estado del diálogo de auth. El repositorio activo se
-  elige según la sesión: `LocalGuestRepository` sin usuario,
-  `FirebaseRepository(uid)` con usuario.
-- Al cambiar de usuario (login, logout, cambio de cuenta) se incrementa una
-  época de sesión, se descartan cargas antiguas, se corta el listener anterior
-  y se recargan notas/carpetas del repositorio correspondiente.
-  `configureNotesBackend()` permite inyectar un backend falso en tests.
+  `sendPasswordResetEmail`, `sendEmailVerification`, `reloadCurrentUser`, and
+  `signOut`.
+  `FirebaseAuthService` translates Firebase errors (`auth-errors.ts`).
+  Reset uses `sendPasswordResetEmail` and shows the same notice
+  whether or not the account exists, so registered emails are not revealed. The email
+  language follows the app preference. Password sign-up sends
+  the verification link (ADR 0030).
+- App Check initializes in `firebase-client.ts` before Auth and Firestore
+  when the site key exists. Without that key, the client does not change
+  (ADR 0031).
+- Sign-out is requested in the settings menu and confirmed in that
+  same menu: the option list is replaced by the message, with Back,
+  the X, and a click outside to cancel.
+- The store keeps `user`, `authStatus` (`initializing | guest |
+  unverified | authenticated`), and the auth dialog state. The
+  active repository is chosen from the session: `LocalGuestRepository` with no
+  user or with an unverified email, `FirebaseRepository(uid)` when the
+  email is already verified.
+- When the user changes (login, logout, account switch) or when an
+  unverified email becomes verified, a session epoch is incremented,
+  stale loads are discarded, the previous listener is cut, and
+  notes/folders are reloaded from the matching repository. A token refresh for
+  the same user and the same verification state is ignored.
+  `configureNotesBackend()` lets tests inject a fake backend.
+- With an unverified email, `EmailVerificationGate` asks to confirm the
+  link, lets the user resend it, or sign out. Guest notes
+  stay in the browser.
 
-## Migración invitado → nube
+## Guest → cloud migration
 
-Al iniciar sesión con un usuario:
+When the account email is already verified:
 
-1. Se cargan sus carpetas y notas de Firestore.
-2. Si la nube está vacía y hay datos locales (`dump()`), se llama a
-   `importGuestSnapshot()` (batch atómico) conservando ids originales.
-3. Solo si el batch tuvo éxito se ejecuta `clear()` en el almacenamiento local.
-4. Si el batch falla, se conservan las notas locales y se avisa con un toast.
-5. Si la cuenta ya tiene datos, no se fusiona en silencio. Se pregunta si
-   subir las notas de invitado que quepan. Lo que supere el límite de
-   carpetas, notas o papelera se queda en el navegador. Mientras queden notas
-   locales, la sesión indica que hay que cerrar sesión para verlas.
+1. Its folders and notes are loaded from Firestore.
+2. If the cloud is empty and local data exists (`dump()`), it calls
+   `importGuestSnapshot()` (atomic batch) keeping the original ids.
+3. Only if the batch succeeded does it run `clear()` on local storage.
+4. If the batch fails, local notes are kept and a toast is shown.
+5. If the account already has data, it does not merge silently. It asks whether to
+   upload the guest notes that fit. Anything that exceeds the folder,
+   note, or trash limit stays in the browser. While local notes remain,
+   the session says you need to sign out to see them.
 
-Claves de almacenamiento locales (no romper sin migración):
+Local storage keys (do not break without a migration):
 
-| Clave | Uso |
+| Key | Use |
 | --- | --- |
-| `mynotes:guest:v1` | Snapshot de carpetas y notas del invitado |
-| `mynotes:theme` | Preferencia de tema claro/oscuro |
-| `mynotes:sidebar` | Preferencia de sidebar abierto/colapsado |
-| `mynotes:editor-text-size` | Tamaño de texto del editor (`sm` \| `md` \| `lg`) |
-| `mynotes:language` | Idioma de la interfaz (`en` \| `es`). Si no hay valor, se usa el idioma del navegador y, si no es español ni inglés, `en` |
-| `mynotes:pending-edits:v1` | Ediciones de cuenta que aún no llegan a Firestore |
-| `mynotes:retention:v1` | Deduplicación de eventos de retención |
+| `mynotes:guest:v1` | Guest folder and note snapshot |
+| `mynotes:theme` | Light/dark theme preference |
+| `mynotes:sidebar` | Sidebar open/collapsed preference |
+| `mynotes:editor-text-size` | Editor text size (`sm` \| `md` \| `lg`) |
+| `mynotes:language` | Interface language (`en` \| `es`). If there is no value, the browser language is used and, if it is neither Spanish nor English, `en` |
+| `mynotes:pending-edits:v1` | Account edits that have not reached Firestore yet |
+| `mynotes:retention:v1` | Deduplication of retention events |
 
-## Flujos clave
+## Key flows
 
-1. **Crear nota (borrador efímero):** el FAB `+` (`startNewNote`) crea un
-   `EphemeralDraft` en memoria. Mientras el contenido esté vacío no se escribe
-   nada en el repositorio ni aparece en la lista. Con el primer carácter real se
-   valida con `validateNewNote`, se inserta la nota de forma optimista y se
-   llama a `repo.saveNote`. Si falla, se revierte la nota, se recupera el
-   borrador y se muestra toast o `GuestUpgradeModal` según el código de error.
-2. **Editar contenido y formato inline:** el editor es un `contentEditable`
-   controlado que renderiza el texto plano y los rangos `marks` como spans
-   temáticos (`negrita`, `cursiva`, `subrayado`, `resaltado`, `código`). La
-   barra de formato aplica/desactiva marcas sobre la selección; sin selección,
-   activa o desactiva el formato de lo que se escriba a continuación.
-   «Limpiar formato» quita las marcas del rango seleccionado o, si no hay
-   selección, de toda la nota. La tabulación actúa por párrafo: `Tab` añade un
-   `\t` inicial y `Shift+Tab` lo quita, sin puntos. El menú de formato añade o
-   quita `• ` en cada línea afectada. La
-   edición, el borrado y el pegado reconcilian los rangos
-   (`src/domain/formatting.ts`); el deshacer/rehacer es propio del editor. Actualización optimista + `repo.saveNote`; con sesión las
-   ediciones se agrupan (1 s sin escribir, máximo 3 s) y se guardan antes de
-   navegar, de otra mutación, de cerrar sesión o de ocultar la página. Si
-   falla y no hay tecleo más reciente, se revierte contenido y formato. El resaltado usa
-   tokens por tema (amarillo pastel en claro, menta pastel con tinta oscura en
-   oscuro). El tamaño de texto (`sm | md | lg`) es una preferencia global de la
-   UI persistida en `mynotes:editor-text-size`.
-3. **Drag & drop:** las notas y carpetas se arrastran desde cualquier parte de
-   la fila. `validateMoveNote` → `moveNoteInList` (transición pura que
-   recalcula posiciones) → guardado solo de las notas cambiadas. Las carpetas
-   usan `validateMoveFolder` → `applyFolderMove`. Si el repositorio rechaza,
-   rollback al estado anterior y toast.
-4. **Eliminar carpeta:** si el subárbol no tiene notas, `applyFolderDeletion`
-   lo borra de forma indefinida. Si tiene notas, la carpeta y esas notas van a
-   la papelera. Si las notas no caben en el cupo de papelera, no se borra y se
-   muestra el diálogo de límite. En Firestore se aplica en un batch atómico.
-5. **Papelera:** `deleteNote` guarda `deletedAt` y saca la nota de las listas
-   activas. Las carpetas con notas también pueden estar en la papelera. Se
-   puede restaurar o vaciar; a los 10 días `purgeExpiredTrash` borra lo
-   vencido. Restaurar una nota o una carpeta falla si el total activo de notas
-   o carpetas superaría el cupo. El invitado puede tener 2 notas en la
-   papelera; una cuenta, 5.
-6. **Límites:** invitado 1 carpeta / 2 notas / 2 en papelera. El dominio
-   devuelve `GUEST_FOLDER_LIMIT`, `GUEST_NOTE_LIMIT` o `GUEST_TRASH_LIMIT`; el
-   store lo traduce a `upgradeModal`. Las cuentas autenticadas tienen 20
-   carpetas, 100 notas en total sin tope por carpeta, 100 en papelera y
-   profundidad 5 (`ACCOUNT_FOLDER_LIMIT`, `ACCOUNT_NOTE_LIMIT`,
+1. **Create a note (ephemeral draft):** the `+` FAB (`startNewNote`) creates an
+   in-memory `EphemeralDraft`. While the content is empty, nothing is written
+   to the repository and the note does not appear in the list. With the first real character it is
+   validated with `validateNewNote`, the note is inserted optimistically, and
+   `repo.saveNote` is called. If it fails, the note is rolled back, the
+   draft is restored, and a toast or `GuestUpgradeModal` is shown depending on the error code.
+2. **Edit content and inline formatting:** the editor is a controlled
+   `contentEditable` that renders the plain text and the `marks` ranges as themed
+   spans (bold, italic, underline, highlight, code). The
+   format bar applies or clears marks on the selection; without a selection,
+   it turns the format of the next typed text on or off.
+   “Clear formatting” removes marks from the selected range or, if there is no
+   selection, from the whole note. Indentation is per paragraph: `Tab` adds a
+   leading `\t` and `Shift+Tab` removes it, without bullets. The format menu adds or
+   removes `• ` on each affected line.
+   Editing, deleting, and pasting reconcile the ranges
+   (`src/domain/formatting.ts`); undo/redo belongs to the editor. Optimistic update + `repo.saveNote`; with a session,
+   edits are batched (1 s without typing, 3 s max) and saved before
+   navigating, another mutation, signing out, or hiding the page. If
+   it fails and there is no newer typing, content and formatting roll back. Highlight uses
+   per-theme tokens (pastel yellow in light, pastel mint with dark ink in
+   dark). Text size (`sm | md | lg`) is a global UI preference
+   persisted in `mynotes:editor-text-size`.
+3. **Drag & drop:** notes and folders can be dragged from anywhere on
+   the row. `validateMoveNote` → `moveNoteInList` (pure transition that
+   recalculates positions) → save only the notes that changed. Folders
+   use `validateMoveFolder` → `applyFolderMove`. If the repository rejects,
+   rollback to the previous state and toast.
+4. **Delete a folder:** if the subtree has no notes, `applyFolderDeletion`
+   deletes it permanently. If it has notes, the folder and those notes go to
+   the trash. If the notes do not fit in the trash quota, nothing is deleted and
+   the limit dialog is shown. In Firestore this is applied in an atomic batch.
+5. **Trash:** `deleteNote` stores `deletedAt` and takes the note out of the
+   active lists. Folders with notes can also be in the trash. They
+   can be restored or emptied; after 10 days `purgeExpiredTrash` deletes what
+   expired. Restoring a note or a folder fails if the active total of notes
+   or folders would exceed the quota. A guest can keep 2 notes in the
+   trash; an account, 100.
+6. **Limits:** guest 1 folder / 2 notes / 2 in the trash. The domain
+   returns `GUEST_FOLDER_LIMIT`, `GUEST_NOTE_LIMIT`, or `GUEST_TRASH_LIMIT`; the
+   store maps that to `upgradeModal`. Signed-in accounts have 20
+   folders, 100 notes in total with no per-folder cap, 100 in the trash, and
+   depth 5 (`ACCOUNT_FOLDER_LIMIT`, `ACCOUNT_NOTE_LIMIT`,
    `ACCOUNT_TRASH_LIMIT`, `FOLDER_DEPTH_LIMIT`).
-   La tarjeta de cuenta muestra el total de notas activas sobre
+   The account card shows the total of active notes over
    `NOTE_LIMITS.ACCOUNT_MAX_NOTES`.
 
-7. **Analítica de retención:** el store avisa a `RetentionTracker`
-   (`src/data/retention-tracker.ts`), que envía eventos a `AnalyticsService`.
-   En producción es `FirebaseAnalyticsService`; los tests usan un fake.
+7. **Retention analytics:** the store notifies `RetentionTracker`
+   (`src/data/retention-tracker.ts`), which sends events to `AnalyticsService`.
+   In production that is `FirebaseAnalyticsService`; tests use a fake.
 
-## Principios
+## Principles
 
-- El cuerpo de la nota es siempre texto plano: no se guarda ni se expone HTML
-  enriquecido. El formato inline se modela como rangos `marks` separados del
-  texto. El portapapeles lleva `text/plain` y HTML semántico de los formatos
-  soportados; al pegar, ese HTML, las marcas de Slack o el markdown del
-  portapapeles se convierten en `marks` y no se guardan. Si Slack copia el
-  código como texto plano entre acentos graves, el pegado quita esos acentos y
-  aplica la marca `code`.
-- Las reglas de negocio puras viven en `src/domain/` (`notes.ts` y
-  `formatting.ts`); las transiciones reciben `now` cuando necesitan fecha para
-  poder testearlas y reutilizarlas en Expo. Las reglas inline están disponibles
-  para todos los usuarios sin gating.
-- Las transiciones de estado son funciones puras en `domain` (reciben `now`
-  cuando necesitan fecha) para poder testearlas y reutilizarlas en Expo.
-- No dupliques reglas de negocio en componentes; la fuente de verdad es
-  `src/domain/notes.ts` y se revalida en cada repositorio.
-- El SDK de Firebase solo se importa en `src/data/`. No hay claves privadas en
-  el cliente: solo variables `NEXT_PUBLIC_FIREBASE_*` (ver `.env.example`).
-- No hay backend propio ni otra base de datos: Firebase Auth + Cloud Firestore.
+- The note body is always plain text: rich HTML is not stored or
+  exposed. Inline formatting is modeled as `marks` ranges separate from the
+  text. The clipboard carries `text/plain` and semantic HTML of the supported
+  formats; on paste, that HTML, Slack marks, or clipboard
+  markdown are converted into `marks` and not stored. If Slack copies
+  code as plain text between backticks, paste strips those marks and
+  applies the `code` mark.
+- Pure business rules live in `src/domain/` (`notes.ts` and
+  `formatting.ts`); transitions receive `now` when they need a date so
+  they can be tested and reused in Expo. Inline rules are available
+  to every user with no gating.
+- State transitions are pure functions in `domain` (they receive `now`
+  when they need a date) so they can be tested and reused in Expo.
+- Do not duplicate business rules in components; the source of truth is
+  `src/domain/notes.ts` and it is revalidated in each repository.
+- The Firebase SDK is imported only in `src/data/`. There are no private keys on
+  the client: only `NEXT_PUBLIC_FIREBASE_*` variables (see `.env.example`).
+- There is no custom backend or another database: Firebase Auth + Cloud Firestore.
 
-## Documentos relacionados
+## Related documents
 
-- `docs/conventions.md` — dónde va cada archivo y patrones de código.
-- `docs/testing.md` — ubicación y estrategia de tests.
-- `docs/decisions/` — ADRs con las decisiones de arquitectura.
-- `docs/roadmap.md` — estado y dirección del proyecto.
-- `docs/todo.md` — backlog de pendientes.
-- `docs/growth-plan.md` — plan de retención, adquisición y monetización.
+- `docs/conventions.md` — where each file goes and code patterns.
+- `docs/testing.md` — test location and strategy.
+- `docs/decisions/` — ADRs with the architecture decisions.
+- `docs/roadmap.md` — project status and direction.
+- `docs/todo.md` — pending backlog.
+- `docs/growth-plan.md` — retention, acquisition, and monetization plan.

@@ -293,12 +293,12 @@ describe("applyMarksForEdit", () => {
 
 describe("reconcileMarksAfterTextChange", () => {
   it("computes the minimal edit between two plain texts", () => {
-    expect(diffTextEdit("hola mundo", "hola gran mundo")).toEqual({
+    expect(diffTextEdit("note title", "note wide title")).toEqual({
       start: 5,
       end: 5,
       insertedLength: 5,
     });
-    expect(diffTextEdit("hola mundo", "hola mundo!")).toEqual({
+    expect(diffTextEdit("note title", "note title!")).toEqual({
       start: 10,
       end: 10,
       insertedLength: 1,
@@ -312,26 +312,26 @@ describe("reconcileMarksAfterTextChange", () => {
 
   it("keeps marks aligned when typing at a boundary and erasing", () => {
     const marks = [mark("highlight", 5, 10)];
-    const typed = reconcileMarksAfterTextChange(marks, "hola mundo", "hola gran mundo");
+    const typed = reconcileMarksAfterTextChange(marks, "note title", "note wide title");
     expect(typed).toEqual([mark("highlight", 5, 15)]);
 
-    const typedAtEnd = reconcileMarksAfterTextChange(marks, "hola mundo", "hola mundo!");
+    const typedAtEnd = reconcileMarksAfterTextChange(marks, "note title", "note title!");
     expect(typedAtEnd).toEqual([mark("highlight", 5, 11)]);
 
-    const typedBefore = reconcileMarksAfterTextChange(marks, "hola mundo", "hoXXla mundo");
+    const typedBefore = reconcileMarksAfterTextChange(marks, "note title", "noXXte title");
     expect(typedBefore).toEqual([mark("highlight", 7, 12)]);
 
     const erased = reconcileMarksAfterTextChange(
       typedBefore,
-      "hoXXla mundo",
-      "hola mundo",
+      "noXXte title",
+      "note title",
     );
     expect(erased).toEqual([mark("highlight", 5, 10)]);
   });
 
   it("honours explicit caret marks when reconciling typed text", () => {
     expect(
-      reconcileMarksAfterTextChange([], "hola", "hola!", {
+      reconcileMarksAfterTextChange([], "note", "note!", {
         insertedMarkTypes: ["bold"],
       }),
     ).toEqual([mark("bold", 4, 5)]);
@@ -340,18 +340,18 @@ describe("reconcileMarksAfterTextChange", () => {
 
 describe("buildTextSegments", () => {
   it("splits content into segments with the exact active marks", () => {
-    const segments = buildTextSegments("Hola mundo", [
+    const segments = buildTextSegments("Note title", [
       mark("bold", 0, 4),
       mark("italic", 5, 10),
       mark("highlight", 5, 10),
     ]);
 
     expect(segments).toEqual([
-      { text: "Hola", marks: ["bold"] },
+      { text: "Note", marks: ["bold"] },
       { text: " ", marks: [] },
-      { text: "mundo", marks: ["italic", "highlight"] },
+      { text: "title", marks: ["italic", "highlight"] },
     ]);
-    expect(segments.map((segment) => segment.text).join("")).toBe("Hola mundo");
+    expect(segments.map((segment) => segment.text).join("")).toBe("Note title");
   });
 
   it("returns no segments for empty content and merges equal neighbours", () => {
@@ -367,13 +367,13 @@ describe("buildTextSegments", () => {
 
 describe("paragraph bullets and indent", () => {
   it("adds a bullet to the caret paragraph and to each selected paragraph", () => {
-    const caret = toggleParagraphBullets("uno\ndos", [], 1, 1);
-    expect(caret.content).toBe("• uno\ndos");
+    const caret = toggleParagraphBullets("one\ntwo", [], 1, 1);
+    expect(caret.content).toBe("• one\ntwo");
     expect(caret.active).toBe(true);
 
-    const both = toggleParagraphBullets("uno\ndos", [], 0, 7);
-    expect(both.content).toBe("• uno\n• dos");
-    expect(both.content.split("\n")).toEqual(["• uno", "• dos"]);
+    const both = toggleParagraphBullets("one\ntwo", [], 0, 7);
+    expect(both.content).toBe("• one\n• two");
+    expect(both.content.split("\n")).toEqual(["• one", "• two"]);
     expect(paragraphBulletsActive(both.content, 0, both.content.length)).toBe(
       true,
     );
@@ -386,48 +386,48 @@ describe("paragraph bullets and indent", () => {
   });
 
   it("removes the dots when every affected paragraph is already bulleted", () => {
-    const result = toggleParagraphBullets("• uno\n• dos", [], 0, 11);
-    expect(result.content).toBe("uno\ndos");
+    const result = toggleParagraphBullets("• one\n• two", [], 0, 11);
+    expect(result.content).toBe("one\ntwo");
     expect(result.active).toBe(false);
   });
 
   it("bullets a mixed selection instead of clearing the paragraphs that already have a dot", () => {
-    const result = toggleParagraphBullets("• uno\ndos", [], 0, 9);
-    expect(result.content).toBe("• uno\n• dos");
+    const result = toggleParagraphBullets("• one\ntwo", [], 0, 9);
+    expect(result.content).toBe("• one\n• two");
   });
 
   it("keeps inline marks on the paragraph text when the dot is inserted", () => {
-    const result = toggleParagraphBullets("hola", [mark("bold", 0, 4)], 0, 4);
-    expect(result.content).toBe("• hola");
+    const result = toggleParagraphBullets("note", [mark("bold", 0, 4)], 0, 4);
+    expect(result.content).toBe("• note");
     expect(result.marks).toEqual([mark("bold", 2, 6)]);
   });
 
   it("treats a trailing newline as its own empty paragraph", () => {
-    expect(paragraphIndexesInRange("uno\n", 4, 4)).toEqual([1]);
-    const result = toggleParagraphBullets("uno\n", [], 4, 4);
-    expect(result.content).toBe("uno\n• ");
+    expect(paragraphIndexesInRange("one\n", 4, 4)).toEqual([1]);
+    const result = toggleParagraphBullets("one\n", [], 4, 4);
+    expect(result.content).toBe("one\n• ");
   });
 
   it("continues the bullet on Enter and exits from an empty bulleted paragraph", () => {
-    const continued = continueParagraphPrefixOnEnter("• uno", [], 5);
-    expect(continued?.content).toBe("• uno\n• ");
-    expect(continued?.start).toBe("• uno\n• ".length);
+    const continued = continueParagraphPrefixOnEnter("• one", [], 5);
+    expect(continued?.content).toBe("• one\n• ");
+    expect(continued?.start).toBe("• one\n• ".length);
 
-    const exited = continueParagraphPrefixOnEnter("• uno\n• ", [], 8);
-    expect(exited?.content).toBe("• uno\n");
+    const exited = continueParagraphPrefixOnEnter("• one\n• ", [], 8);
+    expect(exited?.content).toBe("• one\n");
     expect(exited?.active).toBe(false);
   });
 
   it("removes the dot when backspacing right after it", () => {
-    const result = removeParagraphPrefixOnBackspace("• hola", [], 2);
-    expect(result?.content).toBe("hola");
+    const result = removeParagraphPrefixOnBackspace("• note", [], 2);
+    expect(result?.content).toBe("note");
     expect(result?.start).toBe(0);
-    expect(removeParagraphPrefixOnBackspace("• hola", [], 3)).toBeNull();
+    expect(removeParagraphPrefixOnBackspace("• note", [], 3)).toBeNull();
   });
 
   it("indents with a leading tab and does not add bullets", () => {
-    const indented = indentParagraphs("uno\ndos", [], 0, 7);
-    expect(indented.content).toBe("\tuno\n\tdos");
+    const indented = indentParagraphs("one\ntwo", [], 0, 7);
+    expect(indented.content).toBe("\tone\n\ttwo");
     expect(indented.content.includes("•")).toBe(false);
 
     const nested = indentParagraphs(
@@ -436,7 +436,7 @@ describe("paragraph bullets and indent", () => {
       0,
       indented.content.length,
     );
-    expect(nested.content).toBe("\t\tuno\n\t\tdos");
+    expect(nested.content).toBe("\t\tone\n\t\ttwo");
 
     const outdented = outdentParagraphs(
       nested.content,
@@ -444,38 +444,38 @@ describe("paragraph bullets and indent", () => {
       0,
       nested.content.length,
     );
-    expect(outdented.content).toBe("\tuno\n\tdos");
+    expect(outdented.content).toBe("\tone\n\ttwo");
   });
 
   it("keeps indent when toggling bullets and inserts the bullet after the tabs", () => {
-    const indented = indentParagraphs("hola", [], 0, 4);
+    const indented = indentParagraphs("note", [], 0, 4);
     const bulleted = toggleParagraphBullets(
       indented.content,
       [],
       0,
       indented.content.length,
     );
-    expect(bulleted.content).toBe("\t• hola");
+    expect(bulleted.content).toBe("\t• note");
     const cleared = toggleParagraphBullets(
       bulleted.content,
       [],
       0,
       bulleted.content.length,
     );
-    expect(cleared.content).toBe("\thola");
+    expect(cleared.content).toBe("\tnote");
   });
 
   it("continues indent on Enter and outdents an empty indented paragraph", () => {
-    const continued = continueParagraphPrefixOnEnter("\tuno", [], 4);
-    expect(continued?.content).toBe("\tuno\n\t");
+    const continued = continueParagraphPrefixOnEnter("\tone", [], 4);
+    expect(continued?.content).toBe("\tone\n\t");
 
-    const exited = continueParagraphPrefixOnEnter("\tuno\n\t", [], 6);
-    expect(exited?.content).toBe("\tuno\n");
+    const exited = continueParagraphPrefixOnEnter("\tone\n\t", [], 6);
+    expect(exited?.content).toBe("\tone\n");
   });
 
   it("removes one indent tab when backspacing at the start of the text", () => {
-    const result = removeParagraphPrefixOnBackspace("\thola", [], 1);
-    expect(result?.content).toBe("hola");
+    const result = removeParagraphPrefixOnBackspace("\tnote", [], 1);
+    expect(result?.content).toBe("note");
     expect(result?.start).toBe(0);
   });
 
@@ -491,7 +491,7 @@ describe("paragraph bullets and indent", () => {
     expect(hasSubstantiveNoteText("• \n• ")).toBe(false);
     expect(hasSubstantiveNoteText("\t")).toBe(false);
     expect(hasSubstantiveNoteText("\t• ")).toBe(false);
-    expect(hasSubstantiveNoteText("• hola")).toBe(true);
-    expect(hasSubstantiveNoteText("\thola")).toBe(true);
+    expect(hasSubstantiveNoteText("• note")).toBe(true);
+    expect(hasSubstantiveNoteText("\tnote")).toBe(true);
   });
 });

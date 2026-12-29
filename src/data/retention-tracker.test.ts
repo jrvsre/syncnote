@@ -41,6 +41,7 @@ const user: AuthUser = {
   createdAt: "2026-01-01T10:00:00.000Z",
   lastSignInAt: "2026-01-01T10:00:00.000Z",
   provider: "google.com",
+  emailVerified: true,
 };
 
 describe("RetentionTracker", () => {

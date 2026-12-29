@@ -193,7 +193,7 @@ export function nextNotePosition(
 /** Title shown in the sidebar: first non-empty line, capped at 120 chars. */
 export function deriveNoteTitle(
   content: string,
-  untitled = "Nota sin título",
+  untitled = "Untitled note",
 ): string {
   const firstLine = content
     .split(/\r?\n/)
@@ -268,13 +268,13 @@ export function validateFolderName(name: string): RuleResult {
   if (trimmed.length === 0) {
     return ruleFail(
       "EMPTY_FOLDER_NAME",
-      "El nombre de la carpeta no puede estar vacío.",
+      "Folder name cannot be empty.",
     );
   }
   if (trimmed.length > NOTE_LIMITS.MAX_FOLDER_NAME_LENGTH) {
     return ruleFail(
       "FOLDER_NAME_TOO_LONG",
-      `El nombre no puede superar los ${NOTE_LIMITS.MAX_FOLDER_NAME_LENGTH} caracteres.`,
+      `Name cannot exceed ${NOTE_LIMITS.MAX_FOLDER_NAME_LENGTH} characters.`,
     );
   }
   return ruleOk();
@@ -300,14 +300,14 @@ export function validateCreateFolder({
   if (isGuest && liveFolders.length >= NOTE_LIMITS.GUEST_MAX_FOLDERS) {
     return ruleFail(
       "GUEST_FOLDER_LIMIT",
-      "El modo invitado permite guardar hasta 1 carpeta.",
+      "Guest mode can save up to 1 folder.",
     );
   }
 
   if (!isGuest && liveFolders.length >= NOTE_LIMITS.ACCOUNT_MAX_FOLDERS) {
     return ruleFail(
       "ACCOUNT_FOLDER_LIMIT",
-      `Una cuenta permite guardar hasta ${NOTE_LIMITS.ACCOUNT_MAX_FOLDERS} carpetas.`,
+      `An account can save up to ${NOTE_LIMITS.ACCOUNT_MAX_FOLDERS} folders.`,
     );
   }
 
@@ -315,7 +315,7 @@ export function validateCreateFolder({
   if (parentId) {
     const parent = liveFolders.find((folder) => folder.id === parentId);
     if (!parent) {
-      return ruleFail("FOLDER_NOT_FOUND", "La carpeta destino no existe.");
+      return ruleFail("FOLDER_NOT_FOUND", "The destination folder does not exist.");
     }
     depth = parent.depth + 1;
   }
@@ -323,7 +323,7 @@ export function validateCreateFolder({
   if (depth > NOTE_LIMITS.MAX_FOLDER_DEPTH) {
     return ruleFail(
       "FOLDER_DEPTH_LIMIT",
-      `Solo se permiten hasta ${NOTE_LIMITS.MAX_FOLDER_DEPTH} niveles de carpetas.`,
+      `Only up to ${NOTE_LIMITS.MAX_FOLDER_DEPTH} folder levels are allowed.`,
     );
   }
 
@@ -342,13 +342,13 @@ export function noteLimitFailure(
     return {
       ok: false,
       code: "GUEST_NOTE_LIMIT",
-      message: `El modo invitado permite crear hasta ${NOTE_LIMITS.GUEST_MAX_NOTES} notas.`,
+      message: `Guest mode can create up to ${NOTE_LIMITS.GUEST_MAX_NOTES} notes.`,
     };
   }
   return {
     ok: false,
     code: "ACCOUNT_NOTE_LIMIT",
-    message: `Una cuenta permite guardar hasta ${NOTE_LIMITS.ACCOUNT_MAX_NOTES} notas.`,
+    message: `An account can save up to ${NOTE_LIMITS.ACCOUNT_MAX_NOTES} notes.`,
   };
 }
 
@@ -370,7 +370,7 @@ export function validateNewNote({
       (item) => item.id === folderId && !isFolderTrashed(item),
     );
     if (!folder) {
-      return ruleFail("FOLDER_NOT_FOUND", "La carpeta destino no existe.");
+      return ruleFail("FOLDER_NOT_FOUND", "The destination folder does not exist.");
     }
   }
 
@@ -407,8 +407,8 @@ export function validateTrashNotes({
     return ruleFail(
       isGuest ? "GUEST_TRASH_LIMIT" : "ACCOUNT_TRASH_LIMIT",
       isGuest
-        ? `El modo invitado permite guardar hasta ${limit} notas en la papelera.`
-        : `La papelera admite como máximo ${limit} notas.`,
+        ? `Guest mode can keep up to ${limit} notes in the trash.`
+        : `The trash can hold at most ${limit} notes.`,
     );
   }
   return ruleOk();
@@ -452,7 +452,7 @@ export function validateDeleteFolder({
 }: DeleteFolderInput): RuleResult {
   const folder = folders.find((item) => item.id === folderId);
   if (!folder || isFolderTrashed(folder)) {
-    return ruleFail("FOLDER_NOT_FOUND", "La carpeta no existe.");
+    return ruleFail("FOLDER_NOT_FOUND", "The folder does not exist.");
   }
   const incoming = activeNotesInFolderSubtree(folders, notes, folderId);
   if (incoming.length === 0) return ruleOk();
@@ -478,7 +478,7 @@ export function validateMoveNote({
 }: MoveNoteInput): RuleResult {
   const note = notes.find((item) => item.id === noteId);
   if (!note) {
-    return ruleFail("NOTE_NOT_FOUND", "La nota ya no existe.");
+    return ruleFail("NOTE_NOT_FOUND", "The note no longer exists.");
   }
 
   if (targetFolderId !== null) {
@@ -486,7 +486,7 @@ export function validateMoveNote({
       (folder) => folder.id === targetFolderId && !isFolderTrashed(folder),
     );
     if (!target) {
-      return ruleFail("FOLDER_NOT_FOUND", "La carpeta destino no existe.");
+      return ruleFail("FOLDER_NOT_FOUND", "The destination folder does not exist.");
     }
   }
 
@@ -616,7 +616,7 @@ export function validateRestoreFolder({
 }: RestoreFolderInput): RuleResult {
   const folder = folders.find((item) => item.id === folderId);
   if (!folder || !isFolderTrashed(folder)) {
-    return ruleFail("FOLDER_NOT_FOUND", "La carpeta ya no está en la papelera.");
+    return ruleFail("FOLDER_NOT_FOUND", "The folder is no longer in the trash.");
   }
 
   const subtree = new Set(folderSubtreeIds(folders, folderId));
@@ -628,8 +628,8 @@ export function validateRestoreFolder({
     return ruleFail(
       isGuest ? "GUEST_FOLDER_LIMIT" : "ACCOUNT_FOLDER_LIMIT",
       isGuest
-        ? "El modo invitado permite guardar hasta 1 carpeta."
-        : `Una cuenta permite guardar hasta ${folderLimit} carpetas.`,
+        ? "Guest mode can save up to 1 folder."
+        : `An account can save up to ${folderLimit} folders.`,
     );
   }
 
@@ -733,7 +733,7 @@ export function validateRestoreNote({
 }: RestoreNoteInput): RuleResult {
   const note = notes.find((item) => item.id === noteId);
   if (!note || !isNoteTrashed(note)) {
-    return ruleFail("NOTE_NOT_FOUND", "La nota ya no está en la papelera.");
+    return ruleFail("NOTE_NOT_FOUND", "The note is no longer in the trash.");
   }
   if (activeNotes(notes).length >= noteLimitFor(isGuest)) {
     return noteLimitFailure(isGuest);
@@ -843,12 +843,12 @@ export function validateMoveFolder({
     (item) => item.id === folderId && !isFolderTrashed(item),
   );
   if (!folder) {
-    return ruleFail("FOLDER_NOT_FOUND", "La carpeta no existe.");
+    return ruleFail("FOLDER_NOT_FOUND", "The folder does not exist.");
   }
   if (parentId === folderId) {
     return ruleFail(
       "FOLDER_MOVE_CYCLE",
-      "Una carpeta no puede moverse dentro de sí misma.",
+      "A folder cannot be moved inside itself.",
     );
   }
 
@@ -858,12 +858,12 @@ export function validateMoveFolder({
       (item) => item.id === parentId && !isFolderTrashed(item),
     );
     if (!parent) {
-      return ruleFail("FOLDER_NOT_FOUND", "La carpeta destino no existe.");
+      return ruleFail("FOLDER_NOT_FOUND", "The destination folder does not exist.");
     }
     if (getDescendantFolderIds(folders, folderId).includes(parentId)) {
       return ruleFail(
         "FOLDER_MOVE_CYCLE",
-        "Una carpeta no puede moverse dentro de una de sus subcarpetas.",
+        "A folder cannot be moved inside one of its subfolders.",
       );
     }
     nextDepth = parent.depth + 1;
@@ -880,7 +880,7 @@ export function validateMoveFolder({
   if (deepest > NOTE_LIMITS.MAX_FOLDER_DEPTH) {
     return ruleFail(
       "FOLDER_DEPTH_LIMIT",
-      `Solo se permiten hasta ${NOTE_LIMITS.MAX_FOLDER_DEPTH} niveles de carpetas.`,
+      `Only up to ${NOTE_LIMITS.MAX_FOLDER_DEPTH} folder levels are allowed.`,
     );
   }
 

@@ -6,10 +6,21 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == userId;
     }
 
+    // Password accounts can sign in before the inbox is confirmed. Cloud data
+    // stays closed until Firebase marks the email as verified. Google accounts
+    // usually arrive with email_verified already true.
+    function hasVerifiedEmail() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isOwner(userId) && hasVerifiedEmail();
+    }
+
     // Admin UIDs are documents created in the Firebase console. Clients cannot
     // write this collection.
     function isAdmin() {
-      return request.auth != null
+      return hasVerifiedEmail()
         && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
@@ -54,7 +65,7 @@ service cloud.firestore {
     }
 
     match /admins/{userId} {
-      allow get: if isOwner(userId);
+      allow get: if isVerifiedOwner(userId);
       allow list, write: if false;
     }
 
@@ -68,13 +79,13 @@ service cloud.firestore {
     }
 
     match /accountProfiles/{userId} {
-      allow get: if isOwner(userId) || isAdmin();
+      allow get: if isVerifiedOwner(userId) || isAdmin();
       allow list: if isAdmin();
-      allow create: if isOwner(userId) && isValidAccountProfile(request.resource.data);
-      allow update: if isOwner(userId)
+      allow create: if isVerifiedOwner(userId) && isValidAccountProfile(request.resource.data);
+      allow update: if isVerifiedOwner(userId)
         && isValidAccountProfile(request.resource.data)
         && request.resource.data.createdAt == resource.data.createdAt;
-      allow delete: if isOwner(userId) || isAdmin();
+      allow delete: if isVerifiedOwner(userId) || isAdmin();
     }
 
     function isValidSuggestion(data) {
@@ -99,7 +110,8 @@ service cloud.firestore {
     function suggestionSenderMatches(data) {
       return request.auth == null
         ? data.senderUid == null && data.senderEmail == null
-        : data.senderUid == request.auth.uid
+        : hasVerifiedEmail()
+          && data.senderUid == request.auth.uid
           && (data.senderEmail == null || data.senderEmail == request.auth.token.email);
     }
 
@@ -121,30 +133,30 @@ service cloud.firestore {
     // Notes and folders live in per-user subcollections; the document id is
     // the entity id and is not duplicated in the stored fields.
     match /users/{userId}/folders/{folderId} {
-      allow read: if isOwner(userId) || isAdmin();
-      allow create: if isOwner(userId) && isValidFolder(request.resource.data);
-      allow update: if isOwner(userId)
+      allow read: if isVerifiedOwner(userId) || isAdmin();
+      allow create: if isVerifiedOwner(userId) && isValidFolder(request.resource.data);
+      allow update: if isVerifiedOwner(userId)
         && isValidFolder(request.resource.data)
         && request.resource.data.createdAt == resource.data.createdAt;
-      allow delete: if isOwner(userId) || isAdmin();
+      allow delete: if isVerifiedOwner(userId) || isAdmin();
     }
 
     // Legacy activity documents can still be read and removed, but not written.
     match /users/{userId}/meta/{docId} {
-      allow read, delete: if isOwner(userId) || isAdmin();
+      allow read, delete: if isVerifiedOwner(userId) || isAdmin();
     }
 
     match /users/{userId}/activity/{day} {
-      allow read, delete: if isOwner(userId) || isAdmin();
+      allow read, delete: if isVerifiedOwner(userId) || isAdmin();
     }
 
     match /users/{userId}/notes/{noteId} {
-      allow read: if isOwner(userId) || isAdmin();
-      allow create: if isOwner(userId) && isValidNote(request.resource.data);
-      allow update: if isOwner(userId)
+      allow read: if isVerifiedOwner(userId) || isAdmin();
+      allow create: if isVerifiedOwner(userId) && isValidNote(request.resource.data);
+      allow update: if isVerifiedOwner(userId)
         && isValidNote(request.resource.data)
         && request.resource.data.createdAt == resource.data.createdAt;
-      allow delete: if isOwner(userId) || isAdmin();
+      allow delete: if isVerifiedOwner(userId) || isAdmin();
     }
   }
 }

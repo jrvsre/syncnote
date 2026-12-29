@@ -111,6 +111,7 @@ function createFakeAuth() {
         uid: "google-uid",
         email: "google@example.com",
         displayName: "Google User",
+        emailVerified: true,
       });
     },
     async signInWithEmail(email) {
@@ -119,7 +120,12 @@ function createFakeAuth() {
         failNext = null;
         throw error;
       }
-      setUser({ uid: "email-uid", email, displayName: null });
+      setUser({
+        uid: "email-uid",
+        email,
+        displayName: null,
+        emailVerified: nextSignInVerified,
+      });
     },
     async signUpWithEmail(email) {
       if (failNext) {
@@ -127,7 +133,13 @@ function createFakeAuth() {
         failNext = null;
         throw error;
       }
-      setUser({ uid: "signup-uid", email, displayName: null });
+      verificationSends += 1;
+      setUser({
+        uid: "signup-uid",
+        email,
+        displayName: null,
+        emailVerified: false,
+      });
     },
     async sendPasswordResetEmail(email) {
       if (failNext) {
@@ -136,6 +148,23 @@ function createFakeAuth() {
         throw error;
       }
       lastResetEmail = email;
+    },
+    async sendEmailVerification() {
+      if (failNext) {
+        const error = failNext;
+        failNext = null;
+        throw error;
+      }
+      if (!currentUser) throw new Error("No signed-in user");
+      verificationSends += 1;
+    },
+    async reloadCurrentUser() {
+      if (failNext) {
+        const error = failNext;
+        failNext = null;
+        throw error;
+      }
+      return currentUser;
     },
     async signOut() {
       if (failNext) {
@@ -150,6 +179,9 @@ function createFakeAuth() {
     },
   };
 
+  let nextSignInVerified = true;
+  let verificationSends = 0;
+
   return {
     service,
     setUser,
@@ -158,6 +190,16 @@ function createFakeAuth() {
     },
     lastResetEmail() {
       return lastResetEmail;
+    },
+    verificationSends() {
+      return verificationSends;
+    },
+    setNextSignInVerified(verified: boolean) {
+      nextSignInVerified = verified;
+    },
+    markEmailVerified() {
+      if (!currentUser) return;
+      setUser({ ...currentUser, emailVerified: true });
     },
   };
 }
@@ -224,13 +266,20 @@ function resetStoreState() {
   });
 }
 
-async function freshStore(initialUser: AuthUser | null = null) {
+async function freshStore(
+  initialUser: (Omit<AuthUser, "emailVerified"> & { emailVerified?: boolean }) | null = null,
+) {
   installBrowserStubs();
   dataset.theme = "light";
   style.colorScheme = "light";
   storage.clear();
   ctx = createTestBackend();
-  if (initialUser) ctx.auth.setUser(initialUser);
+  if (initialUser) {
+    ctx.auth.setUser({
+      ...initialUser,
+      emailVerified: initialUser.emailVerified ?? true,
+    });
+  }
   configureNotesBackend(ctx.backend);
   resetStoreState();
   await useNotesStore.getState().hydrate();
@@ -289,13 +338,13 @@ describe("ephemeral draft lifecycle (FAB +)", () => {
 
   it("persists the note as soon as real text is written and lists it", async () => {
     useNotesStore.getState().startNewNote();
-    useNotesStore.getState().updateDraftContent("Mi primera idea");
+    useNotesStore.getState().updateDraftContent("My first idea");
 
     const state = useNotesStore.getState();
     expect(state.draft).toBeNull();
     expect(state.notes).toHaveLength(1);
     expect(state.notes[0]).toMatchObject({
-      content: "Mi primera idea",
+      content: "My first idea",
       folderId: null,
       position: 0,
     });
@@ -304,11 +353,11 @@ describe("ephemeral draft lifecycle (FAB +)", () => {
     await Promise.resolve();
     const persisted = readSnapshot();
     expect(persisted?.notes).toHaveLength(1);
-    expect(persisted?.notes[0].content).toBe("Mi primera idea");
+    expect(persisted?.notes[0].content).toBe("My first idea");
   });
 
   it("purges a blank draft when navigating to another existing note", () => {
-    const first = typeNewNote("Nota existente");
+    const first = typeNewNote("Existing note");
 
     useNotesStore.getState().startNewNote();
     expect(useNotesStore.getState().draft).not.toBeNull();
@@ -342,7 +391,7 @@ describe("ephemeral draft lifecycle (FAB +)", () => {
       .createFolder(null, "Ideas")) as string;
     useNotesStore.getState().setRenamingFolderId(null);
 
-    const note = typeNewNote("Dentro de la carpeta");
+    const note = typeNewNote("Inside the folder");
     expect(note.folderId).toBe(folderId);
     expect(useNotesStore.getState().draft).toBeNull();
     expect(getNotesInFolder(useNotesStore.getState().notes, folderId)).toHaveLength(1);
@@ -351,8 +400,8 @@ describe("ephemeral draft lifecycle (FAB +)", () => {
 
 describe("guest quotas", () => {
   it("opens the upgrade modal instead of creating a 3rd note", async () => {
-    typeNewNote("Nota 1");
-    typeNewNote("Nota 2");
+    typeNewNote("Note 1");
+    typeNewNote("Note 2");
     expect(useNotesStore.getState().notes).toHaveLength(2);
 
     useNotesStore.getState().startNewNote();
@@ -384,11 +433,11 @@ describe("guest quotas", () => {
   });
 
   it("opens the upgrade modal when guest trash is full", async () => {
-    const first = typeNewNote("Nota 1");
-    const second = typeNewNote("Nota 2");
+    const first = typeNewNote("Note 1");
+    const second = typeNewNote("Note 2");
     await useNotesStore.getState().deleteNote(first.id);
     await useNotesStore.getState().deleteNote(second.id);
-    const third = typeNewNote("Nota 3");
+    const third = typeNewNote("Note 3");
 
     await useNotesStore.getState().deleteNote(third.id);
 
@@ -410,32 +459,32 @@ describe("folders and drag & drop moves", () => {
   it("renames folders optimistically and persists the name", async () => {
     const id = (await useNotesStore
       .getState()
-      .createFolder(null, "Vieja")) as string;
+      .createFolder(null, "Old")) as string;
     useNotesStore.getState().setRenamingFolderId(null);
 
-    const ok = await useNotesStore.getState().renameFolder(id, "  Nueva  ");
+    const ok = await useNotesStore.getState().renameFolder(id, "  New  ");
     expect(ok).toBe(true);
-    expect(useNotesStore.getState().folders[0].name).toBe("Nueva");
+    expect(useNotesStore.getState().folders[0].name).toBe("New");
 
     await Promise.resolve();
     expect(readSnapshot()?.folders).toMatchObject([
-      { id, name: "Nueva", parentId: null, depth: 1 },
+      { id, name: "New", parentId: null, depth: 1 },
     ]);
 
     const emptyResult = await useNotesStore.getState().renameFolder(id, "   ");
     expect(emptyResult).toBe(false);
-    expect(useNotesStore.getState().folders[0].name).toBe("Nueva");
+    expect(useNotesStore.getState().folders[0].name).toBe("New");
   });
 
   it("moves notes between root and folders, reorders them and persists", async () => {
     const folderId = (await useNotesStore
       .getState()
-      .createFolder(null, "Carpeta")) as string;
+      .createFolder(null, "Folder")) as string;
     useNotesStore.getState().setRenamingFolderId(null);
     useNotesStore.getState().selectFolder(null);
 
-    const noteA = typeNewNote("Nota A");
-    const noteB = typeNewNote("Nota B");
+    const noteA = typeNewNote("Note A");
+    const noteB = typeNewNote("Note B");
     expect(useNotesStore.getState().notes.map((n) => n.id)).toEqual([
       noteA.id,
       noteB.id,
@@ -464,7 +513,7 @@ describe("folders and drag & drop moves", () => {
       getNotesInFolder(persisted?.notes ?? [], folderId).map((n) => n.id),
     ).toEqual([noteB.id, noteA.id]);
 
-    // Drop B on the "Sin carpeta" root zone -> back to root.
+    // Drop B on the "Outside folders" root zone -> back to root.
     await useNotesStore.getState().moveNote(noteB.id, null);
     state = useNotesStore.getState();
     expect(getNotesInFolder(state.notes, null).map((n) => n.id)).toEqual([
@@ -477,13 +526,13 @@ describe("folders and drag & drop moves", () => {
   it("deleting a folder with notes moves both to the trash", async () => {
     const folderId = (await useNotesStore
       .getState()
-      .createFolder(null, "Temporal")) as string;
+      .createFolder(null, "Temp")) as string;
     useNotesStore.getState().setRenamingFolderId(null);
     useNotesStore.getState().selectFolder(null);
-    const rootNote = typeNewNote("Raíz");
+    const rootNote = typeNewNote("Root");
 
     useNotesStore.getState().selectFolder(folderId);
-    const insideNote = typeNewNote("Dentro");
+    const insideNote = typeNewNote("Inside");
     expect(insideNote.folderId).toBe(folderId);
 
     await useNotesStore.getState().deleteFolder(folderId);
@@ -501,15 +550,15 @@ describe("folders and drag & drop moves", () => {
   });
 
   it("shows the trash limit popup when a folder's notes would overflow it", async () => {
-    const first = typeNewNote("Suelta");
+    const first = typeNewNote("Loose");
     await useNotesStore.getState().deleteNote(first.id);
     const folderId = (await useNotesStore
       .getState()
-      .createFolder(null, "Llena")) as string;
+      .createFolder(null, "Full")) as string;
     useNotesStore.getState().setRenamingFolderId(null);
     useNotesStore.getState().selectFolder(folderId);
-    typeNewNote("Uno");
-    typeNewNote("Dos");
+    typeNewNote("One");
+    typeNewNote("Two");
 
     await useNotesStore.getState().deleteFolder(folderId);
 
@@ -520,8 +569,8 @@ describe("folders and drag & drop moves", () => {
   });
 
   it("deleting the selected note selects the next sibling or the folder view", async () => {
-    const first = typeNewNote("Primera");
-    const second = typeNewNote("Segunda");
+    const first = typeNewNote("First");
+    const second = typeNewNote("Second");
     useNotesStore.getState().selectNote(first.id);
 
     await useNotesStore.getState().deleteNote(first.id);
@@ -546,9 +595,9 @@ describe("hydration, theme and sidebar", () => {
   it("reloads persisted data and expands existing folders on hydrate", async () => {
     const folderId = (await useNotesStore
       .getState()
-      .createFolder(null, "Persistente")) as string;
+      .createFolder(null, "Persistent")) as string;
     useNotesStore.getState().setRenamingFolderId(null);
-    const note = typeNewNote("Sobrevive al recargo");
+    const note = typeNewNote("Survives reload");
     await Promise.resolve();
 
     // Simulate a reload: wipe in-memory state but keep localStorage.
@@ -592,7 +641,7 @@ describe("hydration, theme and sidebar", () => {
 describe("inline formatting and editor text size", () => {
   it("materializes a draft with its marks and saves them separately from content", async () => {
     useNotesStore.getState().startNewNote();
-    useNotesStore.getState().updateDraftContent("Hola mundo", [
+    useNotesStore.getState().updateDraftContent("Note title", [
       { type: "bold", start: 0, end: 4 },
       { type: "highlight", start: 5, end: 10 },
     ]);
@@ -601,7 +650,7 @@ describe("inline formatting and editor text size", () => {
     expect(state.draft).toBeNull();
     expect(state.notes).toHaveLength(1);
     expect(state.notes[0]).toMatchObject({
-      content: "Hola mundo",
+      content: "Note title",
       marks: [
         { type: "bold", start: 0, end: 4 },
         { type: "highlight", start: 5, end: 10 },
@@ -616,40 +665,40 @@ describe("inline formatting and editor text size", () => {
   });
 
   it("toggles and clears marks on an existing note without changing its plain text", async () => {
-    const note = typeNewNote("Hola mundo");
+    const note = typeNewNote("Note title");
     const store = useNotesStore.getState();
 
-    store.updateNoteContent(note.id, "Hola mundo", [
+    store.updateNoteContent(note.id, "Note title", [
       { type: "italic", start: 0, end: 4 },
     ]);
     expect(useNotesStore.getState().notes[0]).toMatchObject({
-      content: "Hola mundo",
+      content: "Note title",
       marks: [{ type: "italic", start: 0, end: 4 }],
     });
 
     // No marks argument: reconcile existing formatting across the text edit.
     useNotesStore
       .getState()
-      .updateNoteContent(note.id, "Hola gran mundo");
+      .updateNoteContent(note.id, "Note wide title");
     expect(useNotesStore.getState().notes[0]).toMatchObject({
-      content: "Hola gran mundo",
+      content: "Note wide title",
       marks: [{ type: "italic", start: 0, end: 4 }],
     });
 
     // Explicit empty list clears all formatting.
-    useNotesStore.getState().updateNoteContent(note.id, "Hola gran mundo", []);
+    useNotesStore.getState().updateNoteContent(note.id, "Note wide title", []);
     expect(useNotesStore.getState().notes[0].marks).toEqual([]);
 
     await Promise.resolve();
     expect(readSnapshot()?.notes[0]).toMatchObject({
-      content: "Hola gran mundo",
+      content: "Note wide title",
       marks: [],
     });
   });
 
   it("clamps incoming marks to the note length", () => {
-    const note = typeNewNote("Hola mundo");
-    useNotesStore.getState().updateNoteContent(note.id, "Hola mundo", [
+    const note = typeNewNote("Note title");
+    useNotesStore.getState().updateNoteContent(note.id, "Note title", [
       { type: "bold", start: 2, end: 99 },
       { type: "bold", start: 0, end: 3 },
     ]);
@@ -682,8 +731,8 @@ describe("cloud accounts and guest migration", () => {
   it("loads the signed-in user's notes from the cloud repository", async () => {
     await freshStore();
     const cloud = ctx.cloudFor("email-uid");
-    const folder = await cloud.createFolder("Nube");
-    await cloud.saveNote({ folderId: folder.id, content: "Nota remota" });
+    const folder = await cloud.createFolder("Cloud");
+    await cloud.saveNote({ folderId: folder.id, content: "Remote note" });
 
     void useNotesStore.getState().signInWithEmail("ana@example.com", "secret1");
     await vi.waitFor(() => {
@@ -693,8 +742,8 @@ describe("cloud accounts and guest migration", () => {
 
     const state = useNotesStore.getState();
     expect(state.user?.email).toBe("ana@example.com");
-    expect(state.folders.map((f) => f.name)).toEqual(["Nube"]);
-    expect(state.notes.map((n) => n.content)).toEqual(["Nota remota"]);
+    expect(state.folders.map((f) => f.name)).toEqual(["Cloud"]);
+    expect(state.notes.map((n) => n.content)).toEqual(["Remote note"]);
     expect(state.authModalOpen).toBe(false);
     expect(state.authError).toBeNull();
   });
@@ -734,7 +783,7 @@ describe("cloud accounts and guest migration", () => {
 
   it("keeps local guest data untouched when the migration commit fails", async () => {
     await freshStore();
-    typeNewNote("No se debe perder");
+    typeNewNote("Must not be lost");
     expect(readSnapshot()?.notes).toHaveLength(1);
 
     ctx.driver.failNextCommit = true;
@@ -747,7 +796,7 @@ describe("cloud accounts and guest migration", () => {
     // The cloud stays empty, while the local copy is still intact for a retry.
     expect(await ctx.cloudFor("email-uid").getNotes()).toEqual([]);
     expect(readSnapshot()?.notes).toHaveLength(1);
-    expect(readSnapshot()?.notes[0].content).toBe("No se debe perder");
+    expect(readSnapshot()?.notes[0].content).toBe("Must not be lost");
     expect(toast.error).toHaveBeenCalledWith(
       "Could not migrate your local notes. They were kept in this browser.",
     );
@@ -756,8 +805,8 @@ describe("cloud accounts and guest migration", () => {
   it("does not overwrite existing cloud notes when signing in with guest data", async () => {
     await freshStore();
     const cloud = ctx.cloudFor("email-uid");
-    await cloud.saveNote({ content: "Nota en la nube" });
-    typeNewNote("Nota local");
+    await cloud.saveNote({ content: "Cloud note" });
+    typeNewNote("Local note");
 
     void useNotesStore.getState().signInWithEmail("ana@example.com", "secret1");
     await vi.waitFor(() => {
@@ -766,9 +815,9 @@ describe("cloud accounts and guest migration", () => {
     });
 
     const state = useNotesStore.getState();
-    expect(state.notes.map((n) => n.content)).toEqual(["Nota en la nube"]);
+    expect(state.notes.map((n) => n.content)).toEqual(["Cloud note"]);
     expect((await cloud.getNotes()).map((n) => n.content)).toEqual([
-      "Nota en la nube",
+      "Cloud note",
     ]);
     // Guest notes remain local until the user chooses what to upload.
     expect(readSnapshot()?.notes).toHaveLength(1);
@@ -780,13 +829,13 @@ describe("cloud accounts and guest migration", () => {
     await freshStore();
     const cloud = ctx.cloudFor("email-uid");
     for (let i = 0; i < NOTE_LIMITS.ACCOUNT_MAX_FOLDERS; i += 1) {
-      await cloud.createFolder(`Carpeta ${i}`);
+      await cloud.createFolder(`Folder ${i}`);
     }
     const folderId = (await useNotesStore
       .getState()
       .createFolder(null, "Local")) as string;
     useNotesStore.getState().setRenamingFolderId(null);
-    typeNewNote("Nota local");
+    typeNewNote("Local note");
 
     void useNotesStore.getState().signInWithEmail("ana@example.com", "secret1");
     await vi.waitFor(() => {
@@ -798,7 +847,7 @@ describe("cloud accounts and guest migration", () => {
     expect(useNotesStore.getState().guestNotesPending).toBe(true);
     expect(readSnapshot()?.folders.map((folder) => folder.id)).toEqual([folderId]);
     expect(readSnapshot()?.notes.map((note) => note.content)).toEqual([
-      "Nota local",
+      "Local note",
     ]);
     expect(toast.info).toHaveBeenCalledWith(
       "Nothing was uploaded. The maximum folder limit was reached. Sign out to see the guest notes in this browser.",
@@ -815,11 +864,11 @@ describe("cloud accounts and guest migration", () => {
 
     const folderIds: string[] = [];
     for (let i = 0; i < NOTE_LIMITS.ACCOUNT_MAX_FOLDERS; i += 1) {
-      const id = await useNotesStore.getState().createFolder(null, `Carpeta ${i}`);
+      const id = await useNotesStore.getState().createFolder(null, `Folder ${i}`);
       expect(id).toBeTruthy();
       folderIds.push(id as string);
     }
-    const extraFolder = await useNotesStore.getState().createFolder(null, "Otra");
+    const extraFolder = await useNotesStore.getState().createFolder(null, "Other");
     expect(extraFolder).toBeNull();
     expect(useNotesStore.getState().upgradeModal).toEqual({ reason: "folders" });
     useNotesStore.getState().closeUpgradeModal();
@@ -847,7 +896,7 @@ describe("cloud accounts and guest migration", () => {
     });
     await ctx.driver.set("users/user-restore/notes", "trashed-note", {
       folderId: null,
-      content: "Recuperable",
+      content: "Recoverable",
       marks: [],
       position: 0,
       createdAt: "2026-01-01T09:00:00.000Z",
@@ -871,15 +920,15 @@ describe("cloud accounts and guest migration", () => {
       email: "user2@example.com",
       displayName: null,
     });
-    const note = typeNewNote("En la nube");
+    const note = typeNewNote("In the cloud");
     await vi.waitFor(async () => {
       expect(await ctx.cloudFor("user-2").getNotes()).toHaveLength(1);
     });
-    useNotesStore.getState().updateNoteContent(note.id, "Editada en la nube");
+    useNotesStore.getState().updateNoteContent(note.id, "Edited in the cloud");
     await useNotesStore.getState().flushPendingSaves();
 
     const remote = await ctx.cloudFor("user-2").getNotes();
-    expect(remote[0]?.content).toBe("Editada en la nube");
+    expect(remote[0]?.content).toBe("Edited in the cloud");
   });
 
   it("groups rapid account edits into one cloud write", async () => {
@@ -905,21 +954,21 @@ describe("cloud accounts and guest migration", () => {
     await freshStore({ uid: "user-flush", email: "f@example.com", displayName: null });
     const folderId = (await useNotesStore.getState().createFolder(null, "F")) as string;
     useNotesStore.getState().selectFolder(null);
-    const first = typeNewNote("Uno");
-    const second = typeNewNote("Dos");
+    const first = typeNewNote("One");
+    const second = typeNewNote("Two");
     const stored = () => ctx.driver.dump("users/user-flush/notes");
 
-    useNotesStore.getState().updateNoteContent(first.id, "Uno editado");
+    useNotesStore.getState().updateNoteContent(first.id, "One edited");
     await useNotesStore.getState().moveNote(first.id, folderId);
-    expect(stored()[first.id]).toMatchObject({ content: "Uno editado", folderId });
+    expect(stored()[first.id]).toMatchObject({ content: "One edited", folderId });
 
-    useNotesStore.getState().updateNoteContent(first.id, "Uno final");
+    useNotesStore.getState().updateNoteContent(first.id, "One final");
     await useNotesStore.getState().deleteNote(first.id);
-    expect(stored()[first.id]?.content).toBe("Uno final");
+    expect(stored()[first.id]?.content).toBe("One final");
 
-    useNotesStore.getState().updateNoteContent(second.id, "Dos editado");
+    useNotesStore.getState().updateNoteContent(second.id, "Two edited");
     await useNotesStore.getState().signOut();
-    expect(stored()[second.id]?.content).toBe("Dos editado");
+    expect(stored()[second.id]?.content).toBe("Two edited");
   });
 
   it("rolls back a failed grouped save to the last saved content", async () => {
@@ -940,20 +989,20 @@ describe("cloud accounts and guest migration", () => {
     const user = { uid: "user-reload", email: "r@example.com", displayName: null };
     await freshStore(user);
     ctx.backend.pendingEdits = new LocalPendingEditJournal(() => storage);
-    const note = typeNewNote("Antes");
+    const note = typeNewNote("Before");
     await vi.waitFor(() => {
       expect(ctx.driver.dump("users/user-reload/notes")[note.id]).toBeDefined();
     });
 
-    useNotesStore.getState().updateNoteContent(note.id, "Después");
+    useNotesStore.getState().updateNoteContent(note.id, "After");
     // Drop the in-memory timer as a reload would.
     configureNotesBackend(ctx.backend);
     resetStoreState();
     await useNotesStore.getState().hydrate();
     await useNotesStore.getState().flushPendingSaves();
 
-    expect(useNotesStore.getState().notes[0]?.content).toBe("Después");
-    expect(ctx.driver.dump("users/user-reload/notes")[note.id]?.content).toBe("Después");
+    expect(useNotesStore.getState().notes[0]?.content).toBe("After");
+    expect(ctx.driver.dump("users/user-reload/notes")[note.id]?.content).toBe("After");
     expect(ctx.backend.pendingEdits.list("user-reload")).toEqual([]);
   });
 
@@ -968,8 +1017,8 @@ describe("cloud accounts and guest migration", () => {
     resetStoreState();
     await useNotesStore.getState().hydrate();
 
-    typeNewNote("Secreto");
-    typeNewNote("Otro secreto");
+    typeNewNote("Secret");
+    typeNewNote("Another secret");
     useNotesStore.getState().startNewNote();
 
     await vi.waitFor(() => {
@@ -979,7 +1028,7 @@ describe("cloud accounts and guest migration", () => {
       ]);
     });
     expect(JSON.stringify(events)).not.toContain("secreto");
-    expect(JSON.stringify(events)).not.toContain("Secreto");
+    expect(JSON.stringify(events)).not.toContain("Secret");
   });
 
   it("applies remote account changes without a manual refresh", async () => {
@@ -991,7 +1040,7 @@ describe("cloud accounts and guest migration", () => {
 
     await ctx.driver.set("users/user-live/notes", "remote-note", {
       folderId: null,
-      content: "Escrita en el computador",
+      content: "Written on the computer",
       marks: [],
       position: 0,
       createdAt: "2026-01-01T10:00:00.000Z",
@@ -1000,7 +1049,7 @@ describe("cloud accounts and guest migration", () => {
 
     await vi.waitFor(() => {
       expect(useNotesStore.getState().notes.map((note) => note.content)).toEqual([
-        "Escrita en el computador",
+        "Written on the computer",
       ]);
     });
     expect(useNotesStore.getState().syncStatus).toBe("synced");
@@ -1012,7 +1061,7 @@ describe("cloud accounts and guest migration", () => {
       email: "user3@example.com",
       displayName: "User 3",
     });
-    typeNewNote("Solo en la nube");
+    typeNewNote("Cloud only");
     await vi.waitFor(async () => {
       expect(await ctx.cloudFor("user-3").getNotes()).toHaveLength(1);
     });
@@ -1034,7 +1083,7 @@ describe("cloud accounts and guest migration", () => {
     useNotesStore.getState().openAuthModal("signup");
     await useNotesStore
       .getState()
-      .signUpWithEmail("ana@loquesea.com", "secret12");
+      .signUpWithEmail("ana@whatever.com", "secret12");
 
     expect(useNotesStore.getState().authStatus).toBe("guest");
     expect(useNotesStore.getState().authError).toBe(
@@ -1064,7 +1113,7 @@ describe("cloud accounts and guest migration", () => {
     });
     await ctx.driver.set("users/email-uid/notes", "old", {
       folderId: null,
-      content: "Nota vieja",
+      content: "Old note",
       marks: [],
       position: 0,
       createdAt: "2024-12-01T00:00:00.000Z",
@@ -1090,7 +1139,7 @@ describe("cloud accounts and guest migration", () => {
     useNotesStore.getState().openAuthModal("signin");
     expect(useNotesStore.getState().authModalOpen).toBe(true);
 
-    ctx.auth.failNext(new Error("Correo o contraseña incorrectos."));
+    ctx.auth.failNext(new Error("Incorrect email or password."));
     await useNotesStore
       .getState()
       .signInWithEmail("ana@example.com", "wrong-password");
@@ -1098,7 +1147,7 @@ describe("cloud accounts and guest migration", () => {
     const state = useNotesStore.getState();
     expect(state.authModalOpen).toBe(true);
     expect(state.authBusy).toBe(false);
-    expect(state.authError).toBe("Correo o contraseña incorrectos.");
+    expect(state.authError).toBe("Incorrect email or password.");
     expect(state.authStatus).toBe("guest");
   });
 
@@ -1155,5 +1204,98 @@ describe("cloud accounts and guest migration", () => {
     expect(state.upgradeModal).toBeNull();
     expect(state.authModalOpen).toBe(true);
     expect(state.authModalMode).toBe("signup");
+  });
+
+  it("keeps guest notes local until a new password account confirms its email", async () => {
+    await freshStore();
+    typeNewNote("Guest note");
+    expect(readSnapshot()?.notes).toHaveLength(1);
+
+    await useNotesStore
+      .getState()
+      .signUpWithEmail("ana@gmail.com", "secret12");
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().authStatus).toBe("unverified");
+      expect(useNotesStore.getState().hydrated).toBe(true);
+    });
+
+    expect(useNotesStore.getState().user?.email).toBe("ana@gmail.com");
+    expect(useNotesStore.getState().notes.map((note) => note.content)).toEqual([
+      "Guest note",
+    ]);
+    expect(readSnapshot()?.notes).toHaveLength(1);
+    expect(await ctx.cloudFor("signup-uid").getNotes()).toEqual([]);
+    expect(ctx.auth.verificationSends()).toBe(1);
+
+    ctx.auth.markEmailVerified();
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().authStatus).toBe("authenticated");
+      expect(useNotesStore.getState().hydrated).toBe(true);
+    });
+
+    expect(useNotesStore.getState().notes.map((note) => note.content)).toEqual([
+      "Guest note",
+    ]);
+    expect(readSnapshot()).toBeNull();
+    expect(
+      (await ctx.cloudFor("signup-uid").getNotes()).map((note) => note.content),
+    ).toEqual(["Guest note"]);
+  });
+
+  it("does not load cloud notes for a signed-in account whose email is still unverified", async () => {
+    await freshStore();
+    await ctx.cloudFor("email-uid").saveNote({ content: "Account note" });
+    ctx.auth.setNextSignInVerified(false);
+
+    void useNotesStore.getState().signInWithEmail("ana@example.com", "secret1");
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().authStatus).toBe("unverified");
+      expect(useNotesStore.getState().hydrated).toBe(true);
+    });
+
+    expect(useNotesStore.getState().notes).toEqual([]);
+    expect(useNotesStore.getState().user?.emailVerified).toBe(false);
+
+    await useNotesStore.getState().confirmEmailVerification();
+    expect(useNotesStore.getState().authStatus).toBe("unverified");
+    expect(useNotesStore.getState().authNotice).toBe(
+      "That email is not confirmed yet. Open the link in the message, then try again.",
+    );
+
+    ctx.auth.markEmailVerified();
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().authStatus).toBe("authenticated");
+      expect(useNotesStore.getState().hydrated).toBe(true);
+    });
+    expect(useNotesStore.getState().notes.map((note) => note.content)).toEqual([
+      "Account note",
+    ]);
+  });
+
+  it("resends the confirmation link and can sign out of an unverified session", async () => {
+    await freshStore();
+    typeNewNote("Stays local");
+    await useNotesStore
+      .getState()
+      .signUpWithEmail("ana@gmail.com", "secret12");
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().authStatus).toBe("unverified");
+    });
+
+    await useNotesStore.getState().resendVerificationEmail();
+    expect(ctx.auth.verificationSends()).toBe(2);
+    expect(useNotesStore.getState().authNotice).toBe(
+      "If the account still needs confirmation, we sent another link.",
+    );
+
+    await useNotesStore.getState().signOut();
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().authStatus).toBe("guest");
+      expect(useNotesStore.getState().hydrated).toBe(true);
+    });
+    expect(useNotesStore.getState().notes.map((note) => note.content)).toEqual([
+      "Stays local",
+    ]);
+    expect(readSnapshot()?.notes).toHaveLength(1);
   });
 });

@@ -17,7 +17,7 @@ describe("clipboard formatting", () => {
   });
 
   it("round-trips bold, italic, underline, highlight and code", () => {
-    const content = "Hola mundo";
+    const content = "Note title";
     const marks = [
       { type: "bold" as const, start: 0, end: 4 },
       { type: "italic" as const, start: 5, end: 10 },
@@ -82,15 +82,15 @@ describe("clipboard formatting", () => {
 
   it("keeps line breaks and ignores scripts", () => {
     const parsed = parseClipboardHtml(
-      "uno<br>dos<div>tres</div><script>alert(1)</script>",
+      "one<br>two<div>tri3</div><script>alert(1)</script>",
     );
-    expect(parsed?.content).toBe("uno\ndos\ntres");
+    expect(parsed?.content).toBe("one\ntwo\ntri3");
     expect(parsed?.marks).toEqual([]);
   });
 
   it("falls back to plain text when HTML has no readable content", () => {
-    expect(readClipboardPayload("", "solo texto")).toEqual({
-      content: "solo texto",
+    expect(readClipboardPayload("", "plain text")).toEqual({
+      content: "plain text",
       marks: [],
     });
   });
@@ -111,8 +111,8 @@ describe("clipboard formatting", () => {
   });
 
   it("turns Slack markdown markers into marks", () => {
-    expect(parseClipboardMarkdown("**hola** y `codigo`")).toEqual({
-      content: "hola y codigo",
+    expect(parseClipboardMarkdown("**note** n `codes1`")).toEqual({
+      content: "note n codes1",
       marks: [
         { type: "bold", start: 0, end: 4 },
         { type: "code", start: 7, end: 13 },

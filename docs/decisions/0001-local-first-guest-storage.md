@@ -1,31 +1,31 @@
-# 0001 — Almacenamiento local-first en modo invitado
+# 0001 — Local-first storage in guest mode
 
-- **Estado:** aceptada
-- **Fecha:** 2026-12-24
+- **Status:** accepted
+- **Date:** 2026-12-24
 
-## Contexto
+## Context
 
-La Fase 1 del producto debe funcionar sin registro, sin servidor de datos y sin
-dependencias externas. Aun así, se quieren sentar las bases para migrar a una
-cuenta real en la Fase 2 sin perder datos ni rehacer la UI.
+Phase 1 of the product must work without sign-up, without a data server, and without
+external dependencies. Even so, the bases should be set to migrate to a
+real account in Phase 2 without losing data or redoing the UI.
 
-## Decisión
+## Decision
 
-Persistir todo en `localStorage` bajo la clave `mynotes:guest:v1` con un
-snapshot versionado `{ version: 1, folders, notes }`, en modo invitado con
-límites reducidos (1 carpeta, 2 notas). No existe cuenta falsa ni envío de
-datos a servidores. El repositorio local expone `dump()`, `bulkInsert()` y
-`clear()` para la futura migración.
+Persist everything in `localStorage` under the key `mynotes:guest:v1` with a
+versioned snapshot `{ version: 1, folders, notes }`, in guest mode with
+reduced limits (1 folder, 2 notes). There is no fake account and no sending of
+data to servers. The local repository exposes `dump()`, `bulkInsert()`, and
+`clear()` for the future migration.
 
-## Consecuencias
+## Consequences
 
-- La app funciona offline y sin backend en Fase 1.
-- Las reglas de negocio (límites de invitado, profundidad, capacidad, nombres)
-  se validan en el dominio y se revalidan en el repositorio, espejo de las
-  futuras Security Rules de Firestore (ver ADR 0004).
-- Las preferencias de UI usan claves separadas (`mynotes:theme`,
-  `mynotes:sidebar`) para no mezclarlas con el snapshot de datos.
-- Los botones de "Crear cuenta" solo abren el modal de invitación; no hay
-  autenticación real hasta Fase 2.
-- Cambiar la forma del snapshot exige versionar la clave o añadir una
-  migración; no se rompe `mynotes:guest:v1` sin plan.
+- The app works offline and without a backend in Phase 1.
+- Business rules (guest limits, depth, capacity, names)
+  are validated in the domain and revalidated in the repository, a mirror of the
+  future Firestore Security Rules (see ADR 0004).
+- UI preferences use separate keys (`mynotes:theme`,
+  `mynotes:sidebar`) so they are not mixed with the data snapshot.
+- “Create account” buttons only open the invitation modal; there is no
+  real authentication until Phase 2.
+- Changing the snapshot shape requires versioning the key or adding a
+  migration; `mynotes:guest:v1` is not broken without a plan.

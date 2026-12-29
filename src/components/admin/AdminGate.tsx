@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect } from "react";
 import type { ReactNode } from "react";
 
+import { EmailVerificationGate } from "@/components/auth/EmailVerificationGate";
 import { AppLogo } from "@/components/ui/AppLogo";
 import { useI18n } from "@/lib/use-i18n";
 import { useNotesStore } from "@/store/notes-store";
@@ -25,6 +26,10 @@ export function AdminGate({ children }: { children: ReactNode }) {
         <AppLogo className="animate-soft-pulse size-11" />
       </div>
     );
+  }
+
+  if (authStatus === "unverified") {
+    return <EmailVerificationGate />;
   }
 
   if (!isAdmin) {

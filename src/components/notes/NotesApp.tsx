@@ -3,6 +3,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 
 import { AuthDialog } from "@/components/auth/AuthDialog";
+import { EmailVerificationGate } from "@/components/auth/EmailVerificationGate";
 import { SuggestionFab } from "@/components/suggestions/SuggestionFab";
 import { AppLogo } from "@/components/ui/AppLogo";
 import { DEFAULT_LOCALE, readLanguagePreference, t } from "@/lib/i18n";
@@ -41,6 +42,7 @@ function AppLoading() {
 
 export function NotesApp() {
   const hydrated = useNotesStore((state) => state.hydrated);
+  const authStatus = useNotesStore((state) => state.authStatus);
   const hydrate = useNotesStore((state) => state.hydrate);
   const sidebarOpen = useNotesStore((state) => state.sidebarOpen);
   const toggleSidebar = useNotesStore((state) => state.toggleSidebar);
@@ -82,6 +84,14 @@ export function NotesApp() {
   }, [startNewNote]);
 
   if (!hydrated) return <AppLoading />;
+  if (authStatus === "unverified") {
+    return (
+      <>
+        <EmailVerificationGate />
+        <AppToaster />
+      </>
+    );
+  }
 
   return (
     <DragProvider>
