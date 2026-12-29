@@ -39,7 +39,7 @@ function readFirebaseConfig(): FirebaseOptions {
 
   if (missing.length > 0) {
     throw new Error(
-      `Faltan variables de entorno de Firebase: ${missing.join(", ")}.`,
+      `Missing Firebase environment variables: ${missing.join(", ")}.`,
     );
   }
 

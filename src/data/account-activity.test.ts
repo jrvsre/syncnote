@@ -52,7 +52,7 @@ describe("FirestoreAccountActivity", () => {
       createdAt: "2025-01-01T00:00:00.000Z",
       lastActiveAt: "2025-12-01T00:00:00.000Z",
     });
-    await driver.set("users/user-1/notes", "n1", { content: "Vieja" });
+    await driver.set("users/user-1/notes", "n1", { content: "Old" });
     const activity = new FirestoreAccountActivity(driver);
 
     expect(await activity.enforceAndRecord("user-1", "2026-12-26T00:00:00.000Z")).toBe(

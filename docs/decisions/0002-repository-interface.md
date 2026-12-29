@@ -1,35 +1,35 @@
-# 0002 — Interfaz `NotesRepository` como contrato de persistencia
+# 0002 — `NotesRepository` interface as the persistence contract
 
-- **Estado:** aceptada
-- **Fecha:** 2026-12-24
+- **Status:** accepted
+- **Date:** 2026-12-24
 
-## Contexto
+## Context
 
-En la Fase 2 se añadirá `FirebaseRepository` (Cloud Firestore + Firebase Auth,
-ver ADR 0004). La UI y las reglas de dominio no deberían cambiar cuando se
-sustituya el origen de datos.
+In Phase 2, `FirebaseRepository` will be added (Cloud Firestore + Firebase Auth,
+see ADR 0004). The UI and domain rules should not change when the
+data source is replaced.
 
-## Decisión
+## Decision
 
-Definir `NotesRepository` en `src/data/notes-repository.ts` como único contrato
-de persistencia (`getFolders`, `createFolder`, `renameFolder`, `deleteFolder`,
-`getNotes`, `saveNote`, `deleteNote`). `LocalGuestRepository` es la
-implementación de la Fase 1 y `FirebaseRepository` será la de la Fase 2. Las
-violaciones de reglas se comunican lanzando `DomainRuleError` con un
+Define `NotesRepository` in `src/data/notes-repository.ts` as the only
+persistence contract (`getFolders`, `createFolder`, `renameFolder`, `deleteFolder`,
+`getNotes`, `saveNote`, `deleteNote`). `LocalGuestRepository` is the
+Phase 1 implementation and `FirebaseRepository` will be the Phase 2 one. Rule
+violations are communicated by throwing `DomainRuleError` with a
 `RuleErrorCode`.
 
-## Consecuencias
+## Consequences
 
-- El store y la UI trabajan contra el contrato, no contra `localStorage`.
-- Todas las implementaciones son asíncronas desde el inicio, aunque la local
-  sea síncrona por dentro.
-- `saveNote` inserta o actualiza según `id`; las consultas devuelven copias para
-  evitar mutaciones accidentales.
-- **Deuda aceptada en Fase 1:** `notes-store.ts` instancia
-  `getLocalGuestRepository()` directamente en lugar de recibir el repositorio
-  por inyección. Al añadir la segunda implementación, inyectar el repositorio
-  sin cambiar la UI.
-- Cada implementación nueva debe pasar una suite de contrato común (mismos
-  casos: límites, errores, persistencia y migración).
-- En Fase 2 las reglas del repositorio deben reflejarse en las Security Rules
-  de Firestore para que la validación no dependa solo del cliente.
+- The store and UI work against the contract, not against `localStorage`.
+- Every implementation is async from the start, even if the local one
+  is synchronous inside.
+- `saveNote` inserts or updates by `id`; queries return copies to
+  avoid accidental mutations.
+- **Debt accepted in Phase 1:** `notes-store.ts` instantiates
+  `getLocalGuestRepository()` directly instead of receiving the repository
+  by injection. When adding the second implementation, inject the repository
+  without changing the UI.
+- Every new implementation must pass a shared contract suite (same
+  cases: limits, errors, persistence, and migration).
+- In Phase 2 the repository rules must be reflected in the Firestore
+  Security Rules so validation does not depend only on the client.

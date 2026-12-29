@@ -61,11 +61,11 @@ describe("LocalGuestRepository", () => {
       depth: 1,
     });
 
-    const note = await first.saveNote({ content: "Primera nota" });
+    const note = await first.saveNote({ content: "First note" });
     expect(note).toMatchObject({
       id: "id-2",
       folderId: null,
-      content: "Primera nota",
+      content: "First note",
       position: 0,
     });
 
@@ -79,9 +79,9 @@ describe("LocalGuestRepository", () => {
 
   it("enforces the guest quota of 1 folder at repository level", async () => {
     const { repository } = makeRepository();
-    await repository.createFolder("Única");
+    await repository.createFolder("Only");
 
-    const error = await repository.createFolder("Segunda").catch((e: unknown) => e);
+    const error = await repository.createFolder("Second").catch((e: unknown) => e);
     expect(error).toBeInstanceOf(DomainRuleError);
     expect((error as DomainRuleError).code).toBe("GUEST_FOLDER_LIMIT");
     expect(await repository.getFolders()).toHaveLength(1);
@@ -89,11 +89,11 @@ describe("LocalGuestRepository", () => {
 
   it("enforces the guest quota of 2 notes at repository level", async () => {
     const { repository } = makeRepository();
-    await repository.saveNote({ content: "Una" });
-    await repository.saveNote({ content: "Dos" });
+    await repository.saveNote({ content: "One" });
+    await repository.saveNote({ content: "Two" });
 
     const error = await repository
-      .saveNote({ content: "Tres" })
+      .saveNote({ content: "Three" })
       .catch((e: unknown) => e);
     expect(error).toBeInstanceOf(DomainRuleError);
     expect((error as DomainRuleError).code).toBe("GUEST_NOTE_LIMIT");
@@ -103,9 +103,9 @@ describe("LocalGuestRepository", () => {
     const notes = await repository.getNotes();
     const updated = await repository.saveNote({
       id: notes[0].id,
-      content: "Una editada",
+      content: "One edited",
     });
-    expect(updated.content).toBe("Una editada");
+    expect(updated.content).toBe("One edited");
     expect(await repository.getNotes()).toHaveLength(2);
   });
 
@@ -119,7 +119,7 @@ describe("LocalGuestRepository", () => {
       repository.createFolder("x".repeat(81)),
     ).rejects.toMatchObject({ code: "FOLDER_NAME_TOO_LONG" });
     await expect(
-      repository.createFolder("Hija", "no-existe"),
+      repository.createFolder("Child", "missing-folder"),
     ).rejects.toMatchObject({ code: "FOLDER_NOT_FOUND" });
   });
 
@@ -127,18 +127,18 @@ describe("LocalGuestRepository", () => {
     const storage = new MemoryStorage();
     const { repository } = makeRepository(storage);
 
-    const folder = await repository.createFolder("Vieja");
-    const renamed = await repository.renameFolder(folder.id, "  Nueva  ");
-    expect(renamed.name).toBe("Nueva");
+    const folder = await repository.createFolder("Old");
+    const renamed = await repository.renameFolder(folder.id, "  New  ");
+    expect(renamed.name).toBe("New");
 
     const reloaded = new LocalGuestRepository(storage);
-    expect((await reloaded.getFolders())[0].name).toBe("Nueva");
+    expect((await reloaded.getFolders())[0].name).toBe("New");
 
     await expect(repository.renameFolder(folder.id, "")).rejects.toMatchObject({
       code: "EMPTY_FOLDER_NAME",
     });
     await expect(
-      repository.renameFolder("missing", "Nombre"),
+      repository.renameFolder("missing", "Name"),
     ).rejects.toMatchObject({ code: "FOLDER_NOT_FOUND" });
   });
 
@@ -146,11 +146,11 @@ describe("LocalGuestRepository", () => {
     const storage = new MemoryStorage();
     const { repository } = makeRepository(storage);
 
-    const folder = await repository.createFolder("Temporal");
-    const rootNote = await repository.saveNote({ content: "Raíz" });
+    const folder = await repository.createFolder("Temp");
+    const rootNote = await repository.saveNote({ content: "Root" });
     const folderNote = await repository.saveNote({
       folderId: folder.id,
-      content: "Dentro",
+      content: "Inside",
     });
 
     await repository.deleteFolder(folder.id);
@@ -169,11 +169,11 @@ describe("LocalGuestRepository", () => {
 
   it("rejects deleting a folder when the trash cannot hold its notes", async () => {
     const { repository } = makeRepository();
-    const loose = await repository.saveNote({ content: "Suelta" });
+    const loose = await repository.saveNote({ content: "Loose" });
     await repository.deleteNote(loose.id);
-    const folder = await repository.createFolder("Llena");
-    await repository.saveNote({ folderId: folder.id, content: "Uno" });
-    await repository.saveNote({ folderId: folder.id, content: "Dos" });
+    const folder = await repository.createFolder("Full");
+    await repository.saveNote({ folderId: folder.id, content: "One" });
+    await repository.saveNote({ folderId: folder.id, content: "Two" });
 
     await expect(repository.deleteFolder(folder.id)).rejects.toMatchObject({
       code: "GUEST_TRASH_LIMIT",
@@ -184,7 +184,7 @@ describe("LocalGuestRepository", () => {
 
   it("deletes notes and ignores unknown ids", async () => {
     const { repository } = makeRepository();
-    const note = await repository.saveNote({ content: "Borrar" });
+    const note = await repository.saveNote({ content: "Delete" });
 
     await repository.deleteNote(note.id);
     await repository.deleteNote("missing");
@@ -194,11 +194,11 @@ describe("LocalGuestRepository", () => {
 
   it("limits guest trash to 2 notes", async () => {
     const { repository } = makeRepository();
-    const first = await repository.saveNote({ content: "Uno" });
-    const second = await repository.saveNote({ content: "Dos" });
+    const first = await repository.saveNote({ content: "One" });
+    const second = await repository.saveNote({ content: "Two" });
     await repository.deleteNote(first.id);
     await repository.deleteNote(second.id);
-    const third = await repository.saveNote({ content: "Tres" });
+    const third = await repository.saveNote({ content: "Three" });
 
     await expect(repository.deleteNote(third.id)).rejects.toMatchObject({
       code: "GUEST_TRASH_LIMIT",
@@ -209,17 +209,17 @@ describe("LocalGuestRepository", () => {
 
   it("lets a guest create a note after moving one to the trash", async () => {
     const { repository } = makeRepository();
-    const first = await repository.saveNote({ content: "Uno" });
-    await repository.saveNote({ content: "Dos" });
+    const first = await repository.saveNote({ content: "One" });
+    await repository.saveNote({ content: "Two" });
     await repository.deleteNote(first.id);
-    await expect(repository.saveNote({ content: "Tres" })).resolves.toMatchObject({
-      content: "Tres",
+    await expect(repository.saveNote({ content: "Three" })).resolves.toMatchObject({
+      content: "Three",
     });
   });
 
   it("moves a note between folders and keeps positions consistent", async () => {
     const { repository } = makeRepository();
-    const folder = await repository.createFolder("Destino");
+    const folder = await repository.createFolder("Target");
     const noteA = await repository.saveNote({ content: "A" });
     const noteB = await repository.saveNote({ content: "B" });
 
@@ -239,7 +239,7 @@ describe("LocalGuestRepository", () => {
   it("exposes dump/bulkInsert/clear for the future account migration", async () => {
     const { repository, storage } = makeRepository();
     const folder = await repository.createFolder("Local");
-    const note = await repository.saveNote({ content: "Migrar" });
+    const note = await repository.saveNote({ content: "Migrate" });
 
     const dump = await repository.dump();
     expect(dump).toEqual({
@@ -277,7 +277,7 @@ describe("LocalGuestRepository", () => {
           {
             id: "legacy",
             folderId: null,
-            content: "Nota antigua",
+            content: "Old note",
             position: 0,
             createdAt: "2025-12-01T09:00:00.000Z",
             updatedAt: "2025-12-01T09:00:00.000Z",
@@ -285,7 +285,7 @@ describe("LocalGuestRepository", () => {
           {
             id: "formatted",
             folderId: null,
-            content: "Hola mundo",
+            content: "Note title",
             marks: [
               { type: "bold", start: 0, end: 4 },
               { type: "highlight", start: 5, end: 10 },
@@ -313,7 +313,7 @@ describe("LocalGuestRepository", () => {
       now: () => now,
       newId: () => "note-1",
     });
-    await repository.saveNote({ content: "Vieja" });
+    await repository.saveNote({ content: "Old" });
     await repository.deleteNote("note-1");
     now = "2026-01-11T10:00:00.000Z";
     await repository.purgeExpiredTrash();

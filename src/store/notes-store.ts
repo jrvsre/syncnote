@@ -367,7 +367,7 @@ function mergeLimitMessage(
 
 function requireRepository(): NotesRepository {
   if (!activeRepository) {
-    throw new Error("El repositorio de notas aún no está inicializado.");
+    throw new Error("The notes repository is not initialized yet.");
   }
   return activeRepository;
 }
@@ -586,7 +586,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       });
     } catch (error) {
       if (epoch !== sessionEpoch) return;
-      console.error("No se pudieron cargar las notas locales.", error);
+      console.error("Could not load local notes.", error);
       toast.error(t(readLanguagePreference(), "toastLoadLocal"));
       set({
         ...loadedState(
@@ -629,7 +629,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       });
     } catch (error) {
       if (epoch !== sessionEpoch) return;
-      console.error("No se pudieron cargar las notas locales.", error);
+      console.error("Could not load local notes.", error);
       set({
         ...loadedState(
           [],
@@ -678,13 +678,13 @@ export const useNotesStore = create<NotesState>()((set, get) => {
           try {
             await backend.auth.deleteCurrentUser?.();
           } catch (error) {
-            console.error("No se pudo borrar la cuenta inactiva.", error);
+            console.error("Could not delete the inactive account.", error);
           }
           await backend.auth.signOut();
           return;
         }
       } catch (error) {
-        console.error("No se pudo revisar la actividad de la cuenta.", error);
+        console.error("Could not check account activity.", error);
       }
     }
 
@@ -710,7 +710,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       }
     } catch (error) {
       if (epoch !== sessionEpoch) return;
-      console.error("No se pudieron cargar las notas de la cuenta.", error);
+      console.error("Could not load the account notes.", error);
       toast.error(t(readLanguagePreference(), "toastLoadCloud"));
       let failedAdmin = false;
       if (backend.adminAccounts) {
@@ -761,7 +761,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
           await cloudRepo.importGuestSnapshot(guestSnapshot);
           migrated = true;
         } catch (error) {
-          console.error("No se pudieron migrar las notas locales.", error);
+          console.error("Could not migrate the local notes.", error);
           if (epoch === sessionEpoch) {
             toast.error(t(readLanguagePreference(), "toastMigrateFail"));
           }
@@ -772,7 +772,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
           try {
             await guestRepo.clear();
           } catch (error) {
-            console.error("No se pudo limpiar el almacenamiento local.", error);
+            console.error("Could not clear local storage.", error);
           }
           cloudFolders = guestSnapshot.folders.map((folder) => ({ ...folder }));
           cloudTrashedFolders = [];
@@ -873,7 +873,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         });
       },
       (error) => {
-        console.error("No se pudo sincronizar la cuenta en tiempo real.", error);
+        console.error("Could not sync the account in real time.", error);
       },
     );
   }
@@ -965,7 +965,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
             },
           );
         } catch (error) {
-          console.error("No se pudo iniciar Firebase Auth.", error);
+          console.error("Could not start Firebase Auth.", error);
           toast.error(t(readLanguagePreference(), "toastFirebaseGuest"));
           void loadGuestSession(++sessionEpoch).finally(finish);
         }

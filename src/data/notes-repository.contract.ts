@@ -37,10 +37,10 @@ export function runNotesRepositoryContract(
         depth: 1,
       });
 
-      const note = await repo.saveNote({ content: "Primera nota" });
+      const note = await repo.saveNote({ content: "First note" });
       expect(note).toMatchObject({
         folderId: null,
-        content: "Primera nota",
+        content: "First note",
         position: 0,
       });
 
@@ -51,11 +51,11 @@ export function runNotesRepositoryContract(
 
     it("renames folders, validates names and rejects missing parents", async () => {
       const repo = createRepository();
-      const folder = await repo.createFolder("Vieja");
+      const folder = await repo.createFolder("Old");
 
-      const renamed = await repo.renameFolder(folder.id, "  Nueva  ");
-      expect(renamed.name).toBe("Nueva");
-      expect((await createRepository().getFolders())[0].name).toBe("Nueva");
+      const renamed = await repo.renameFolder(folder.id, "  New  ");
+      expect(renamed.name).toBe("New");
+      expect((await createRepository().getFolders())[0].name).toBe("New");
 
       await expect(repo.createFolder("   ")).rejects.toMatchObject({
         code: "EMPTY_FOLDER_NAME",
@@ -67,9 +67,9 @@ export function runNotesRepositoryContract(
       // Free the folder slot first so guest quotas do not mask validation.
       await repo.deleteFolder(folder.id);
       await expect(
-        repo.createFolder("Hija", "no-existe"),
+        repo.createFolder("Child", "missing-folder"),
       ).rejects.toMatchObject({ code: "FOLDER_NOT_FOUND" });
-      await expect(repo.renameFolder("missing", "Nombre")).rejects.toMatchObject({
+      await expect(repo.renameFolder("missing", "Name")).rejects.toMatchObject({
         code: "FOLDER_NOT_FOUND",
       });
     });
@@ -79,12 +79,12 @@ export function runNotesRepositoryContract(
       const note = await repo.saveNote({ content: "Original" });
       const edited = await repo.saveNote({
         id: note.id,
-        content: "Editada",
+        content: "Edited",
       });
 
       expect(edited).toMatchObject({
         id: note.id,
-        content: "Editada",
+        content: "Edited",
         createdAt: note.createdAt,
       });
       expect(await repo.getNotes()).toEqual([edited]);
@@ -97,7 +97,7 @@ export function runNotesRepositoryContract(
 
     it("moves a note into a folder and keeps positions consistent", async () => {
       const repo = createRepository();
-      const folder = await repo.createFolder("Destino");
+      const folder = await repo.createFolder("Target");
       const noteA = await repo.saveNote({ content: "A" });
       const noteB = await repo.saveNote({ content: "B" });
 
@@ -118,11 +118,11 @@ export function runNotesRepositoryContract(
 
     it("moves a folder with notes to the trash and can restore it", async () => {
       const repo = createRepository();
-      const folder = await repo.createFolder("Temporal");
-      const rootNote = await repo.saveNote({ content: "Raíz" });
+      const folder = await repo.createFolder("Temp");
+      const rootNote = await repo.saveNote({ content: "Root" });
       const folderNote = await repo.saveNote({
         folderId: folder.id,
-        content: "Dentro",
+        content: "Inside",
       });
 
       await repo.deleteFolder(folder.id);
@@ -148,7 +148,7 @@ export function runNotesRepositoryContract(
 
     it("permanently deletes a folder that has no notes", async () => {
       const repo = createRepository();
-      const folder = await repo.createFolder("Vacía");
+      const folder = await repo.createFolder("Empty");
       await repo.deleteFolder(folder.id);
       expect(await repo.getFolders()).toEqual([]);
       expect(await repo.getTrashedFolders()).toEqual([]);
@@ -161,28 +161,28 @@ export function runNotesRepositoryContract(
         { type: "highlight" as const, start: 5, end: 10 },
       ];
       const created = await repo.saveNote({
-        content: "Hola mundo libre",
+        content: "Note title extra",
         marks,
       });
 
-      expect(created.content).toBe("Hola mundo libre");
+      expect(created.content).toBe("Note title extra");
       expect(created.marks).toEqual(marks);
       expect((await createRepository().getNotes())[0]).toMatchObject({
-        content: "Hola mundo libre",
+        content: "Note title extra",
         marks,
       });
 
       // A plain text edit without explicit marks keeps them aligned.
       const edited = await repo.saveNote({
         id: created.id,
-        content: "Hola mundo libre!",
+        content: "Note title extra!",
       });
       expect(edited.marks).toEqual(marks);
 
       // Explicit marks replace the previous formatting, even if empty.
       const cleared = await repo.saveNote({
         id: created.id,
-        content: "Hola mundo libre!",
+        content: "Note title extra!",
         marks: [],
       });
       expect(cleared.marks).toEqual([]);
@@ -190,7 +190,7 @@ export function runNotesRepositoryContract(
 
     it("keeps deleted notes in the trash until they are restored or emptied", async () => {
       const repo = createRepository();
-      const note = await repo.saveNote({ content: "Temporal" });
+      const note = await repo.saveNote({ content: "Temp" });
 
       await repo.deleteNote(note.id);
       expect(await repo.getNotes()).toEqual([]);
@@ -213,7 +213,7 @@ export function runNotesRepositoryContract(
     it("rejects notes pointing to missing folders", async () => {
       const repo = createRepository();
       await expect(
-        repo.saveNote({ folderId: "no-existe", content: "Huérfana" }),
+        repo.saveNote({ folderId: "missing-folder", content: "Orphan" }),
       ).rejects.toMatchObject({ code: "FOLDER_NOT_FOUND" });
     });
   });

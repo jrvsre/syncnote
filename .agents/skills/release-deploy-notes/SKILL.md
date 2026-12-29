@@ -1,43 +1,43 @@
 ---
 name: release-deploy-notes
-description: Resume qué se va a desplegar al mergear la rama release a master, en viñetas cortas centradas en qué cambió y cómo validarlo en la UI. Úsalo cuando pregunten qué se va a desplegar, qué incluye este release, qué sale a producción al mergear release, o qué deberían validar al desplegar.
+description: Summarize what will deploy when merging the release branch into master, in short bullets focused on what changed and how to validate it in the UI. Use when asked what will deploy, what this release includes, what goes to production when merging release, or what should be validated on deploy.
 ---
 
-# Notas de despliegue de release
+# Release deploy notes
 
-Responde solo con lo que entraría a producción al mergear `release` en `master`.
+Answer only with what would reach production when merging `release` into `master`.
 
-## Cuándo usarlo
+## When to use it
 
-- «Dime qué se va a desplegar»
-- «Qué desplegaremos en este release»
-- «Qué se va a desplegar después de mergear release»
-- «Qué deberíamos validar al desplegar»
+- "Tell me what will deploy"
+- "What will we deploy in this release"
+- "What will deploy after merging release"
+- "What should we validate on deploy"
 
-## Pasos
+## Steps
 
-1. Trae el estado remoto: `git fetch origin master release`.
-2. Compara `origin/master...origin/release`. Si `release` no existe en el remoto, usa la rama local `release`. Si no hay diferencia, dilo en una frase: no hay nada pendiente de desplegar.
-3. Lee el diff, los commits y, si ayuda, la descripción del pull request abierto de `release` a `master`.
-4. Agrupa por comportamiento visible para quien usa la app. No listes archivos, commits ni refactors internos.
-5. Omite documentación, tests, skills y reglas de repositorio, salvo que el despliegue pida una acción fuera de la UI (por ejemplo republicar `firestore.rules` o añadir una variable de entorno). En ese caso, una sola viñeta al final.
+1. Fetch remote state: `git fetch origin master release`.
+2. Compare `origin/master...origin/release`. If `release` does not exist on the remote, use the local `release` branch. If there is no difference, say so in one sentence: nothing is pending deploy.
+3. Read the diff, the commits, and, if helpful, the description of the open `release` to `master` pull request.
+4. Group by behavior visible to the person using the app. Do not list files, commits, or internal refactors.
+5. Skip documentation, tests, skills, and repository rules, unless deploy needs an action outside the UI (for example republishing `firestore.rules` or adding an environment variable). In that case, one bullet at the end.
 
-## Respuesta
+## Response
 
-Escribe en el idioma de la pregunta. Por defecto, español.
+Write in the language of the question. Default to English.
 
-Empieza con una línea: `Al mergear release se va a desplegar:`
+Start with one line: `Merging release will deploy:`
 
-Luego una viñeta por cambio, corta. Cada viñeta dice qué cambió y cómo validarlo:
+Then one short bullet per change. Each bullet says what changed and how to validate it:
 
-- Se va a desplegar la recuperación de contraseña desde el inicio de sesión. Validar: abrir Sign in, pulsar Forgot password, pedir el enlace y ver el mensaje de éxito.
-- Se va a desplegar el nuevo límite de notas de cuenta, de 100 a 120. Validar: con sesión, crear notas hasta el nuevo tope y ver que el aviso aparece en 120, no en 100.
-- Se va a desplegar una opción nueva en Configuración llamada Editar perfil. Validar: abrir el menú de la cuenta, entrar a Configuración y comprobar que Editar perfil está y guarda el cambio.
+- Password recovery from sign-in will deploy. Validate: open Sign in, press Forgot password, request the link, and see the success message.
+- The new account note limit, from 100 to 120, will deploy. Validate: while signed in, create notes up to the new cap and see that the warning appears at 120, not at 100.
+- A new Settings option called Edit profile will deploy. Validate: open the account menu, enter Settings, and confirm that Edit profile is there and saves the change.
 
-Reglas de redacción:
+Writing rules:
 
-- Viñetas cortas. Una o dos frases.
-- Di dónde mirar en la UI y qué acción confirma el cambio.
-- Si un cambio no se ve en la pantalla, di dónde validarlo (por ejemplo el menú del navegador para instalar la app, o Firebase Console para las reglas).
-- No inventes cambios que no estén en el diff entre `master` y `release`.
-- No añadas explicación larga, plan de pruebas ni lista de archivos.
+- Short bullets. One or two sentences.
+- Say where to look in the UI and which action confirms the change.
+- If a change is not visible on screen, say where to validate it (for example the browser menu to install the app, or Firebase Console for the rules).
+- Do not invent changes that are not in the diff between `master` and `release`.
+- Do not add a long explanation, test plan, or file list.

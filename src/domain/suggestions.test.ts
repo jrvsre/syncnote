@@ -11,17 +11,17 @@ import {
 describe("suggestion helpers", () => {
   const suggestion = {
     id: "1",
-    topic: "Modo oscuro",
-    body: "El contraste del editor se ve bajo",
+    topic: "Dark mode",
+    body: "The editor contrast looks low",
     createdAt: "2026-12-26T00:00:00.000Z",
     senderEmail: null,
     senderUid: null,
   };
 
   it("matches a search against the topic or the description", () => {
-    expect(suggestionMatches(suggestion, "oscuro")).toBe(true);
-    expect(suggestionMatches(suggestion, "contraste")).toBe(true);
-    expect(suggestionMatches(suggestion, "papelera")).toBe(false);
+    expect(suggestionMatches(suggestion, "dark")).toBe(true);
+    expect(suggestionMatches(suggestion, "contrast")).toBe(true);
+    expect(suggestionMatches(suggestion, "trash")).toBe(false);
   });
 
   it("paginates and only enables a page size the list can fill", () => {
@@ -33,8 +33,8 @@ describe("suggestion helpers", () => {
   });
 
   it("requires a topic and a description within the length limits", () => {
-    expect(validateSuggestionDraft("Tema", "Detalle")).toBeNull();
-    expect(validateSuggestionDraft(" ", "Detalle")).toBe("empty");
-    expect(validateSuggestionDraft("a".repeat(81), "Detalle")).toBe("topicLong");
+    expect(validateSuggestionDraft("Topic", "Detail")).toBeNull();
+    expect(validateSuggestionDraft(" ", "Detail")).toBe("empty");
+    expect(validateSuggestionDraft("a".repeat(81), "Detail")).toBe("topicLong");
   });
 });

@@ -87,10 +87,10 @@ function parseFolder(doc: FirestoreDoc): Folder {
     !Number.isInteger(data.depth) ||
     !isTimestamp(data.createdAt)
   ) {
-    throw new Error(`Documento de carpeta inválido: ${doc.id}`);
+    throw new Error(`Invalid folder document: ${doc.id}`);
   }
   if (data.deletedAt != null && !isTimestamp(data.deletedAt)) {
-    throw new Error(`Documento de carpeta inválido: ${doc.id}`);
+    throw new Error(`Invalid folder document: ${doc.id}`);
   }
   return {
     id: doc.id,
@@ -112,15 +112,15 @@ function parseNote(doc: FirestoreDoc): Note {
     !isTimestamp(data.createdAt) ||
     !isTimestamp(data.updatedAt)
   ) {
-    throw new Error(`Documento de nota inválido: ${doc.id}`);
+    throw new Error(`Invalid note document: ${doc.id}`);
   }
   // Notes written before inline formatting existed have no `marks` field.
   const marks = parseStoredMarks(data.marks, data.content.length);
   if (marks === null) {
-    throw new Error(`Documento de nota inválido: ${doc.id}`);
+    throw new Error(`Invalid note document: ${doc.id}`);
   }
   if (data.deletedAt != null && !isTimestamp(data.deletedAt)) {
-    throw new Error(`Documento de nota inválido: ${doc.id}`);
+    throw new Error(`Invalid note document: ${doc.id}`);
   }
   return {
     id: doc.id,
@@ -156,7 +156,7 @@ export class FirebaseRepository implements CloudNotesRepository {
     driver: FirestoreDriver,
     options: FirebaseRepositoryOptions = {},
   ) {
-    if (!userId) throw new Error("Se requiere un userId para el repositorio.");
+    if (!userId) throw new Error("A userId is required for the repository.");
     this.driver = new LiveCollectionDriver(driver);
     this.foldersPath = `users/${userId}/folders`;
     this.notesPath = `users/${userId}/notes`;
@@ -331,7 +331,7 @@ export class FirebaseRepository implements CloudNotesRepository {
       if (folders.some((folder) => folder.id === folderId)) {
         throw new DomainRuleError(
           "INVALID_SAVE",
-          "Ya existe una carpeta con ese identificador.",
+          "A folder with that id already exists.",
         );
       }
 
@@ -361,7 +361,7 @@ export class FirebaseRepository implements CloudNotesRepository {
         (folder) => folder.id === id && !isFolderTrashed(folder),
       );
       if (!existing) {
-        throw new DomainRuleError("FOLDER_NOT_FOUND", "La carpeta no existe.");
+        throw new DomainRuleError("FOLDER_NOT_FOUND", "The folder does not exist.");
       }
 
       const updated: Folder = { ...existing, name: name.trim() };
@@ -537,7 +537,7 @@ export class FirebaseRepository implements CloudNotesRepository {
       if (existing && isNoteTrashed(existing)) {
         throw new DomainRuleError(
           "NOTE_NOT_FOUND",
-          "La nota está en la papelera.",
+          "The note is in the trash.",
         );
       }
       const timestamp = this.now();
@@ -602,7 +602,7 @@ export class FirebaseRepository implements CloudNotesRepository {
       if (notes.some((note) => note.id === id)) {
         throw new DomainRuleError(
           "INVALID_SAVE",
-          "Ya existe una nota con ese identificador.",
+          "A note with that id already exists.",
         );
       }
 
@@ -634,7 +634,7 @@ export class FirebaseRepository implements CloudNotesRepository {
       for (const placement of placements) {
         const existing = byId.get(placement.id);
         if (!existing) {
-          throw new DomainRuleError("NOTE_NOT_FOUND", "La nota ya no existe.");
+          throw new DomainRuleError("NOTE_NOT_FOUND", "The note no longer exists.");
         }
         if (placement.folderId !== existing.folderId) {
           const rule = validateMoveNote({
@@ -695,7 +695,7 @@ export class FirebaseRepository implements CloudNotesRepository {
       if (!existing) {
         throw new DomainRuleError(
           "NOTE_NOT_FOUND",
-          "La nota ya no está en la papelera.",
+          "The note is no longer in the trash.",
         );
       }
 
@@ -756,7 +756,7 @@ export class FirebaseRepository implements CloudNotesRepository {
         if (folderById.has(folder.id)) {
           throw new DomainRuleError(
             "INVALID_SAVE",
-            "El snapshot contiene carpetas duplicadas.",
+            "The snapshot contains duplicate folders.",
           );
         }
         const nameCheck = validateFolderName(folder.name);
@@ -770,19 +770,19 @@ export class FirebaseRepository implements CloudNotesRepository {
         ) {
           throw new DomainRuleError(
             "FOLDER_DEPTH_LIMIT",
-            `Solo se permiten hasta ${NOTE_LIMITS.MAX_FOLDER_DEPTH} niveles de carpetas.`,
+            `Only up to ${NOTE_LIMITS.MAX_FOLDER_DEPTH} folder levels are allowed.`,
           );
         }
         if (!isTimestamp(folder.createdAt)) {
           throw new DomainRuleError(
             "INVALID_SAVE",
-            "El snapshot contiene una carpeta con fecha inválida.",
+            "The snapshot contains a folder with an invalid date.",
           );
         }
         if (folder.deletedAt != null && !isTimestamp(folder.deletedAt)) {
           throw new DomainRuleError(
             "INVALID_SAVE",
-            "El snapshot contiene una carpeta con fecha de papelera inválida.",
+            "The snapshot contains a folder with an invalid trash date.",
           );
         }
         folderById.set(folder.id, { ...folder, name: folder.name.trim() });
@@ -793,7 +793,7 @@ export class FirebaseRepository implements CloudNotesRepository {
           if (folder.depth !== 1) {
             throw new DomainRuleError(
               "FOLDER_DEPTH_LIMIT",
-              "La profundidad de una carpeta raíz debe ser 1.",
+              "A root folder depth must be 1.",
             );
           }
           continue;
@@ -802,13 +802,13 @@ export class FirebaseRepository implements CloudNotesRepository {
         if (!parent) {
           throw new DomainRuleError(
             "FOLDER_NOT_FOUND",
-            "La carpeta padre no existe en el snapshot.",
+            "The parent folder does not exist in the snapshot.",
           );
         }
         if (folder.depth !== parent.depth + 1) {
           throw new DomainRuleError(
             "FOLDER_DEPTH_LIMIT",
-            "La profundidad de la carpeta no coincide con su carpeta padre.",
+            "The folder depth does not match its parent folder.",
           );
         }
       }
@@ -820,7 +820,7 @@ export class FirebaseRepository implements CloudNotesRepository {
         if (noteIds.has(note.id)) {
           throw new DomainRuleError(
             "INVALID_SAVE",
-            "El snapshot contiene notas duplicadas.",
+            "The snapshot contains duplicate notes.",
           );
         }
         noteIds.add(note.id);
@@ -828,7 +828,7 @@ export class FirebaseRepository implements CloudNotesRepository {
         if (note.folderId !== null && !folderById.has(note.folderId)) {
           throw new DomainRuleError(
             "FOLDER_NOT_FOUND",
-            "Una nota del snapshot apunta a una carpeta inexistente.",
+            "A snapshot note points to a missing folder.",
           );
         }
         if (
@@ -840,7 +840,7 @@ export class FirebaseRepository implements CloudNotesRepository {
         ) {
           throw new DomainRuleError(
             "INVALID_SAVE",
-            "El snapshot contiene una nota con datos inválidos.",
+            "The snapshot contains a note with invalid data.",
           );
         }
 
@@ -848,7 +848,7 @@ export class FirebaseRepository implements CloudNotesRepository {
         if (marks === null) {
           throw new DomainRuleError(
             "INVALID_SAVE",
-            "El snapshot contiene una nota con formato inválido.",
+            "The snapshot contains a note with invalid formatting.",
           );
         }
         normalizedMarks.set(note.id, marks);
@@ -918,7 +918,7 @@ export class FirebaseRepository implements CloudNotesRepository {
         if (marks === null) {
           throw new DomainRuleError(
             "INVALID_SAVE",
-            "El snapshot contiene una nota con formato inválido.",
+            "The snapshot contains a note with invalid formatting.",
           );
         }
         writes.push({

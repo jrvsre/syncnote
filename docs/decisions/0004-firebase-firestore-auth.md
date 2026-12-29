@@ -1,72 +1,72 @@
-# 0004 — Firebase (Auth + Cloud Firestore) como backend de Fase 2
+# 0004 — Firebase (Auth + Cloud Firestore) as the Phase 2 backend
 
-- **Estado:** aceptada (implementada en Fase 2)
-- **Fecha:** 2026-12-24 (implementación: 2026-12-25)
+- **Status:** accepted (implemented in Phase 2)
+- **Date:** 2026-12-24 (implementation: 2026-12-25)
 
-## Contexto
+## Context
 
-La Fase 2 necesita cuentas reales, sincronización de notas y carpetas entre
-dispositivos y migración de los datos locales del invitado. Se había
-considerado Supabase como opción inicial; el proyecto usará **Firebase**.
+Phase 2 needs real accounts, sync of notes and folders across
+devices, and migration of the guest’s local data.
+Supabase had been considered as the initial option; the project will use **Firebase**.
 
-## Decisión
+## Decision
 
-Usar **Firebase** como backend de la Fase 2:
+Use **Firebase** as the Phase 2 backend:
 
-- **Firebase Auth** para cuentas y sesión: **Google** (popup en escritorio,
-  redirect en navegadores móviles) y **correo/contraseña** (login y registro).
-  No se usa magic link por los límites del plan Spark.
-- **Cloud Firestore** como base de datos, con datos por usuario:
+- **Firebase Auth** for accounts and session: **Google** (popup on desktop,
+  redirect in mobile browsers) and **email/password** (sign-in and sign-up).
+  Magic link is not used because of Spark plan limits.
+- **Cloud Firestore** as the database, with per-user data:
   - `users/{uid}/folders/{folderId}`: `name`, `parentId`, `depth`, `createdAt`.
   - `users/{uid}/notes/{noteId}`: `folderId`, `content`, `position`,
     `createdAt`, `updatedAt`.
-  El id del documento es el id de la entidad y no se duplica en los campos.
-- **Hosting:** Vercel Hobby (`https://syncnote-live.vercel.app`); el dominio
-  debe estar en Firebase Auth → Authorized domains. No se usa Firebase Hosting.
+  The document id is the entity id and is not duplicated in the fields.
+- **Hosting:** Vercel Hobby (`https://syncnote-live.vercel.app`); the domain
+  must be in Firebase Auth → Authorized domains. Firebase Hosting is not used.
 
-Ambos quedan encapsulados detrás de `FirebaseRepository`, que implementa
-`NotesRepository` (`src/data/notes-repository.ts`). La UI, el store y el dominio
-siguen dependiendo solo del contrato: el SDK de Firebase se importa únicamente
-dentro de `src/data/` (`firebase-client.ts`, `firebase-auth.ts`,
-`firestore-web-driver.ts`), nunca en componentes, store ni dominio.
-`FirebaseRepository` depende de `FirestoreDriver` (en tests,
-`MemoryFirestoreDriver`; en producción, `WebFirestoreDriver`).
+Both stay encapsulated behind `FirebaseRepository`, which implements
+`NotesRepository` (`src/data/notes-repository.ts`). The UI, store, and domain
+still depend only on the contract: the Firebase SDK is imported only
+inside `src/data/` (`firebase-client.ts`, `firebase-auth.ts`,
+`firestore-web-driver.ts`), never in components, store, or domain.
+`FirebaseRepository` depends on `FirestoreDriver` (in tests,
+`MemoryFirestoreDriver`; in production, `WebFirestoreDriver`).
 
-El store recibe el backend inyectado (`configureNotesBackend()` /
-`createFirebaseBackend()` en `src/data/backend.ts`): sin sesión usa
-`LocalGuestRepository`; con sesión, `FirebaseRepository(uid)`.
+The store receives the injected backend (`configureNotesBackend()` /
+`createFirebaseBackend()` in `src/data/backend.ts`): without a session it uses
+`LocalGuestRepository`; with a session, `FirebaseRepository(uid)`.
 
-## Consecuencias
+## Consequences
 
-- `LocalGuestRepository` sigue siendo el modo invitado (1 carpeta / 2 notas) y
-  `FirebaseRepository` el de cuentas autenticadas (sin cupo de invitado; se
-  mantienen profundidad 5 y 5 notas por carpeta). Ambos comparten la suite de
-  contrato `notes-repository.contract.ts`.
-- Las reglas de negocio siguen en `src/domain/notes.ts`; `FirebaseRepository`
-  las revalida y las Security Rules (`firestore.rules`, configuración en
-  `firebase.json`) son la segunda capa en Firestore: propiedad por
-  `request.auth.uid == userId`, campos permitidos (`keys().hasOnly`), tipos,
-  longitudes, `depth` 1–5, timestamps y `createdAt` inmutable en updates. No
-  usan `exists()` ni conteos; profundidad/propiedad de padres y capacidad por
-  carpeta se validan en la aplicación.
-- El flujo de registro/login reemplaza el antiguo modal informativo:
-  `AuthDialog` en `src/components/auth/`, abierto desde `GuestUpgradeModal`, el
-  sidebar y la tarjeta de cuenta (que muestra el usuario y permite cerrar
-  sesión).
-- La configuración pública del cliente llega por `NEXT_PUBLIC_FIREBASE_*`
-  (`.env.local`, plantilla en `.env.example`); ninguna clave privada va al
+- `LocalGuestRepository` remains guest mode (1 folder / 2 notes) and
+  `FirebaseRepository` is for signed-in accounts (no guest quota; depth
+  5 and 5 notes per folder are kept). Both share the
+  `notes-repository.contract.ts` contract suite.
+- Business rules stay in `src/domain/notes.ts`; `FirebaseRepository`
+  revalidates them and the Security Rules (`firestore.rules`, configured in
+  `firebase.json`) are the second layer in Firestore: ownership by
+  `request.auth.uid == userId`, allowed fields (`keys().hasOnly`), types,
+  lengths, `depth` 1–5, timestamps, and immutable `createdAt` on updates. They do
+  not use `exists()` or counts; parent depth/ownership and per-folder
+  capacity are validated in the application.
+- The sign-up/sign-in flow replaces the old informational modal:
+  `AuthDialog` in `src/components/auth/`, opened from `GuestUpgradeModal`, the
+  sidebar, and the account card (which shows the user and lets them sign
+  out).
+- Public client config arrives through `NEXT_PUBLIC_FIREBASE_*`
+  (`.env.local`, template in `.env.example`); no private key goes into the
   repo.
-- Migración invitado → nube: al iniciar sesión, si la nube está vacía y hay
-  datos locales, `dump()` → `importGuestSnapshot()` (batch atómico que conserva
-  ids) → `clear()` local solo tras éxito. Si el batch falla, no se borran los
-  datos locales. Si la cuenta ya tiene datos, no se sobrescribe ni duplica; se
-  avisa al usuario.
-- `deleteFolder` en Firestore borra el subárbol de carpetas y reubica sus
-  notas en la raíz dentro de un único `writeBatch`. Las mutaciones del
-  repositorio se serializan para que ediciones rápidas lleguen en orden.
-- Tests: los unitarios no tocan Firebase real; usan `MemoryFirestoreDriver` y
-  un backend fake inyectado en el store, manteniendo la suite de contrato de
-  `NotesRepository`.
-- Esta ADR reemplaza las menciones previas a Supabase como backend previsto en
-  las ADR 0001 y 0002. Si en el futuro se cambia a Realtime Database u otro
-  proveedor, se crea una ADR nueva que reemplace a esta.
+- Guest → cloud migration: on sign-in, if the cloud is empty and there is
+  local data, `dump()` → `importGuestSnapshot()` (atomic batch that keeps
+  ids) → local `clear()` only after success. If the batch fails, local
+  data is not deleted. If the account already has data, it is not overwritten or duplicated; the
+  user is notified.
+- `deleteFolder` in Firestore deletes the folder subtree and relocates its
+  notes to the root inside a single `writeBatch`. Repository mutations
+  are serialized so fast edits arrive in order.
+- Tests: unit tests do not touch real Firebase; they use `MemoryFirestoreDriver` and
+  a fake backend injected into the store, keeping the
+  `NotesRepository` contract suite.
+- This ADR replaces earlier mentions of Supabase as the planned backend in
+  ADRs 0001 and 0002. If the project later moves to Realtime Database or another
+  provider, a new ADR is created that replaces this one.

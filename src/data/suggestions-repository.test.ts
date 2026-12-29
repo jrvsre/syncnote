@@ -10,8 +10,8 @@ describe("FirestoreSuggestionStore", () => {
 
     await store.submit(
       {
-        topic: "Modo oscuro",
-        body: "El contraste del editor se ve bajo",
+        topic: "Dark mode",
+        body: "The editor contrast looks low",
         senderEmail: null,
         senderUid: null,
       },
@@ -33,8 +33,8 @@ describe("FirestoreSuggestionStore", () => {
     const driver = new MemoryFirestoreDriver();
     const store = new FirestoreSuggestionStore(driver);
     await driver.set("suggestions", "old", {
-      topic: "Vieja",
-      body: "Ya cumplió el plazo",
+      topic: "Old",
+      body: "The deadline already passed",
       createdAt: "2026-10-01T00:00:00.000Z",
       senderEmail: null,
       senderUid: null,

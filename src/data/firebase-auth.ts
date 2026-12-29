@@ -135,7 +135,7 @@ export class FirebaseAuthService implements AuthService {
         });
       } catch (error) {
         // The account already exists. The verification screen can resend.
-        console.error("No se pudo enviar el correo de verificación.", error);
+        console.error("Could not send the verification email.", error);
       }
     } catch (error) {
       throw new Error(

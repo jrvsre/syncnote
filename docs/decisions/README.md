@@ -1,68 +1,68 @@
-# ADRs — Registro de decisiones de arquitectura
+# ADRs — Architecture decision records
 
-Registro de decisiones tomadas en este proyecto. Cada ADR es corto e inmutable:
-si una decisión cambia, se crea un ADR nuevo que referencia y reemplaza al
-anterior (no se reescribe el historial).
+Record of decisions made in this project. Each ADR is short and immutable:
+if a decision changes, a new ADR is created that references and replaces the
+previous one (history is not rewritten).
 
-## Índice
+## Index
 
-- [0001 — Almacenamiento local-first en modo invitado](0001-local-first-guest-storage.md)
-- [0002 — Interfaz `NotesRepository` como contrato de persistencia](0002-repository-interface.md)
-- [0003 — Dominio puro compartido con la futura app Expo](0003-dominio-puro-compartido-con-expo.md)
-- [0004 — Firebase (Auth + Cloud Firestore) como backend de Fase 2](0004-firebase-firestore-auth.md)
-- [0005 — Formato inline como rangos sobre texto plano](0005-formato-inline-por-rangos.md)
-- [0006 — Formato en el cursor y limpiar toda la nota](0006-formato-en-el-cursor.md)
-- [0007 — Tabulación por párrafo con un punto por línea](0007-tabulacion-por-parrafo.md) (reemplazada por 0015)
-- [0008 — Portapapeles con los formatos soportados](0008-portapapeles-con-formatos-soportados.md)
-- [0009 — Pegado del formato que llega desde Slack](0009-pegado-desde-slack.md)
-- [0010 — Pegado del código que Slack copia con acentos graves](0010-pegado-con-acentos-graves-de-slack.md)
-- [0011 — Papelera de notas con retención de 10 días](0011-papelera-de-notas.md)
-- [0012 — Límites de cuenta, papelera, idioma y ajustes](0012-limites-idioma-y-ajustes.md)
-- [0013 — Carpetas en la papelera](0013-carpetas-en-la-papelera.md)
-- [0014 — Paleta fría alineada con el logo](0014-paleta-fria-alineada-con-el-logo.md)
-- [0015 — Tabulación sin puntos automáticos](0015-tabulacion-sin-puntos-automaticos.md)
-- [0016 — Sincronización en tiempo real y caché offline de la cuenta](0016-sincronizacion-tiempo-real-y-offline.md)
-- [0017 — Fusión de notas de invitado cuando la cuenta ya tiene datos](0017-fusion-notas-invitado-con-cuenta.md)
-- [0018 — Dominio de correo, cupos de cuenta e inactividad](0018-dominio-correo-actividad-e-inactividad.md)
-- [0019 — Sugerencias, administración e inactividad visible](0019-sugerencias-y-administracion.md)
-- [0020 — Última actividad solo en el perfil de cuenta](0020-ultima-actividad-en-perfil.md)
-- [0021 — Silenciar el aviso BloomFilter de Firestore](0021-silenciar-aviso-bloomfilter-firestore.md)
-- [0022 — Contador total de notas en la tarjeta de cuenta](0022-contador-total-de-notas-de-cuenta.md) (reemplazada por 0023)
-- [0023 — Cupo de 12 notas por cuenta](0023-cupo-de-12-notas-por-cuenta.md) (reemplazada por 0025)
-- [0024 — Guardado agrupado y lecturas desde la sincronización](0024-guardado-agrupado-y-lecturas-desde-la-sincronizacion.md)
-- [0025 — Cupo total de 100 notas por cuenta](0025-cupo-total-de-100-notas-por-cuenta.md)
-- [0026 — Medición de retención con Firebase Analytics](0026-medicion-de-retencion-con-firebase-analytics.md)
-- [0027 — PWA instalable con manifiesto y service worker](0027-pwa-instalable.md)
-- [0028 — Idioma inicial según el navegador](0028-idioma-inicial-segun-el-navegador.md)
-- [0029 — Mostrar el host de Vercel en el inicio de sesión con Google](0029-authdomain-en-el-host-de-vercel.md)
-- [0030 — Verificar el correo antes de abrir la nube](0030-verificacion-de-correo.md)
-- [0031 — App Check en el cliente de Firebase](0031-app-check.md)
+- [0001 — Local-first storage in guest mode](0001-local-first-guest-storage.md)
+- [0002 — `NotesRepository` interface as the persistence contract](0002-repository-interface.md)
+- [0003 — Pure domain shared with the future Expo app](0003-pure-domain-shared-with-expo.md)
+- [0004 — Firebase (Auth + Cloud Firestore) as the Phase 2 backend](0004-firebase-firestore-auth.md)
+- [0005 — Inline formatting as ranges over plain text](0005-inline-formatting-as-ranges.md)
+- [0006 — Caret formatting and clearing the whole note](0006-caret-formatting.md)
+- [0007 — Paragraph indentation with one bullet per line](0007-paragraph-tabulation.md) (replaced by 0015)
+- [0008 — Clipboard with the supported formats](0008-clipboard-supported-formats.md)
+- [0009 — Pasting formatting that arrives from Slack](0009-paste-from-slack.md)
+- [0010 — Pasting code that Slack copies with backticks](0010-slack-backtick-paste.md)
+- [0011 — Notes trash with 10-day retention](0011-notes-trash.md)
+- [0012 — Account limits, trash, language, and settings](0012-limits-language-and-settings.md)
+- [0013 — Folders in the trash](0013-folders-in-trash.md)
+- [0014 — Cool palette aligned with the logo](0014-cool-palette-aligned-with-logo.md)
+- [0015 — Indentation without automatic bullets](0015-tabulation-without-automatic-bullets.md)
+- [0016 — Realtime sync and offline cache for the account](0016-realtime-sync-and-offline.md)
+- [0017 — Merging guest notes when the account already has data](0017-guest-notes-merge-with-account.md)
+- [0018 — Email domain, account quotas, and inactivity](0018-email-domain-activity-and-inactivity.md)
+- [0019 — Suggestions, administration, and visible inactivity](0019-suggestions-and-administration.md)
+- [0020 — Last activity only on the account profile](0020-last-activity-on-profile.md)
+- [0021 — Silence the Firestore BloomFilter warning](0021-silence-firestore-bloomfilter-warning.md)
+- [0022 — Total note count on the account card](0022-account-notes-total-count.md) (replaced by 0023)
+- [0023 — 12-note quota per account](0023-account-12-note-quota.md) (replaced by 0025)
+- [0024 — Batched saves and reads from sync](0024-batched-saves-and-reads-from-sync.md)
+- [0025 — 100-note total quota per account](0025-account-100-note-total-quota.md)
+- [0026 — Retention measurement with Firebase Analytics](0026-retention-measurement-with-firebase-analytics.md)
+- [0027 — Installable PWA with manifest and service worker](0027-installable-pwa.md)
+- [0028 — Initial language from the browser](0028-initial-language-from-browser.md)
+- [0029 — Show the Vercel host during Google sign-in](0029-authdomain-on-vercel-host.md)
+- [0030 — Verify the email before opening the cloud](0030-email-verification.md)
+- [0031 — App Check on the Firebase client](0031-app-check.md)
 
-> Nota: el ADR 0005 precisa la regla «sin HTML enriquecido» de los ADR
-> anteriores: el cuerpo sigue siendo texto plano y el formato se guarda como
-> rangos `marks`, nunca como HTML. El ADR 0006 añade el formato de tecleo sin
-> selección y la limpieza de toda la nota. El ADR 0008 reemplaza la regla de
-> portapapeles solo `text/plain` del ADR 0005: copiar y pegar conservan los
-> formatos soportados, y la nota sigue sin guardar HTML. El ADR 0009 cubre el
-> pegado desde Slack cuando el HTML no usa las etiquetas semánticas.
+> Note: ADR 0005 refines the “no rich HTML” rule from earlier ADRs:
+> the body stays plain text and formatting is stored as `marks` ranges,
+> never as HTML. ADR 0006 adds typing format without a selection and
+> clearing the whole note. ADR 0008 replaces the `text/plain`-only clipboard
+> rule from ADR 0005: copy and paste keep the supported formats, and the
+> note still does not store HTML. ADR 0009 covers paste from Slack when the
+> HTML does not use the semantic tags.
 
-## Plantilla
+## Template
 
 ```md
-# NNNN — Título corto de la decisión
+# NNNN — Short decision title
 
-- **Estado:** propuesta | aceptada | reemplazada por NNNN
-- **Fecha:** YYYY-MM-DD
+- **Status:** proposed | accepted | replaced by NNNN
+- **Date:** YYYY-MM-DD
 
-## Contexto
+## Context
 
-Qué problema o restricción motivó la decisión.
+What problem or constraint motivated the decision.
 
-## Decisión
+## Decision
 
-Qué se decidió, en una o dos frases concretas.
+What was decided, in one or two concrete sentences.
 
-## Consecuencias
+## Consequences
 
-Implicaciones positivas, costes y reglas que se derivan para el código.
+Positive implications, costs, and rules that follow for the code.
 ```

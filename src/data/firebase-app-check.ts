@@ -75,6 +75,6 @@ export function initializeFirebaseAppCheck(app: FirebaseApp): void {
     });
   } catch (error) {
     started = false;
-    console.error("No se pudo iniciar App Check.", error);
+    console.error("Could not start App Check.", error);
   }
 }

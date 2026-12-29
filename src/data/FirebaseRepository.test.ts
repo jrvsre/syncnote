@@ -65,8 +65,8 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
 
   it("moves a folder under another folder and updates depths", async () => {
     const repo = createRepo();
-    const parent = await repo.createFolder("Padre");
-    const child = await repo.createFolder("Hija");
+    const parent = await repo.createFolder("Parent");
+    const child = await repo.createFolder("Child");
 
     const moved = await repo.moveFolder(child.id, parent.id);
     expect(moved.find((folder) => folder.id === child.id)).toMatchObject({
@@ -77,8 +77,8 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
 
   it("allows multiple folders and more than two notes for authenticated users", async () => {
     const repo = createRepo();
-    await repo.createFolder("Uno");
-    await repo.createFolder("Dos");
+    await repo.createFolder("One");
+    await repo.createFolder("Two");
     await repo.saveNote({ content: "N1" });
     await repo.saveNote({ content: "N2" });
     await repo.saveNote({ content: "N3" });
@@ -92,7 +92,7 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
     const createdFolder = await repo.createFolder("Ideas");
     const createdNote = await repo.saveNote({
       folderId: createdFolder.id,
-      content: "Hola",
+      content: "Note",
     });
 
     expect(driver.dump("users/user-1/folders")).toEqual({
@@ -106,7 +106,7 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
     expect(driver.dump("users/user-1/notes")).toEqual({
       [createdNote.id]: {
         folderId: createdFolder.id,
-        content: "Hola",
+        content: "Note",
         marks: [],
         position: 0,
         createdAt: createdNote.createdAt,
@@ -118,7 +118,7 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
   it("stores inline marks as plain ranges, never HTML", async () => {
     const repo = createRepo();
     const created = await repo.saveNote({
-      content: "Hola mundo",
+      content: "Note title",
       marks: [
         { type: "bold", start: 0, end: 4 },
         { type: "code", start: 5, end: 10 },
@@ -128,7 +128,7 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
     expect(driver.dump("users/user-1/notes")).toEqual({
       [created.id]: {
         folderId: null,
-        content: "Hola mundo",
+        content: "Note title",
         marks: [
           { type: "bold", start: 0, end: 4 },
           { type: "code", start: 5, end: 10 },
@@ -144,7 +144,7 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
     const repo = createRepo();
     const legacy = {
       folderId: null,
-      content: "Nota antigua",
+      content: "Old note",
       position: 0,
       createdAt: "2026-01-01T10:00:00.000Z",
       updatedAt: "2026-01-01T10:00:00.000Z",
@@ -152,7 +152,7 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
     await driver.set("users/user-1/notes", "legacy", legacy);
     expect((await repo.getNotes())[0]).toMatchObject({
       id: "legacy",
-      content: "Nota antigua",
+      content: "Old note",
       marks: [],
     });
 
@@ -161,7 +161,7 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
       marks: [{ type: "strike", start: 0, end: 2 }],
     });
     await expect(repo.getNotes()).rejects.toThrow(
-      "Documento de nota inválido: bad-type",
+      "Invalid note document: bad-type",
     );
 
     await driver.delete("users/user-1/notes", "bad-type");
@@ -170,7 +170,7 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
       marks: [{ type: "bold", start: 0, end: 99 }],
     });
     await expect(repo.getNotes()).rejects.toThrow(
-      "Documento de nota inválido: out-of-range",
+      "Invalid note document: out-of-range",
     );
   });
 
@@ -186,17 +186,17 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
     });
 
     await expect(
-      repo.saveNote({ folderId: "f1", content: "Otra" }),
+      repo.saveNote({ folderId: "f1", content: "Other" }),
     ).rejects.toMatchObject({ code: "ACCOUNT_NOTE_LIMIT" });
-    await expect(repo.saveNote({ content: "Raíz" })).rejects.toMatchObject({
+    await expect(repo.saveNote({ content: "Root" })).rejects.toMatchObject({
       code: "ACCOUNT_NOTE_LIMIT",
     });
     await expect(repo.restoreNote("trashed")).rejects.toMatchObject({
       code: "ACCOUNT_NOTE_LIMIT",
     });
     await expect(
-      repo.saveNote({ id: "seed-0", folderId: null, content: "Editada" }),
-    ).resolves.toMatchObject({ folderId: null, content: "Editada" });
+      repo.saveNote({ id: "seed-0", folderId: null, content: "Edited" }),
+    ).resolves.toMatchObject({ folderId: null, content: "Edited" });
 
     expect(await repo.getNotes()).toHaveLength(NOTE_LIMITS.ACCOUNT_MAX_NOTES);
   });
@@ -204,10 +204,10 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
   it("limits authenticated accounts to their folder quota", async () => {
     const repo = createRepo();
     for (let i = 0; i < NOTE_LIMITS.ACCOUNT_MAX_FOLDERS; i += 1) {
-      await repo.createFolder(`Carpeta ${i}`);
+      await repo.createFolder(`Folder ${i}`);
     }
 
-    await expect(repo.createFolder("Otra")).rejects.toMatchObject({
+    await expect(repo.createFolder("Other")).rejects.toMatchObject({
       code: "ACCOUNT_FOLDER_LIMIT",
     });
     expect(await repo.getFolders()).toHaveLength(NOTE_LIMITS.ACCOUNT_MAX_FOLDERS);
@@ -246,7 +246,7 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
 
   it("validates saves against the live snapshot instead of re-reading", async () => {
     const repo = createRepo();
-    const created = await repo.saveNote({ content: "Hola" });
+    const created = await repo.saveNote({ content: "Note" });
     await new Promise<void>((resolve) => {
       repo.subscribeLibrary(() => resolve());
     });
@@ -255,20 +255,20 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
     expect(list).not.toHaveBeenCalled();
     list.mockRestore();
 
-    await repo.saveNote({ id: created.id, content: "Hola mundo" });
-    const target = await repo.createFolder("Carpeta");
+    await repo.saveNote({ id: created.id, content: "Note title" });
+    const target = await repo.createFolder("Folder");
     await repo.saveNote({ id: created.id, folderId: target.id });
     await repo.deleteNote(created.id);
     await repo.restoreNote(created.id);
 
     expect(await repo.getNotes(target.id)).toMatchObject([
-      { id: created.id, content: "Hola mundo" },
+      { id: created.id, content: "Note title" },
     ]);
   });
 
   it("saves several note placements in one batch and keeps their content", async () => {
     const repo = createRepo();
-    const target = await repo.createFolder("Carpeta");
+    const target = await repo.createFolder("Folder");
     const a = await repo.saveNote({ content: "A" });
     const b = await repo.saveNote({ content: "B" });
     const commit = vi.spyOn(driver, "commit");
@@ -293,11 +293,11 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
       snapshots.push(snapshot.notes.map((note) => note.content));
     });
 
-    await repo.saveNote({ content: "Desde otro dispositivo" });
+    await repo.saveNote({ content: "From another device" });
     await vi.waitFor(() => {
       expect(
         snapshots.some((contents) =>
-          contents.includes("Desde otro dispositivo"),
+          contents.includes("From another device"),
         ),
       ).toBe(true);
     });
@@ -319,8 +319,8 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
 
   it("rolls back a failed folder deletion batch", async () => {
     const repo = createRepo();
-    const target = await repo.createFolder("Temporal");
-    await repo.saveNote({ folderId: target.id, content: "Dentro" });
+    const target = await repo.createFolder("Temp");
+    await repo.saveNote({ folderId: target.id, content: "Inside" });
 
     driver.failNextCommit = true;
     await expect(repo.deleteFolder(target.id)).rejects.toThrow();
@@ -334,7 +334,7 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
   it("reports invalid stored documents instead of returning corrupt records", async () => {
     await driver.set("users/user-1/notes", "broken", { content: 42 });
     await expect(createRepo().getNotes()).rejects.toThrow(
-      "Documento de nota inválido: broken",
+      "Invalid note document: broken",
     );
   });
 });
@@ -390,7 +390,7 @@ describe("FirebaseRepository guest snapshot import", () => {
 
   it("keeps existing cloud data intact when the import batch fails", async () => {
     const repo = createRepo();
-    await repo.saveNote({ content: "Nube" });
+    await repo.saveNote({ content: "Cloud" });
 
     driver.failNextCommit = true;
     await expect(
@@ -400,7 +400,7 @@ describe("FirebaseRepository guest snapshot import", () => {
       }),
     ).rejects.toThrow();
 
-    expect((await repo.getNotes()).map((n) => n.content)).toEqual(["Nube"]);
+    expect((await repo.getNotes()).map((n) => n.content)).toEqual(["Cloud"]);
     expect(await repo.getFolders()).toEqual([]);
   });
 

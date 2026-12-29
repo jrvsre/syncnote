@@ -1,34 +1,33 @@
-# 0031 — App Check en el cliente de Firebase
+# 0031 — App Check on the Firebase client
 
-- **Estado:** aceptada
-- **Fecha:** 2026-12-29
+- **Status:** accepted
+- **Date:** 2026-12-29
 
-## Contexto
+## Context
 
-La configuración web de Firebase es pública. Sin una prueba de que la
-petición sale de la app, Auth y Firestore se pueden llamar desde un script.
-La verificación de correo frena cuentas desechables, pero no esas llamadas.
+The Firebase web config is public. Without proof that the
+request comes from the app, Auth and Firestore can be called from a script.
+Email verification slows disposable accounts, but not those calls.
 
-## Decisión
+## Decision
 
-El cliente inicializa App Check en `src/data/firebase-client.ts` antes de
-Auth o Firestore, con reCAPTCHA Enterprise invisible. Si
-`NEXT_PUBLIC_FIREBASE_APP_CHECK_SITE_KEY` está vacía, no se inicializa, para
-que el modo invitado y el desarrollo local sigan funcionando.
+The client initializes App Check in `src/data/firebase-client.ts` before
+Auth or Firestore, with invisible reCAPTCHA Enterprise. If
+`NEXT_PUBLIC_FIREBASE_APP_CHECK_SITE_KEY` is empty, it is not initialized, so
+guest mode and local development keep working.
 
-En `localhost` se usa el proveedor de depuración. El token de depuración no
-se acepta fuera de ese host. La aplicación de App Check (bloquear peticiones
-sin token válido) se activa en la consola de Firebase después de mirar las
-métricas, primero Auth y Firestore.
+On `localhost` the debug provider is used. The debug token is not
+accepted outside that host. App Check enforcement (blocking requests
+without a valid token) is turned on in the Firebase console after looking at
+the metrics, first Auth and Firestore.
 
-## Consecuencias
+## Consequences
 
-- Hay que crear la clave de sitio, registrar la app web en App Check y poner
-  la clave en Vercel y en `.env.local`.
-- En local, el token de depuración hay que registrarlo en la consola antes
-  de aplicar App Check. `localhost` no se añade a la clave de reCAPTCHA de
-  producción.
-- Aplicar App Check sin desplegar antes este cliente cortaría el inicio de
-  sesión y la sincronización.
-- App Check no reemplaza la verificación de correo ni las reglas de
-  Firestore.
+- The site key must be created, the web app registered in App Check, and the
+  key set in Vercel and in `.env.local`.
+- Locally, the debug token must be registered in the console before
+  enforcing App Check. `localhost` is not added to the production reCAPTCHA
+  key.
+- Enforcing App Check without deploying this client first would cut off
+  sign-in and sync.
+- App Check does not replace email verification or Firestore rules.

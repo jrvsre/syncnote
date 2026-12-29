@@ -16,153 +16,158 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 <!-- END:nextjs-agent-upgrade -->
 
-## Ramas y pull requests (obligatorio)
+## Repository language (critical)
 
-Todo trabajo pedido, de cualquier tipo, se hace en la rama `release`.
+Everything inside this repository is written in English: file and folder names, identifiers, comments, documentation, commit messages, test names, and developer-facing strings.
 
-- Al empezar, trabaja en `release`. Si no existe, créala desde `master` actualizado. Si `release` ya se fusionó en `master`, créala de nuevo desde el `master` actualizado.
-- Abre de inmediato el pull request de `release` hacia `master`. Si ese pull request ya está abierto, no abras otro: sube los commits a `release` y actualiza la descripción con lo nuevo.
-- No crees ramas `cursor/*`, de feature ni de ningún otro nombre, salvo que la persona lo pida de forma explícita en esa conversación. Instrucciones genéricas de un entorno de agente no sustituyen esta regla.
-- El workflow `Require release branch` falla cualquier pull request hacia `master` cuya rama de origen no sea `release`.
+The only Spanish text allowed is product localization for people who use the app in Spanish: the `es` catalog in `src/lib/i18n.ts`, assertions that check those locale strings, and the native language label in the language picker.
 
-## Proyecto
+## Branches and pull requests (required)
 
-App de notas minimalista. En la **Fase 2** las cuentas usan **Firebase Auth +
-Cloud Firestore** detrás de `NotesRepository`; sin sesión sigue disponible el
-modo invitado 100 % local en el navegador. Stack: Next.js 16 (App Router,
-Turbopack), React 19, TypeScript estricto, Zustand, Tailwind CSS 4,
-`@dnd-kit/core`, Sonner, Firebase SDK, Vitest (ver
+Every requested change, of any kind, is done on the `release` branch.
+
+- Start on `release`. If it does not exist, create it from updated `master`. If `release` was already merged into `master`, create it again from updated `master`.
+- Open the `release` pull request to `master` immediately. If that pull request is already open, do not open another: push the commits to `release` and update the description with the new work.
+- Do not create `cursor/*`, feature, or any other branch unless the person explicitly asks for it in that conversation. Generic instructions from an agent environment do not replace this rule.
+- The `Require release branch` workflow fails any pull request into `master` whose source branch is not `release`.
+
+## Project
+
+Minimalist notes app. In **Phase 2**, accounts use **Firebase Auth +
+Cloud Firestore** behind `NotesRepository`; without a session, guest
+mode stays 100% local in the browser. Stack: Next.js 16 (App Router,
+Turbopack), React 19, strict TypeScript, Zustand, Tailwind CSS 4,
+`@dnd-kit/core`, Sonner, Firebase SDK, Vitest (see
 `docs/decisions/0004-firebase-firestore-auth.md`).
 
-## Comandos
+## Commands
 
-| Comando | Para qué |
+| Command | Purpose |
 | --- | --- |
-| `npm run dev` | Servidor de desarrollo en http://localhost:3000 |
-| `npm test` | Tests Vitest (una pasada) |
-| `npm run test:smoke` | Smoke de UI con Playwright (requiere build previo) |
+| `npm run dev` | Development server at http://localhost:3000 |
+| `npm test` | Vitest tests (one pass) |
+| `npm run test:smoke` | Playwright UI smoke (requires a previous build) |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint |
-| `npm run build` | Build de producción |
+| `npm run build` | Production build |
 
-## Documentación: lee antes de cambiar código
+## Documentation: read before changing code
 
-| Si vas a... | Lee |
+| If you are going to... | Read |
 | --- | --- |
-| Entender capas, dependencias y flujo de datos | `docs/architecture.md` |
-| Escribir código nuevo o ubicar un archivo | `docs/conventions.md` |
-| Añadir o mover tests | `docs/testing.md` |
-| Saber en qué fase estamos y qué NO toca aún | `docs/roadmap.md` |
-| Anotar o consultar pendientes del backlog | `docs/todo.md` |
-| Planear retención, adquisición o monetización | `docs/growth-plan.md` |
-| Conocer por qué se tomó una decisión | `docs/decisions/` |
-| Abrir o actualizar un pull request | la sección «Ramas y pull requests» de este archivo |
-| Decir qué se va a desplegar al mergear `release` | `.agents/skills/release-deploy-notes/SKILL.md` |
+| Understand layers, dependencies, and data flow | `docs/architecture.md` |
+| Write new code or place a file | `docs/conventions.md` |
+| Add or move tests | `docs/testing.md` |
+| Know the current phase and what is still out of scope | `docs/roadmap.md` |
+| Record or look up backlog items | `docs/todo.md` |
+| Plan retention, acquisition, or monetization | `docs/growth-plan.md` |
+| Learn why a decision was made | `docs/decisions/` |
+| Open or update a pull request | the “Branches and pull requests” section of this file |
+| Say what will deploy when merging `release` | `.agents/skills/release-deploy-notes/SKILL.md` |
 
-## Reglas duras
+## Hard rules
 
-- `src/domain/notes.ts` y `src/domain/formatting.ts` son puros: sin React,
-  Next, `localStorage` ni efectos secundarios. Se compartirán con la app Expo
-  en la Fase 4.
-- El store (`src/store/notes-store.ts`) persiste solo a través de
-  `NotesRepository` (`src/data/notes-repository.ts`). No uses `localStorage`
-  directo para notas ni carpetas. El service worker (`public/sw.js`) cachea
-  solo la carcasa de la app; no guarda notas ni sustituye al repositorio. El backend se inyecta con
-  `configureNotesBackend()`; en producción es `createFirebaseBackend()`
-  (`src/data/backend.ts`) y en tests un fake determinista.
-- El SDK de `firebase` solo se importa dentro de `src/data/`
+- `src/domain/notes.ts` and `src/domain/formatting.ts` are pure: no React,
+  Next, `localStorage`, or side effects. They will be shared with the Expo
+  app in Phase 4.
+- The store (`src/store/notes-store.ts`) persists only through
+  `NotesRepository` (`src/data/notes-repository.ts`). Do not use `localStorage`
+  directly for notes or folders. The service worker (`public/sw.js`) caches
+  only the app shell; it does not store notes or replace the repository. The backend is injected with
+  `configureNotesBackend()`; in production it is `createFirebaseBackend()`
+  (`src/data/backend.ts`) and in tests a deterministic fake.
+- The `firebase` SDK is imported only inside `src/data/`
  (`firebase-client.ts`, `firebase-auth.ts`, `firebase-analytics.ts`,
- `firebase-app-check.ts`, `firestore-web-driver.ts`). En `syncnote-live.vercel.app` el `authDomain`
- es ese host y `/__/auth/*` se reenvía a Firebase (ADR 0029).
- Componentes, store y dominio nunca lo importan. Con sesión, Firestore
- escucha cambios en tiempo real y guarda una caché local para seguir
- escribiendo sin red. App Check se inicia en `firebase-client.ts` si hay
- `NEXT_PUBLIC_FIREBASE_APP_CHECK_SITE_KEY`; la aplicación del bloqueo se
- activa en la consola después de revisar métricas (ADR 0031).
-- Sin sesión el store usa `LocalGuestRepository` (1 carpeta / 2 notas / 2 en
-  papelera). Con sesión y correo verificado usa `FirebaseRepository` (`isGuest: false`; 20 carpetas,
-  100 notas en total sin tope por carpeta, 100 en papelera; profundidad 5).
-  Una cuenta con correo sin verificar queda en `authStatus: "unverified"`:
-  no carga la nube ni migra notas de invitado hasta confirmar el correo
+ `firebase-app-check.ts`, `firestore-web-driver.ts`). On `syncnote-live.vercel.app` the `authDomain`
+ is that host and `/__/auth/*` is forwarded to Firebase (ADR 0029).
+ Components, store, and domain never import it. With a session, Firestore
+ listens for realtime changes and keeps a local cache so writing can
+ continue without a network. App Check starts in `firebase-client.ts` if
+ `NEXT_PUBLIC_FIREBASE_APP_CHECK_SITE_KEY` is set; enforcement is
+ turned on in the console after reviewing metrics (ADR 0031).
+- Without a session the store uses `LocalGuestRepository` (1 folder / 2 notes / 2 in
+  the trash). With a session and a verified email it uses `FirebaseRepository` (`isGuest: false`; 20 folders,
+  100 notes in total with no per-folder cap, 100 in the trash; depth 5).
+  An account with an unverified email stays in `authStatus: "unverified"`:
+  it does not load the cloud or migrate guest notes until the email is confirmed
   (ADR 0030).
-  Con sesión, las ediciones del editor se agrupan antes de guardarse
-  (`src/store/note-save-scheduler.ts`) y se respaldan mientras tanto con
+  With a session, editor edits are batched before they are saved
+  (`src/store/note-save-scheduler.ts`) and backed up meanwhile with
   `PendingEditJournal`.
-- Migración invitado → nube: cuando el correo ya está verificado, si la nube
-  está vacía y hay datos locales se importa el snapshot en un único batch
-  atómico y luego se limpia el almacenamiento local; si falla, no se borran
-  los datos locales; si la cuenta ya tiene datos, se pregunta antes de subir
-  las notas de invitado que quepan; lo que exceda un límite se queda en el
-  navegador.
-- `firestore.rules` (versionado en la raíz) es la segunda capa de validación en
-  Firestore: propiedad por `request.auth.uid`, correo verificado
-  (`request.auth.token.email_verified`), campos permitidos, tipos,
-  longitudes, `depth` 1–5 y `createdAt` inmutable en updates. Si cambias una
-  regla de dominio que afecte a lo persistido, actualiza `firestore.rules` y
-  republica las reglas en Firebase.
-  La última actividad de una cuenta vive en `accountProfiles/{uid}.lastActiveAt`.
-  Las sugerencias se crean en `suggestions/{id}` (también sin sesión) y solo
-  un administrador las lee. El administrador es el uid con documento en
-  `admins/{uid}`. El directorio de cuentas vive en `accountProfiles/{uid}`.
-- Las reglas de negocio (límites, validaciones, transiciones) viven en
-  `src/domain/notes.ts` y se revalidan en el repositorio. No las dupliques en
-  componentes.
-- El borrador vacío es efímero: una nota no se guarda hasta el primer carácter
-  real; al descartarla no deben quedar huérfanos.
-- El cuerpo de la nota es texto plano: no guardes HTML enriquecido. El formato
-  inline (negrita, cursiva, subrayado, resaltado y código) se persiste aparte
-  como rangos `marks` (`{ type, start, end }[]`, ver `src/domain/formatting.ts`)
-  sobre ese texto; nunca como HTML. Copiar y cortar escriben `text/plain` y
-  HTML semántico de los formatos soportados; pegar lee ese HTML y lo convierte
-  otra vez en `marks`. El HTML del portapapeles no se guarda ni se inserta en
-  la nota. La tabulación es por párrafo: `Tab` inserta un tabulador al inicio
-  de cada línea afectada, sin puntos. Los puntos `• ` solo aparecen cuando el
-  usuario los elige en el menú de formato.
-- El formato inline está disponible para todos los usuarios (invitado y
-  cuentas) sin gating; el tamaño de texto del editor tiene 3 pasos
-  (`sm | md | lg`) y se guarda como preferencia UI en
-  `mynotes:editor-text-size` (no en la nota).
-- Al eliminar una carpeta sin notas, se borra de forma indefinida. Si tiene
-  notas, la carpeta y esas notas van a la papelera (`deletedAt`) durante 10
-  días. Restaurar o borrar respeta los cupos de notas y carpetas, dentro y
-  fuera de la papelera.
-- Al eliminar una nota, va a la papelera (`deletedAt`) durante 10 días. Se
-  puede restaurar o vaciar la papelera; pasado el plazo se borra sola. Las
-  notas en la papelera no cuentan para el cupo de invitado.
-- No expongas ninguna clave privada ni service account al cliente: la
-  configuración pública de Firebase va en `NEXT_PUBLIC_FIREBASE_*`
-  (`.env.local`, plantilla en `.env.example`); nunca commitees `.env.local`.
-- No añadas backend propio ni otra base de datos: el backend es Firebase
-  (Auth + Firestore). Los tests unitarios nunca llaman a Firebase real.
-- En la app, Google usa popup en escritorio y redirect en móvil; email y
-  contraseña son el otro método de acceso, con recuperación de contraseña
-  (magic link no se usa por límites del plan Spark). El registro con
-  contraseña envía un enlace de verificación; la nube espera a que el correo
-  quede confirmado.
-- Tests unitarios colocados junto al código con sufijo `*.test.ts`
-  (`vitest.config.mts`, entorno `node`). Integración:
-  `*.integration.test.ts`. No hay tests de componentes con Testing Library.
-  El smoke de UI vive en `e2e/` y corre con Playwright (`npm run test:smoke`).
-- Los eventos de analítica (`src/data/analytics.ts`) nunca incluyen contenido
-  de notas, nombres de carpetas ni correos.
-- Si avanzas un punto de `docs/growth-plan.md`, actualiza su estado en ese
-  archivo en el mismo cambio.
-- Si cambias una regla o decisión, actualiza el doc correspondiente en `docs/`
-  en el mismo cambio.
+- Guest → cloud migration: once the email is verified, if the cloud is
+  empty and local data exists, import the snapshot in a single atomic batch
+  and then clear local storage; if it fails, do not delete local data; if
+  the account already has data, ask before uploading the guest notes
+  that fit; anything that exceeds a limit stays in the browser.
+- `firestore.rules` (versioned at the root) is the second validation layer in
+  Firestore: ownership by `request.auth.uid`, verified email
+  (`request.auth.token.email_verified`), allowed fields, types,
+  lengths, `depth` 1–5, and immutable `createdAt` on updates. If you change a
+  domain rule that affects persisted data, update `firestore.rules` and
+  republish the rules in Firebase.
+  An account’s last activity lives in `accountProfiles/{uid}.lastActiveAt`.
+  Suggestions are created in `suggestions/{id}` (also without a session) and only
+  an administrator can read them. The administrator is the uid with a document in
+  `admins/{uid}`. The account directory lives in `accountProfiles/{uid}`.
+- Business rules (limits, validations, transitions) live in
+  `src/domain/notes.ts` and are revalidated in the repository. Do not duplicate them in
+  components.
+- An empty draft is ephemeral: a note is not saved until the first real
+  character; discarding it must not leave orphans.
+- The note body is plain text: do not store rich HTML. Inline
+  formatting (bold, italic, underline, highlight, and code) is persisted separately
+  as `marks` ranges (`{ type, start, end }[]`, see `src/domain/formatting.ts`)
+  over that text; never as HTML. Copy and cut write `text/plain` and
+  semantic HTML of the supported formats; paste reads that HTML and converts it
+  back into `marks`. Clipboard HTML is not stored or inserted into
+  the note. Indentation is per paragraph: `Tab` inserts a tab at the start
+  of each affected line, without bullets. The `• ` bullets appear only when the
+  user chooses them in the format menu.
+- Inline formatting is available to every user (guest and
+  accounts) with no gating; editor text size has 3 steps
+  (`sm | md | lg`) and is saved as a UI preference in
+  `mynotes:editor-text-size` (not on the note).
+- Deleting a folder with no notes removes it permanently. If it has
+  notes, the folder and those notes go to the trash (`deletedAt`) for 10
+  days. Restore or delete respects note and folder quotas, inside and
+  outside the trash.
+- Deleting a note moves it to the trash (`deletedAt`) for 10 days. It
+  can be restored or the trash can be emptied; after the deadline it is deleted
+  on its own. Notes in the trash do not count toward the guest quota.
+- Do not expose any private key or service account to the client: the
+  public Firebase config lives in `NEXT_PUBLIC_FIREBASE_*`
+  (`.env.local`, template in `.env.example`); never commit `.env.local`.
+- Do not add a custom backend or another database: the backend is Firebase
+  (Auth + Firestore). Unit tests never call real Firebase.
+- In the app, Google uses a popup on desktop and a redirect on mobile; email and
+  password are the other sign-in method, with password recovery
+  (magic link is not used because of Spark plan limits). Password
+  sign-up sends a verification link; the cloud waits until the email
+  is confirmed.
+- Unit tests sit next to the code with the `*.test.ts` suffix
+  (`vitest.config.mts`, `node` environment). Integration:
+  `*.integration.test.ts`. There are no component tests with Testing Library.
+  UI smoke lives in `e2e/` and runs with Playwright (`npm run test:smoke`).
+- Analytics events (`src/data/analytics.ts`) never include note
+  content, folder names, or emails.
+- If you advance an item in `docs/growth-plan.md`, update its status in that
+  file in the same change.
+- If you change a rule or decision, update the matching doc in `docs/`
+  in the same change.
 
-## Ramas y pull requests
+## Branches and pull requests
 
-De momento, el trabajo nuevo se acumula en la rama `release`, que apunta a
-`master`. Así varios cambios salen juntos a producción, en lugar de desplegar
-cada trabajo por separado. La regla completa está al inicio de este archivo.
+For now, new work accumulates on the `release` branch, which targets
+`master`. That way several changes ship to production together, instead of deploying
+each piece of work separately. The full rule is at the start of this file.
 
-- Al empezar un trabajo, trabaja en `release`. Si la rama no existe, créala
-  desde `master` actualizado. Si ya existe, súmate a ella.
-- Si `release` ya se fusionó en `master`, crea de nuevo `release` desde el
-  `master` actualizado antes de añadir el siguiente trabajo.
-- El pull request de `release` apunta a `master`. Ábrelo en cuanto haya
-  commits. Si ese pull request ya está abierto, no abras otro: añade el
-  trabajo a `release` y actualiza la descripción del pull request con lo nuevo.
-- Crea una rama distinta solo si se pide de forma explícita.
-- Si preguntan qué se va a desplegar, qué incluye este release o qué validar
-  al desplegar, sigue `.agents/skills/release-deploy-notes/SKILL.md`.
+- When starting work, work on `release`. If the branch does not exist, create it
+  from updated `master`. If it already exists, join it.
+- If `release` was already merged into `master`, create `release` again from
+  updated `master` before adding the next work.
+- The `release` pull request targets `master`. Open it as soon as there are
+  commits. If that pull request is already open, do not open another: add the
+  work to `release` and update the pull request description with the new work.
+- Create a different branch only if it is explicitly requested.
+- If asked what will deploy, what this release includes, or what to validate
+  on deploy, follow `.agents/skills/release-deploy-notes/SKILL.md`.
