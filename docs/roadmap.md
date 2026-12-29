@@ -96,6 +96,8 @@ Real accounts, sync, and migration of local data:
 - Batched edit saves and validations from realtime
   sync (ADR 0024).
 - Retention measurement with Firebase Analytics (ADR 0026).
+- Desktop dictation in the note editor, using the browser speech
+  language (ADR 0033).
 
 ### Known debt / cleanup candidates
 
