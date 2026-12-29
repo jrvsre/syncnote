@@ -29,6 +29,7 @@ src/domain/formatting.test.ts                Marcas inline: normalizar, toggle, 
 src/lib/clipboard-formatting.test.ts         HTML del portapapeles: serializar y leer formatos soportados
 src/lib/account-avatar.test.ts               Inicial única del avatar de cuenta
 src/lib/site-metadata.test.ts                Nombre, título y descripción públicos
+src/data/firebase-auth-domain.test.ts        Host de authDomain en producción y fuera de ella
 src/data/LocalGuestRepository.test.ts        Persistencia local + límites + migración
 src/data/FirebaseRepository.test.ts          Firestore fake: límites de cuenta, batch, snapshot
 src/data/live-collection-driver.test.ts      Lecturas desde el snapshot en vivo

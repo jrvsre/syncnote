@@ -68,7 +68,8 @@ src/domain/formatting.ts         Marcas inline (rangos), reconciliación y segme
   `src/components/pwa/ServiceWorkerRegister.tsx` registra `/sw.js` solo en
   builds de producción. El worker cachea la carcasa (navegación, estáticos de
   Next e iconos) y deja pasar las peticiones a otros orígenes, incluido
-  Firebase. No sustituye la persistencia de notas.
+  Firebase, y las rutas `/__/` del inicio de sesión. No sustituye la
+  persistencia de notas.
 - **Reglas de negocio puras** → `src/domain/notes.ts`; formato inline →
   `src/domain/formatting.ts`.
 
@@ -157,6 +158,10 @@ guarda correo, `createdAt` y `lastActiveAt` para listar cuentas inactivas.
 - Firebase Auth con **Google** (popup en escritorio, redirect en móvil con
   fallback si el popup se bloquea) y **correo/contraseña** (login, registro y
   recuperación de contraseña). No se usa magic link por límites del plan Spark.
+- En `syncnote-live.vercel.app`, Firebase usa ese host como `authDomain` para
+  que Google muestre ese dominio al elegir la cuenta. `/__/auth/*` se reenvía
+  a `syncnote-c4ae5.firebaseapp.com` (ADR 0029). El service worker no
+  intercepta `/__/`.
 - `AuthService` (`src/data/auth-service.ts`) abstrae `subscribe`,
   `signInWithGoogle`, `signInWithEmail`, `signUpWithEmail`,
   `sendPasswordResetEmail`, `signOut`.

@@ -34,6 +34,7 @@ anterior (no se reescribe el historial).
 - [0026 — Medición de retención con Firebase Analytics](0026-medicion-de-retencion-con-firebase-analytics.md)
 - [0027 — PWA instalable con manifiesto y service worker](0027-pwa-instalable.md)
 - [0028 — Idioma inicial según el navegador](0028-idioma-inicial-segun-el-navegador.md)
+- [0029 — Mostrar el host de Vercel en el inicio de sesión con Google](0029-authdomain-en-el-host-de-vercel.md)
 
 > Nota: el ADR 0005 precisa la regla «sin HTML enriquecido» de los ADR
 > anteriores: el cuerpo sigue siendo texto plano y el formato se guarda como

@@ -11,7 +11,7 @@ Si algo no encaja en la tabla, probablemente estés mezclando capas: consulta
 | Reglas de negocio, tipos del modelo, límites, validadores, transiciones de estado | `src/domain/` | `src/domain/notes.ts`, `src/domain/formatting.ts` |
 | Contrato de persistencia | `src/data/` | `src/data/notes-repository.ts`, `firestore-driver.ts`, `auth-service.ts` |
 | Implementación de persistencia | `src/data/` | `LocalGuestRepository.ts`, `FirebaseRepository.ts`, `firestore-web-driver.ts` |
-| Integración con SDKs externos (Firebase) | `src/data/` | `firebase-client.ts`, `firebase-auth.ts`, `backend.ts` |
+| Integración con SDKs externos (Firebase) | `src/data/` | `firebase-client.ts`, `firebase-auth.ts`, `firebase-auth-domain.ts`, `backend.ts` |
 | Estado global, sesión, hidratación, acciones, DnD optimista, tema, toasts | `src/store/` | `src/store/notes-store.ts` |
 | Componentes de la feature de notas | `src/components/notes/` | `NotesApp.tsx`, `Sidebar.tsx`, `Editor.tsx`, `FormattingToolbar.tsx`, `DragProvider.tsx` |
 | Componentes de autenticación | `src/components/auth/` | `AuthDialog.tsx` |
