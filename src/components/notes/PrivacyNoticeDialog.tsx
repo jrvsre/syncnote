@@ -21,9 +21,9 @@ const TITLE_ID = "privacy-notice-title";
 
 const WELCOME_POINTS: { icon: LucideIcon; key: MessageKey }[] = [
   { icon: ShieldCheck, key: "welcomeGuest" },
+  { icon: FolderOpen, key: "welcomeLimits" },
   { icon: Cloud, key: "welcomeAccount" },
   { icon: KeyRound, key: "welcomeVault" },
-  { icon: FolderOpen, key: "welcomeLimits" },
   { icon: MessageSquare, key: "welcomeSuggestions" },
 ];
 
@@ -54,8 +54,6 @@ export function PrivacyNoticeDialog() {
           </h2>
         </div>
       </div>
-      <p className="mt-3 text-sm leading-relaxed text-muted">{t("welcomeIntro")}</p>
-
       <ul className="mt-5 space-y-3">
         {WELCOME_POINTS.map(({ icon: Icon, key }) => (
           <li key={key} className="flex gap-3">

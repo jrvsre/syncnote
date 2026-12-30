@@ -279,8 +279,6 @@ const en = {
     "The source is public. You can read how account notes are encrypted and how sign-in works.",
   privacyPolicies: "Policies",
   welcomeTitle: "A quiet place for your notes",
-  welcomeIntro:
-    "Write without noise. Here is what SyncNote offers, in plain language.",
   welcomeGuest:
     "As a guest, your notes stay in this browser. They are not sent to a database.",
   welcomeAccount:
@@ -773,8 +771,6 @@ const es: Record<MessageKey, string> = {
     "El código es público. Ahí se puede leer cómo se cifran las notas de una cuenta y cómo funciona el inicio de sesión.",
   privacyPolicies: "Políticas",
   welcomeTitle: "Un lugar tranquilo para tus notas",
-  welcomeIntro:
-    "Escribe sin ruido. Esto es lo que ofrece SyncNote, en lenguaje sencillo.",
   welcomeGuest:
     "Como invitado, tus notas se quedan en este navegador. No se envían a ninguna base de datos.",
   welcomeAccount:
