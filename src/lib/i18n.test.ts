@@ -37,6 +37,12 @@ describe("i18n", () => {
     expect(t("es", "rememberLastNoteHintOff")).toBe(
       "Si está desactivada, el sitio empieza en la vista de inicio.",
     );
+    expect(t("en", "policiesSecurityBody")).toContain("The database stores");
+    expect(t("es", "policiesSecurityBody")).toContain("La base de datos guarda");
+    expect(t("en", "policiesSecurityBody")).not.toMatch(/Firestore|Firebase|Vercel/);
+    expect(t("es", "privacyNoticeCanVerifyPassword")).not.toMatch(
+      /Firestore|Firebase|localStorage/,
+    );
   });
 
   it("uses the first supported browser language when nothing is saved", () => {

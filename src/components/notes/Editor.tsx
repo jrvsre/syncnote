@@ -278,9 +278,16 @@ function renderEditorDom(
     const checklistLength = paragraphChecklistPrefixLength(line);
     if (checklistLength > 0) {
       const prefix = line.slice(indent, indent + checklistLength);
+      const box = prefix.slice(0, 1);
+      const spacer = prefix.slice(1);
       fragment.appendChild(
-        createChecklistWidget(prefix, paragraph.start, labels),
+        createChecklistWidget(box, paragraph.start, labels),
       );
+      // Keep the prefix space as text so an empty item places the caret after
+      // the same gap that bullets already show after "• ".
+      if (spacer) {
+        fragment.appendChild(document.createTextNode(spacer));
+      }
       const bodyStart = paragraph.start + indent + checklistLength;
       const body = content.slice(bodyStart, paragraph.end);
       const bodyMarks = sliceMarks(marks, bodyStart, paragraph.end);

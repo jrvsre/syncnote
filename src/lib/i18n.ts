@@ -302,7 +302,7 @@ const en = {
     "SyncNote is a minimalist notes app. Guests can try it in the browser. An account adds more room and sync. The product is meant to stay quiet, readable, and honest about privacy.",
   policiesSecurityTitle: "How security is implemented",
   policiesSecurityBody:
-    "Account notes are encrypted on the device before they sync. The vault passphrase is separate from the sign-in password. Firestore stores encrypted copies and wrapped keys.",
+    "Account notes are encrypted on the device before they sync. The vault passphrase is separate from the sign-in password. The database stores encrypted copies and protected keys.",
   policiesSourceTitle: "Source code",
   policiesSourceBody:
     "The repository is public so anyone can read how encryption and sign-in work:",
@@ -310,28 +310,28 @@ const en = {
   privacyNoticeCanVerifyIntro:
     "Anyone who reads the repository can check the design:",
   privacyNoticeCanVerifyEncrypt:
-    "Account notes, formatting, and folder names are encrypted in the browser before they reach Firestore.",
+    "Account notes, formatting, and folder names are encrypted in the browser before they reach the database.",
   privacyNoticeCanVerifyStored:
-    "The database keeps ciphertext and wrapped keys. The vault passphrase and the recovery key are not stored there.",
+    "The database keeps encrypted copies and protected keys. The vault passphrase and the recovery key are not stored there.",
   privacyNoticeCanVerifyPassword:
-    "The browser sends the sign-in password to Firebase Auth. This app does not write it to Firestore or localStorage.",
+    "The browser sends the sign-in password to the sign-in service. This app does not write it to the database or to browser storage.",
   privacyNoticeCanVerifyRules:
     "The published security rules require encrypted documents.",
   privacyNoticeCanVerifyClose:
     "That supports statements such as “the console does not show the text of account notes” and “we do not store your password in our database.”",
-  privacyNoticeCannotVerifyTitle: "What opening GitHub alone does not prove",
+  privacyNoticeCannotVerifyTitle: "What opening the source code alone does not prove",
   privacyNoticeCannotVerifyIntro:
-    "Public code shows how the published app should work. Whoever operates Vercel and Firebase could still deploy different JavaScript that steals the key when the vault is unlocked. Serious products combine open source with more signals, such as version tags and sometimes build hashes.",
+    "Public code shows how the published app should work. Whoever operates the hosting and cloud services could still deploy different code that steals the key when the vault is unlocked. Serious products combine open source with more signals, such as version tags and sometimes build hashes.",
   privacyNoticeStillVisibleIntro:
     "The interface also needs to say, precisely, what remains visible:",
   privacyNoticeVisibleMeta:
-    "The account email, dates, pins, and folder structure (ids, not names).",
+    "The account email, dates, pins, and folder structure (identifiers, not names).",
   privacyNoticeVisibleSuggestions:
     "Suggestions, which are not end-to-end encrypted.",
   privacyNoticeVisibleGuest:
     "Guest notes, which live only in that browser and do not use the vault.",
   privacyNoticeVisibleUnlocked:
-    "While the vault is open on a device, the text is decrypted in memory. An XSS at that moment could read it.",
+    "While the vault is open on a device, the text is decrypted in memory. A malicious script on the page at that moment could read it.",
   privacyNoticeCannotVerifyClose:
     "If the interface promised “nobody can see your notes,” a careful reviewer would find those details. Transparency helps when the message is exact.",
   verificationResent: "If the account still needs confirmation, we sent another link.",
@@ -796,7 +796,7 @@ const es: Record<MessageKey, string> = {
     "SyncNote es una app de notas minimalista. Como invitado puedes probarla en el navegador. Una cuenta da más espacio y sincronización. El producto busca ser silencioso, claro y honesto sobre la privacidad.",
   policiesSecurityTitle: "Cómo está implementada la seguridad",
   policiesSecurityBody:
-    "Las notas de una cuenta se cifran en el dispositivo antes de sincronizarse. La frase de la bóveda es distinta de la contraseña de inicio de sesión. Firestore guarda copias cifradas y claves envueltas.",
+    "Las notas de una cuenta se cifran en el dispositivo antes de sincronizarse. La frase de la bóveda es distinta de la contraseña de inicio de sesión. La base de datos guarda copias cifradas y claves protegidas.",
   policiesSourceTitle: "Código fuente",
   policiesSourceBody:
     "El repositorio es público para que cualquiera pueda leer cómo funcionan el cifrado y el inicio de sesión:",
@@ -804,28 +804,28 @@ const es: Record<MessageKey, string> = {
   privacyNoticeCanVerifyIntro:
     "Quien lea el repositorio puede verificar el diseño:",
   privacyNoticeCanVerifyEncrypt:
-    "Las notas de cuenta, el formato y los nombres de carpeta se cifran en el navegador antes de llegar a Firestore.",
+    "Las notas de cuenta, el formato y los nombres de carpeta se cifran en el navegador antes de llegar a la base de datos.",
   privacyNoticeCanVerifyStored:
-    "En la base quedan ciphertext y claves envueltas. La frase de la bóveda y la clave de recuperación no se guardan ahí.",
+    "En la base quedan copias cifradas y claves protegidas. La frase de la bóveda y la clave de recuperación no se guardan ahí.",
   privacyNoticeCanVerifyPassword:
-    "La contraseña de inicio de sesión la envía el navegador a Firebase Auth. Esta app no la escribe en Firestore ni en localStorage.",
+    "La contraseña de inicio de sesión la envía el navegador al servicio de acceso. Esta app no la escribe en la base de datos ni en el almacenamiento del navegador.",
   privacyNoticeCanVerifyRules:
     "Las reglas publicadas piden documentos cifrados.",
   privacyNoticeCanVerifyClose:
     "Eso respalda frases como “en la consola no se ve el texto de las notas de cuenta” y “no guardamos tu contraseña en nuestra base”.",
-  privacyNoticeCannotVerifyTitle: "Qué no demuestra solo con abrir GitHub",
+  privacyNoticeCannotVerifyTitle: "Qué no demuestra solo con abrir el código fuente",
   privacyNoticeCannotVerifyIntro:
-    "El código público muestra cómo debería funcionar la app publicada. Quien opera Vercel y Firebase todavía podría desplegar un JavaScript distinto, que robe la clave al desbloquear. Por eso las empresas serias combinan código abierto con más señales: commits etiquetados por versión, y a veces hashes del build.",
+    "El código público muestra cómo debería funcionar la app publicada. Quien opera el alojamiento y los servicios en la nube todavía podría desplegar un código distinto, que robe la clave al desbloquear. Por eso las empresas serias combinan código abierto con más señales: versiones etiquetadas, y a veces huellas del paquete publicado.",
   privacyNoticeStillVisibleIntro:
     "También hay que decir en la interfaz, con precisión, lo que sigue visible:",
   privacyNoticeVisibleMeta:
-    "El correo de la cuenta, fechas, pins y la estructura de carpetas (ids, no nombres).",
+    "El correo de la cuenta, fechas, pins y la estructura de carpetas (identificadores, no nombres).",
   privacyNoticeVisibleSuggestions:
     "Las sugerencias, que no van cifradas de extremo a extremo.",
   privacyNoticeVisibleGuest:
     "Las notas de invitado, que viven solo en ese navegador y no usan la bóveda.",
   privacyNoticeVisibleUnlocked:
-    "Con la bóveda abierta en un dispositivo, el texto está descifrado en memoria. Un XSS en ese momento podría leerlo.",
+    "Con la bóveda abierta en un dispositivo, el texto está descifrado en memoria. Un script malicioso en la página, en ese momento, podría leerlo.",
   privacyNoticeCannotVerifyClose:
     "Si la interfaz promete “nadie puede ver tus notas”, un revisor atento encontrará esos matices. La transparencia ayuda cuando el mensaje es exacto.",
   verificationResent:

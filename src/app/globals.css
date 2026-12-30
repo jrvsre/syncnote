@@ -210,7 +210,7 @@ button:disabled {
   box-sizing: border-box;
   width: 1.05em;
   height: 1.05em;
-  margin-right: 0.42em;
+  margin-right: 0.12em;
   border: 1.5px solid color-mix(in srgb, var(--muted) 78%, var(--ink));
   border-radius: 0.28em;
   background-color: var(--surface);

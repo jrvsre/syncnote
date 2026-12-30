@@ -16,7 +16,10 @@ after any indent tabs. Unchecked items store `☐ `; checked items store
 `☑ `. The editor renders that prefix as a clickable box. Clicking the box
 flips the prefix. While an item is checked, the rest of that paragraph is
 shown with a line through the text. The strike is a view of the checked
-prefix; it is not stored as a `marks` range. Enter continues an unchecked
+prefix; it is not stored as a `marks` range. The editor draws the box and
+keeps the space after it as text, so the caret on a new empty item sits
+after that gap, the same way a bullet already leaves space after `• `.
+Enter continues an unchecked
 box. Enter or Backspace on an empty checklist removes the prefix. A draft
 that only contains tabs, bullets, checklist prefixes, and spaces stays
 ephemeral. Title and word count ignore the checklist prefix.
