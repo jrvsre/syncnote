@@ -76,6 +76,10 @@ Turbopack), React 19, strict TypeScript, Zustand, Tailwind CSS 4,
   only the app shell; it does not store notes or replace the repository. The backend is injected with
   `configureNotesBackend()`; in production it is `createFirebaseBackend()`
   (`src/data/backend.ts`) and in tests a deterministic fake.
+- Account note bodies, inline marks, and folder names are encrypted on the
+  client before they are written to Firestore. The vault key is wrapped with
+  a vault passphrase and a recovery key; Firestore stores only ciphertext
+  and wrapped keys. Do not persist plaintext account note content.
 - The `firebase` SDK is imported only inside `src/data/`
  (`firebase-client.ts`, `firebase-auth.ts`, `firebase-analytics.ts`,
  `firebase-app-check.ts`, `firestore-web-driver.ts`). On `syncnote-live.vercel.app` the `authDomain`
@@ -90,7 +94,8 @@ Turbopack), React 19, strict TypeScript, Zustand, Tailwind CSS 4,
   100 notes in total with no per-folder cap, 100 in the trash; depth 5).
   An account with an unverified email stays in `authStatus: "unverified"`:
   it does not load the cloud or migrate guest notes until the email is confirmed
-  (ADR 0030).
+  (ADR 0030). After verification, the account stays in `authStatus: "locked"`
+  until the note vault is created or unlocked (ADR 0034).
   With a session, editor edits are batched before they are saved
   (`src/store/note-save-scheduler.ts`) and backed up meanwhile with
   `PendingEditJournal`.

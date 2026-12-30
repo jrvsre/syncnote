@@ -37,6 +37,14 @@ import type { Folder, Note, TextMark } from "@/domain/notes";
 
 import type { FirestoreDoc, FirestoreDriver, FirestoreWrite, StoredRecord } from "./firestore-driver";
 import { LiveCollectionDriver } from "./live-collection-driver";
+import {
+  ENCRYPTED_RECORD_VERSION,
+  isEncryptedFolderRecord,
+  isEncryptedNoteRecord,
+  isLegacyFolderRecord,
+  isLegacyNoteRecord,
+} from "./note-cipher";
+import type { NoteCipher } from "./note-cipher";
 import type {
   CloudLibrarySnapshot,
   CloudNotesRepository,
@@ -46,11 +54,20 @@ import type {
 export interface FirebaseRepositoryOptions {
   now?: () => string;
   newId?: () => string;
+  cipher: NoteCipher;
 }
 
-function toFolderData(folder: Folder): StoredRecord {
+function isTimestamp(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= 40;
+}
+
+function encryptedFolderRecord(
+  folder: Folder,
+  ciphertext: string,
+): StoredRecord {
   const data: StoredRecord = {
-    name: folder.name,
+    enc: ENCRYPTED_RECORD_VERSION,
+    ciphertext,
     parentId: folder.parentId,
     depth: folder.depth,
     createdAt: folder.createdAt,
@@ -59,15 +76,11 @@ function toFolderData(folder: Folder): StoredRecord {
   return data;
 }
 
-function toNoteData(note: Note): StoredRecord {
+function encryptedNoteRecord(note: Note, ciphertext: string): StoredRecord {
   const data: StoredRecord = {
+    enc: ENCRYPTED_RECORD_VERSION,
+    ciphertext,
     folderId: note.folderId,
-    content: note.content,
-    marks: note.marks.map((mark) => ({
-      type: mark.type,
-      start: mark.start,
-      end: mark.end,
-    })),
     position: note.position,
     pinned: isNotePinned(note),
     createdAt: note.createdAt,
@@ -77,78 +90,15 @@ function toNoteData(note: Note): StoredRecord {
   return data;
 }
 
-function isTimestamp(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0 && value.length <= 40;
-}
-
-function parseFolder(doc: FirestoreDoc): Folder {
-  const data = doc.data;
-  if (
-    typeof data.name !== "string" ||
-    (data.parentId !== null && typeof data.parentId !== "string") ||
-    typeof data.depth !== "number" ||
-    !Number.isInteger(data.depth) ||
-    !isTimestamp(data.createdAt)
-  ) {
-    throw new Error(`Invalid folder document: ${doc.id}`);
-  }
-  if (data.deletedAt != null && !isTimestamp(data.deletedAt)) {
-    throw new Error(`Invalid folder document: ${doc.id}`);
-  }
-  return {
-    id: doc.id,
-    name: data.name,
-    parentId: data.parentId as string | null,
-    depth: data.depth,
-    createdAt: data.createdAt,
-    ...(typeof data.deletedAt === "string" ? { deletedAt: data.deletedAt } : {}),
-  };
-}
-
-function parseNote(doc: FirestoreDoc): Note {
-  const data = doc.data;
-  if (
-    (data.folderId !== null && typeof data.folderId !== "string") ||
-    typeof data.content !== "string" ||
-    typeof data.position !== "number" ||
-    !Number.isInteger(data.position) ||
-    !isTimestamp(data.createdAt) ||
-    !isTimestamp(data.updatedAt)
-  ) {
-    throw new Error(`Invalid note document: ${doc.id}`);
-  }
-  // Notes written before inline formatting existed have no `marks` field.
-  const marks = parseStoredMarks(data.marks, data.content.length);
-  if (marks === null) {
-    throw new Error(`Invalid note document: ${doc.id}`);
-  }
-  if (data.deletedAt != null && !isTimestamp(data.deletedAt)) {
-    throw new Error(`Invalid note document: ${doc.id}`);
-  }
-  if (data.pinned != null && typeof data.pinned !== "boolean") {
-    throw new Error(`Invalid note document: ${doc.id}`);
-  }
-  return {
-    id: doc.id,
-    folderId: data.folderId as string | null,
-    content: data.content,
-    marks,
-    position: data.position,
-    pinned: data.pinned === true,
-    createdAt: data.createdAt,
-    updatedAt: data.updatedAt,
-    ...(typeof data.deletedAt === "string" ? { deletedAt: data.deletedAt } : {}),
-  };
-}
-
 /**
  * Cloud persistence for authenticated users on Cloud Firestore.
  *
  * Data lives under `users/{uid}/folders/{folderId}` and
- * `users/{uid}/notes/{noteId}`. Domain rules are revalidated here (second
- * layer after `src/domain/notes.ts`, mirroring the Firestore Security Rules).
- * The SDK is not imported directly: a `FirestoreDriver` is injected so tests
- * use `MemoryFirestoreDriver`.
+ * `users/{uid}/notes/{noteId}`. Note bodies, marks, and folder names are
+ * encrypted on the client before they are written. Domain rules are
+ * revalidated here (second layer after `src/domain/notes.ts`, mirroring the
+ * Firestore Security Rules). The SDK is not imported directly: a
+ * `FirestoreDriver` is injected so tests use `MemoryFirestoreDriver`.
  */
 export class FirebaseRepository implements CloudNotesRepository {
   private readonly driver: FirestoreDriver;
@@ -156,19 +106,22 @@ export class FirebaseRepository implements CloudNotesRepository {
   private readonly notesPath: string;
   private readonly now: () => string;
   private readonly newId: () => string;
+  private readonly cipher: NoteCipher;
   private mutationQueue: Promise<void> = Promise.resolve();
 
   constructor(
     userId: string,
     driver: FirestoreDriver,
-    options: FirebaseRepositoryOptions = {},
+    options: FirebaseRepositoryOptions,
   ) {
     if (!userId) throw new Error("A userId is required for the repository.");
+    if (!options.cipher) throw new Error("A note cipher is required.");
     this.driver = new LiveCollectionDriver(driver);
     this.foldersPath = `users/${userId}/folders`;
     this.notesPath = `users/${userId}/notes`;
     this.now = options.now ?? (() => new Date().toISOString());
     this.newId = options.newId ?? createClientId;
+    this.cipher = options.cipher;
   }
 
   /**
@@ -184,11 +137,119 @@ export class FirebaseRepository implements CloudNotesRepository {
     return result;
   }
 
+  private async toFolderData(folder: Folder): Promise<StoredRecord> {
+    return encryptedFolderRecord(
+      folder,
+      await this.cipher.encryptFolderName(folder.id, folder.name),
+    );
+  }
+
+  private async toNoteData(note: Note): Promise<StoredRecord> {
+    return encryptedNoteRecord(
+      note,
+      await this.cipher.encryptNote(note.id, {
+        content: note.content,
+        marks: note.marks,
+      }),
+    );
+  }
+
+  private async parseFolder(doc: FirestoreDoc): Promise<Folder> {
+    const data = doc.data;
+    if (
+      (data.parentId !== null && typeof data.parentId !== "string") ||
+      typeof data.depth !== "number" ||
+      !Number.isInteger(data.depth) ||
+      !isTimestamp(data.createdAt)
+    ) {
+      throw new Error(`Invalid folder document: ${doc.id}`);
+    }
+    if (data.deletedAt != null && !isTimestamp(data.deletedAt)) {
+      throw new Error(`Invalid folder document: ${doc.id}`);
+    }
+
+    let name: string;
+    if (isEncryptedFolderRecord(data)) {
+      name = await this.cipher.decryptFolderName(doc.id, data.ciphertext as string);
+    } else if (isLegacyFolderRecord(data)) {
+      name = data.name as string;
+    } else {
+      throw new Error(`Invalid folder document: ${doc.id}`);
+    }
+
+    return {
+      id: doc.id,
+      name,
+      parentId: data.parentId as string | null,
+      depth: data.depth,
+      createdAt: data.createdAt,
+      ...(typeof data.deletedAt === "string" ? { deletedAt: data.deletedAt } : {}),
+    };
+  }
+
+  private async parseNote(doc: FirestoreDoc): Promise<Note> {
+    const data = doc.data;
+    if (
+      (data.folderId !== null && typeof data.folderId !== "string") ||
+      typeof data.position !== "number" ||
+      !Number.isInteger(data.position) ||
+      !isTimestamp(data.createdAt) ||
+      !isTimestamp(data.updatedAt)
+    ) {
+      throw new Error(`Invalid note document: ${doc.id}`);
+    }
+    if (data.deletedAt != null && !isTimestamp(data.deletedAt)) {
+      throw new Error(`Invalid note document: ${doc.id}`);
+    }
+    if (data.pinned != null && typeof data.pinned !== "boolean") {
+      throw new Error(`Invalid note document: ${doc.id}`);
+    }
+
+    let content: string;
+    let marks: TextMark[];
+    if (isEncryptedNoteRecord(data)) {
+      const decrypted = await this.cipher.decryptNote(
+        doc.id,
+        data.ciphertext as string,
+      );
+      content = decrypted.content;
+      marks = decrypted.marks;
+    } else if (isLegacyNoteRecord(data)) {
+      content = data.content as string;
+      const parsed = parseStoredMarks(data.marks, content.length);
+      if (parsed === null) {
+        throw new Error(`Invalid note document: ${doc.id}`);
+      }
+      marks = parsed;
+    } else {
+      throw new Error(`Invalid note document: ${doc.id}`);
+    }
+
+    return {
+      id: doc.id,
+      folderId: data.folderId as string | null,
+      content,
+      marks,
+      position: data.position,
+      pinned: data.pinned === true,
+      createdAt: data.createdAt,
+      updatedAt: data.updatedAt,
+      ...(typeof data.deletedAt === "string" ? { deletedAt: data.deletedAt } : {}),
+    };
+  }
+
+  private async parseDocs<T>(
+    docs: FirestoreDoc[],
+    parse: (doc: FirestoreDoc) => Promise<T>,
+  ): Promise<T[]> {
+    return Promise.all(docs.map((doc) => parse(doc)));
+  }
+
   /* ------------------------------- queries ------------------------------- */
 
   private async listAllFolders(): Promise<Folder[]> {
     const docs = await this.driver.list(this.foldersPath);
-    return docs.map(parseFolder);
+    return this.parseDocs(docs, (doc) => this.parseFolder(doc));
   }
 
   async getFolders(): Promise<Folder[]> {
@@ -197,7 +258,7 @@ export class FirebaseRepository implements CloudNotesRepository {
 
   private async listAllNotes(): Promise<Note[]> {
     const docs = await this.driver.list(this.notesPath);
-    return docs.map(parseNote);
+    return this.parseDocs(docs, (doc) => this.parseNote(doc));
   }
 
   async purgeExpiredTrash(now = this.now()): Promise<void> {
@@ -210,36 +271,56 @@ export class FirebaseRepository implements CloudNotesRepository {
 
   /** Reads both collections once and drops expired trash. */
   private async readLibrary(now = this.now()): Promise<GuestSnapshot> {
-    const [folders, notes] = await Promise.all([
-      this.listAllFolders(),
-      this.listAllNotes(),
+    const [folderDocs, noteDocs] = await Promise.all([
+      this.driver.list(this.foldersPath),
+      this.driver.list(this.notesPath),
     ]);
+    const folders = await this.parseDocs(folderDocs, (doc) => this.parseFolder(doc));
+    const notes = await this.parseDocs(noteDocs, (doc) => this.parseNote(doc));
     const purged = purgeTrashSnapshot(folders, notes, now);
     const keptFolders = new Set(purged.folders.map((folder) => folder.id));
     const keptNotes = new Map(purged.notes.map((note) => [note.id, note]));
     const writes: FirestoreWrite[] = [];
 
-    for (const folder of folders) {
-      if (!keptFolders.has(folder.id)) {
-        writes.push({ type: "delete", path: this.foldersPath, id: folder.id });
+    for (const doc of folderDocs) {
+      const folder = purged.folders.find((item) => item.id === doc.id);
+      if (!keptFolders.has(doc.id)) {
+        writes.push({ type: "delete", path: this.foldersPath, id: doc.id });
+      } else if (folder && isLegacyFolderRecord(doc.data)) {
+        writes.push({
+          type: "set",
+          path: this.foldersPath,
+          id: folder.id,
+          data: await this.toFolderData(folder),
+        });
       }
     }
-    for (const note of notes) {
-      const kept = keptNotes.get(note.id);
+    for (const doc of noteDocs) {
+      const kept = keptNotes.get(doc.id);
+      const original = notes.find((note) => note.id === doc.id);
       if (!kept) {
-        writes.push({ type: "delete", path: this.notesPath, id: note.id });
-      } else if (kept.folderId !== note.folderId) {
+        writes.push({ type: "delete", path: this.notesPath, id: doc.id });
+      } else if (
+        original &&
+        (kept.folderId !== original.folderId || isLegacyNoteRecord(doc.data))
+      ) {
         writes.push({
           type: "set",
           path: this.notesPath,
-          id: note.id,
-          data: toNoteData(kept),
+          id: kept.id,
+          data: await this.toNoteData(kept),
         });
       }
     }
     if (writes.length === 0) return { folders, notes };
-    await this.driver.commit(writes);
+    await this.commitInChunks(writes);
     return purged;
+  }
+
+  private async commitInChunks(writes: FirestoreWrite[]): Promise<void> {
+    for (let index = 0; index < writes.length; index += 500) {
+      await this.driver.commit(writes.slice(index, index + 500));
+    }
   }
 
   async getNotes(folderId?: string | null): Promise<Note[]> {
@@ -262,39 +343,47 @@ export class FirebaseRepository implements CloudNotesRepository {
   ): () => void {
     if (!this.driver.subscribe) return () => undefined;
 
-    let folders: Folder[] | null = null;
-    let notes: Note[] | null = null;
+    let folderDocs: FirestoreDoc[] | null = null;
+    let noteDocs: FirestoreDoc[] | null = null;
     let foldersFromCache = false;
     let notesFromCache = false;
+    let emitGeneration = 0;
 
     const emit = () => {
-      if (!folders || !notes) return;
-      listener({
-        folders,
-        notes,
-        fromCache: foldersFromCache || notesFromCache,
-      });
-    };
-
-    const parseSafe = <T,>(
-      docs: { id: string; data: Record<string, unknown> }[],
-      parse: (doc: { id: string; data: Record<string, unknown> }) => T,
-    ): T[] => {
-      const parsed: T[] = [];
-      for (const doc of docs) {
-        try {
-          parsed.push(parse(doc));
-        } catch (error) {
-          onError?.(error instanceof Error ? error : new Error(String(error)));
+      if (!folderDocs || !noteDocs) return;
+      const generation = ++emitGeneration;
+      const currentFolders = folderDocs;
+      const currentNotes = noteDocs;
+      void (async () => {
+        const folders: Folder[] = [];
+        const notes: Note[] = [];
+        for (const doc of currentFolders) {
+          try {
+            folders.push(await this.parseFolder(doc));
+          } catch (error) {
+            onError?.(error instanceof Error ? error : new Error(String(error)));
+          }
         }
-      }
-      return parsed;
+        for (const doc of currentNotes) {
+          try {
+            notes.push(await this.parseNote(doc));
+          } catch (error) {
+            onError?.(error instanceof Error ? error : new Error(String(error)));
+          }
+        }
+        if (generation !== emitGeneration) return;
+        listener({
+          folders,
+          notes,
+          fromCache: foldersFromCache || notesFromCache,
+        });
+      })();
     };
 
     const unsubFolders = this.driver.subscribe(
       this.foldersPath,
       (snapshot) => {
-        folders = parseSafe(snapshot.docs, parseFolder);
+        folderDocs = snapshot.docs;
         foldersFromCache = snapshot.fromCache;
         emit();
       },
@@ -303,7 +392,7 @@ export class FirebaseRepository implements CloudNotesRepository {
     const unsubNotes = this.driver.subscribe(
       this.notesPath,
       (snapshot) => {
-        notes = parseSafe(snapshot.docs, parseNote);
+        noteDocs = snapshot.docs;
         notesFromCache = snapshot.fromCache;
         emit();
       },
@@ -353,7 +442,11 @@ export class FirebaseRepository implements CloudNotesRepository {
         createdAt: this.now(),
       };
 
-      await this.driver.set(this.foldersPath, folder.id, toFolderData(folder));
+      await this.driver.set(
+        this.foldersPath,
+        folder.id,
+        await this.toFolderData(folder),
+      );
       return { ...folder };
     });
   }
@@ -372,7 +465,7 @@ export class FirebaseRepository implements CloudNotesRepository {
       }
 
       const updated: Folder = { ...existing, name: name.trim() };
-      await this.driver.set(this.foldersPath, id, toFolderData(updated));
+      await this.driver.set(this.foldersPath, id, await this.toFolderData(updated));
       return { ...updated };
     });
   }
@@ -409,7 +502,7 @@ export class FirebaseRepository implements CloudNotesRepository {
             type: "set",
             path: this.foldersPath,
             id: folder.id,
-            data: toFolderData(folder),
+            data: await this.toFolderData(folder),
           });
         }
       }
@@ -429,7 +522,7 @@ export class FirebaseRepository implements CloudNotesRepository {
           type: "set",
           path: this.notesPath,
           id: note.id,
-          data: toNoteData(note),
+          data: await this.toNoteData(note),
         });
       }
 
@@ -449,26 +542,25 @@ export class FirebaseRepository implements CloudNotesRepository {
       if (!rule.ok) throw new DomainRuleError(rule.code, rule.message);
 
       const result = applyFolderRestore(folders, notes, id);
-      const writes: FirestoreWrite[] = [
-        ...result.restoredFolderIds.map((folderId) => {
-          const folder = result.folders.find((item) => item.id === folderId) as Folder;
-          return {
-            type: "set" as const,
-            path: this.foldersPath,
-            id: folderId,
-            data: toFolderData(folder),
-          };
-        }),
-        ...result.restoredNoteIds.map((noteId) => {
-          const note = result.notes.find((item) => item.id === noteId) as Note;
-          return {
-            type: "set" as const,
-            path: this.notesPath,
-            id: noteId,
-            data: toNoteData(note),
-          };
-        }),
-      ];
+      const writes: FirestoreWrite[] = [];
+      for (const folderId of result.restoredFolderIds) {
+        const folder = result.folders.find((item) => item.id === folderId) as Folder;
+        writes.push({
+          type: "set",
+          path: this.foldersPath,
+          id: folderId,
+          data: await this.toFolderData(folder),
+        });
+      }
+      for (const noteId of result.restoredNoteIds) {
+        const note = result.notes.find((item) => item.id === noteId) as Note;
+        writes.push({
+          type: "set",
+          path: this.notesPath,
+          id: noteId,
+          data: await this.toNoteData(note),
+        });
+      }
       if (writes.length > 0) await this.driver.commit(writes);
     });
   }
@@ -524,7 +616,7 @@ export class FirebaseRepository implements CloudNotesRepository {
           type: "set",
           path: this.foldersPath,
           id: folder.id,
-          data: toFolderData(folder),
+          data: await this.toFolderData(folder),
         });
       }
       if (writes.length > 0) await this.driver.commit(writes);
@@ -599,7 +691,11 @@ export class FirebaseRepository implements CloudNotesRepository {
           updatedAt: timestamp,
         };
 
-        await this.driver.set(this.notesPath, updated.id, toNoteData(updated));
+        await this.driver.set(
+          this.notesPath,
+          updated.id,
+          await this.toNoteData(updated),
+        );
         return { ...updated };
       }
 
@@ -637,7 +733,11 @@ export class FirebaseRepository implements CloudNotesRepository {
         updatedAt: timestamp,
       };
 
-      await this.driver.set(this.notesPath, created.id, toNoteData(created));
+      await this.driver.set(
+        this.notesPath,
+        created.id,
+        await this.toNoteData(created),
+      );
       return { ...created };
     });
   }
@@ -669,7 +769,7 @@ export class FirebaseRepository implements CloudNotesRepository {
           type: "set",
           path: this.notesPath,
           id: existing.id,
-          data: toNoteData({
+          data: await this.toNoteData({
             ...existing,
             folderId: placement.folderId,
             position: placement.position,
@@ -694,7 +794,11 @@ export class FirebaseRepository implements CloudNotesRepository {
       await this.driver.set(
         this.notesPath,
         id,
-        toNoteData({ ...existing, deletedAt: timestamp, updatedAt: timestamp }),
+        await this.toNoteData({
+          ...existing,
+          deletedAt: timestamp,
+          updatedAt: timestamp,
+        }),
       );
     });
   }
@@ -731,7 +835,7 @@ export class FirebaseRepository implements CloudNotesRepository {
         updatedAt: timestamp,
       };
       delete restored.deletedAt;
-      await this.driver.set(this.notesPath, id, toNoteData(restored));
+      await this.driver.set(this.notesPath, id, await this.toNoteData(restored));
       return { ...restored };
     });
   }
@@ -899,7 +1003,7 @@ export class FirebaseRepository implements CloudNotesRepository {
           type: "set",
           path: this.foldersPath,
           id: normalized.id,
-          data: toFolderData(normalized),
+          data: await this.toFolderData(normalized),
         });
       }
       for (const note of snapshot.notes) {
@@ -907,7 +1011,7 @@ export class FirebaseRepository implements CloudNotesRepository {
           type: "set",
           path: this.notesPath,
           id: note.id,
-          data: toNoteData({
+          data: await this.toNoteData({
             ...note,
             marks: normalizedMarks.get(note.id) ?? [],
             pinned: isNotePinned(note),
@@ -915,7 +1019,7 @@ export class FirebaseRepository implements CloudNotesRepository {
         });
       }
 
-      if (writes.length > 0) await this.driver.commit(writes);
+      if (writes.length > 0) await this.commitInChunks(writes);
     });
   }
 
@@ -939,7 +1043,7 @@ export class FirebaseRepository implements CloudNotesRepository {
           type: "set",
           path: this.foldersPath,
           id: folder.id,
-          data: toFolderData({ ...folder, name: folder.name.trim() }),
+          data: await this.toFolderData({ ...folder, name: folder.name.trim() }),
         });
       }
 
@@ -960,11 +1064,15 @@ export class FirebaseRepository implements CloudNotesRepository {
           type: "set",
           path: this.notesPath,
           id: note.id,
-          data: toNoteData({ ...note, marks, pinned: isNotePinned(note) }),
+          data: await this.toNoteData({
+            ...note,
+            marks,
+            pinned: isNotePinned(note),
+          }),
         });
       }
 
-      if (writes.length > 0) await this.driver.commit(writes);
+      if (writes.length > 0) await this.commitInChunks(writes);
     });
   }
 }

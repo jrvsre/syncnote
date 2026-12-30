@@ -98,6 +98,9 @@ Real accounts, sync, and migration of local data:
 - Retention measurement with Firebase Analytics (ADR 0026).
 - Desktop dictation in the note editor, using the browser speech
   language. Ctrl+Alt+X starts or stops it (ADR 0033).
+- Client-side encryption for account notes, marks, and folder names.
+  Opening the cloud library requires a vault passphrase or recovery key
+  (ADR 0034).
 
 ### Known debt / cleanup candidates
 

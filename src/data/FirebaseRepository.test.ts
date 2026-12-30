@@ -5,20 +5,25 @@ import type { Folder, Note } from "@/domain/notes";
 
 import { FirebaseRepository } from "./FirebaseRepository";
 import { MemoryFirestoreDriver } from "./MemoryFirestoreDriver";
+import type { NoteCipher } from "./note-cipher";
 import { runNotesRepositoryContract } from "./notes-repository.contract";
+import { getTestNoteCipher } from "./test-cipher";
 
 const driver = new MemoryFirestoreDriver();
 let nowTick = 0;
 let idCounter = 0;
+let cipher: NoteCipher;
 
-function resetBackend() {
+async function resetBackend() {
   driver.reset();
   nowTick = 0;
   idCounter = 0;
+  cipher = await getTestNoteCipher();
 }
 
 function createRepo(userId = "user-1"): FirebaseRepository {
   return new FirebaseRepository(userId, driver, {
+    cipher,
     now: () =>
       `2026-01-01T10:00:${String(Math.min(nowTick++, 59)).padStart(2, "0")}.000Z`,
     newId: () => `id-${++idCounter}`,
@@ -60,8 +65,8 @@ runNotesRepositoryContract("FirebaseRepository", {
 });
 
 describe("FirebaseRepository cloud limits and storage shape", () => {
-  beforeEach(() => {
-    resetBackend();
+  beforeEach(async () => {
+    await resetBackend();
   });
 
   it("moves a folder under another folder and updates depths", async () => {
@@ -96,25 +101,29 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
       content: "Note",
     });
 
-    expect(driver.dump("users/user-1/folders")).toEqual({
-      [createdFolder.id]: {
-        name: "Ideas",
-        parentId: null,
-        depth: 1,
-        createdAt: createdFolder.createdAt,
-      },
+    const storedFolder = driver.dump("users/user-1/folders")[createdFolder.id];
+    const storedNote = driver.dump("users/user-1/notes")[createdNote.id];
+    expect(storedFolder).toMatchObject({
+      enc: 1,
+      parentId: null,
+      depth: 1,
+      createdAt: createdFolder.createdAt,
     });
-    expect(driver.dump("users/user-1/notes")).toEqual({
-      [createdNote.id]: {
-        folderId: createdFolder.id,
-        content: "Note",
-        marks: [],
-        position: 0,
-        pinned: false,
-        createdAt: createdNote.createdAt,
-        updatedAt: createdNote.updatedAt,
-      },
+    expect(storedFolder).not.toHaveProperty("name");
+    expect(String(storedFolder?.ciphertext)).toMatch(/^v1\./);
+    expect(JSON.stringify(storedFolder)).not.toContain("Ideas");
+    expect(storedNote).toMatchObject({
+      enc: 1,
+      folderId: createdFolder.id,
+      position: 0,
+      pinned: false,
+      createdAt: createdNote.createdAt,
+      updatedAt: createdNote.updatedAt,
     });
+    expect(storedNote).not.toHaveProperty("content");
+    expect(storedNote).not.toHaveProperty("marks");
+    expect(String(storedNote?.ciphertext)).toMatch(/^v1\./);
+    expect(JSON.stringify(storedNote)).not.toContain("Note");
   });
 
   it("stores inline marks as plain ranges, never HTML", async () => {
@@ -127,20 +136,22 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
       ],
     });
 
-    expect(driver.dump("users/user-1/notes")).toEqual({
-      [created.id]: {
-        folderId: null,
-        content: "Note title",
-        marks: [
-          { type: "bold", start: 0, end: 4 },
-          { type: "code", start: 5, end: 10 },
-        ],
-        position: 0,
-        pinned: false,
-        createdAt: created.createdAt,
-        updatedAt: created.updatedAt,
-      },
+    const stored = driver.dump("users/user-1/notes")[created.id];
+    expect(stored).toMatchObject({
+      enc: 1,
+      folderId: null,
+      position: 0,
+      pinned: false,
+      createdAt: created.createdAt,
+      updatedAt: created.updatedAt,
     });
+    expect(stored).not.toHaveProperty("content");
+    expect(stored).not.toHaveProperty("marks");
+    expect(JSON.stringify(stored)).not.toContain("Note title");
+    expect((await repo.getNotes())[0]?.marks).toEqual([
+      { type: "bold", start: 0, end: 4 },
+      { type: "code", start: 5, end: 10 },
+    ]);
   });
 
   it("reads legacy notes without marks and rejects malformed marks", async () => {
@@ -158,6 +169,8 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
       content: "Old note",
       marks: [],
     });
+    expect(driver.dump("users/user-1/notes").legacy).toMatchObject({ enc: 1 });
+    expect(driver.dump("users/user-1/notes").legacy).not.toHaveProperty("content");
 
     await driver.set("users/user-1/notes", "bad-type", {
       ...legacy,
@@ -343,8 +356,8 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
 });
 
 describe("FirebaseRepository guest snapshot import", () => {
-  beforeEach(() => {
-    resetBackend();
+  beforeEach(async () => {
+    await resetBackend();
   });
 
   it("imports folders and notes with their original ids in a single batch", async () => {
@@ -367,12 +380,12 @@ describe("FirebaseRepository guest snapshot import", () => {
       folder("f1", { name: "Ideas" }),
     ]);
     expect(await repo.getNotes()).toEqual(snapshot.notes);
-    expect(driver.dump("users/user-1/notes").n1).toMatchObject({
-      marks: [
-        { type: "bold", start: 0, end: 4 },
-        { type: "underline", start: 4, end: 9 },
-      ],
-    });
+    expect(driver.dump("users/user-1/notes").n1).toMatchObject({ enc: 1 });
+    expect(driver.dump("users/user-1/notes").n1).not.toHaveProperty("content");
+    expect((await repo.getNotes())[0]?.marks).toEqual([
+      { type: "bold", start: 0, end: 4 },
+      { type: "underline", start: 4, end: 9 },
+    ]);
   });
 
   it("rejects snapshots containing malformed marks", async () => {

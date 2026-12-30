@@ -6,6 +6,7 @@ import { create } from "zustand";
 import type { AuthUser } from "@/data/auth-service";
 import { createFirebaseBackend } from "@/data/backend";
 import type { NotesBackend } from "@/data/backend";
+import type { VaultPrepareStatus } from "@/data/vault-service";
 import type {
   CloudLibrarySnapshot,
   CloudNotesRepository,
@@ -66,6 +67,10 @@ import type { Locale, MessageKey } from "@/lib/i18n";
 import type { InactiveAccount } from "@/domain/account-activity";
 import { emailDomain, isAllowedSignupEmail } from "@/domain/email-domain";
 import { isAcceptableSignupPassword } from "@/domain/password";
+import {
+  isAcceptableVaultPassphrase,
+  isValidRecoveryKey,
+} from "@/domain/vault";
 import { validateSuggestionDraft } from "@/domain/suggestions";
 import type { Suggestion } from "@/domain/suggestions";
 import { shouldReplayEdit } from "@/data/pending-edit-journal";
@@ -85,6 +90,7 @@ export type AuthStatus =
   | "initializing"
   | "guest"
   | "unverified"
+  | "locked"
   | "authenticated";
 export type AuthModalMode = "signin" | "signup" | "reset";
 export type SyncStatus = "guest" | "synced" | "offline";
@@ -125,6 +131,12 @@ export interface NotesState {
   guestMergePromptOpen: boolean;
   /** True when the signed-in user has an `admins/{uid}` document. */
   isAdmin: boolean;
+  /** Whether the encrypted library needs first-time setup or an unlock. */
+  vaultMode: Exclude<VaultPrepareStatus, "open"> | null;
+  vaultBusy: boolean;
+  vaultError: string | null;
+  /** Recovery key shown once after vault setup, before cloud notes open. */
+  vaultRecoveryKey: string | null;
 
   hydrate: () => Promise<void>;
   toggleSidebar: () => void;
@@ -181,6 +193,10 @@ export interface NotesState {
   resendVerificationEmail: () => Promise<void>;
   confirmEmailVerification: (quiet?: boolean) => Promise<void>;
   signOut: () => Promise<void>;
+  startVaultSetup: (passphrase: string, confirm: string) => Promise<void>;
+  confirmVaultRecovery: () => Promise<void>;
+  unlockVault: (passphrase: string) => Promise<void>;
+  unlockVaultWithRecovery: (recoveryKey: string) => Promise<void>;
   keepGuestNotesLocal: () => void;
   uploadFittingGuestNotes: () => Promise<void>;
   submitSuggestion: (topic: string, body: string) => Promise<boolean>;
@@ -270,6 +286,7 @@ export function configureNotesBackend(nextBackend: NotesBackend): void {
   pendingNoteSaves.clear();
   seenRemoteFolderIds.clear();
   backend = nextBackend;
+  backend.vault?.lock();
   retention = createRetentionTracker(nextBackend);
 }
 
@@ -606,6 +623,10 @@ function loadedState(
     user: auth.user,
     authStatus: auth.authStatus,
     isAdmin: false,
+    vaultMode: null,
+    vaultBusy: false,
+    vaultError: null,
+    vaultRecoveryKey: null,
     syncStatus: currentSyncStatus(auth.authStatus),
     authModalOpen: false,
     authError: null,
@@ -635,6 +656,7 @@ function loadedState(
 export const useNotesStore = create<NotesState>()((set, get) => {
   async function loadGuestSession(epoch: number): Promise<void> {
     stopCloudSync();
+    backend.vault?.lock();
     retention?.guestSession();
     const guestRepo = backend.getGuestRepository();
     activeRepository = guestRepo;
@@ -687,6 +709,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     signedInNow: boolean,
   ): Promise<void> {
     stopCloudSync();
+    backend.vault?.lock();
     const guestRepo = backend.getGuestRepository();
     activeRepository = guestRepo;
     const initial = get().authStatus === "initializing";
@@ -727,7 +750,9 @@ export const useNotesStore = create<NotesState>()((set, get) => {
 
   async function applyAuthState(authUser: AuthUser | null): Promise<void> {
     const signedInNow =
-      get().authStatus === "guest" || get().authStatus === "unverified";
+      get().authStatus === "guest" ||
+      get().authStatus === "unverified" ||
+      get().authStatus === "locked";
     void pendingEdits.flushAll();
     const epoch = ++sessionEpoch;
     if (get().hydrated) set({ hydrated: false });
@@ -743,6 +768,42 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     }
 
     stopCloudSync();
+
+    if (backend.vault) {
+      try {
+        const prepared = await backend.vault.prepare(authUser.uid);
+        if (epoch !== sessionEpoch) return;
+        if (prepared.status !== "open") {
+          const initial = get().authStatus === "initializing";
+          set({
+            ...loadedState(
+              [],
+              [],
+              { user: authUser, authStatus: "locked" },
+              initial,
+            ),
+            vaultMode: prepared.status,
+          });
+          return;
+        }
+      } catch (error) {
+        if (epoch !== sessionEpoch) return;
+        console.error("Could not prepare the note vault.", error);
+        toast.error(t(readLanguagePreference(), "toastVaultPrepare"));
+        set({
+          ...loadedState(
+            [],
+            [],
+            { user: authUser, authStatus: "locked" },
+            get().authStatus === "initializing",
+          ),
+          vaultMode: "unlock",
+          vaultError: t(readLanguagePreference(), "toastVaultPrepare"),
+        });
+        return;
+      }
+    }
+
     const cloudRepo = backend.createCloudRepository(authUser.uid);
     activeRepository = cloudRepo;
 
@@ -1007,6 +1068,10 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     guestNotesPending: false,
     guestMergePromptOpen: false,
     isAdmin: false,
+    vaultMode: null,
+    vaultBusy: false,
+    vaultError: null,
+    vaultRecoveryKey: null,
 
     /* ------------------------------ lifecycle ------------------------------ */
 
@@ -2416,6 +2481,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
           }),
         ]);
         clearTimeout(timeout);
+        backend.vault?.lock();
         await backend.auth.signOut();
       } catch (error: unknown) {
         set({ authBusy: false });
@@ -2425,6 +2491,104 @@ export const useNotesStore = create<NotesState>()((set, get) => {
             t(get().language, "toastSignOut"),
           ),
         );
+      }
+    },
+
+    startVaultSetup: async (passphrase, confirm) => {
+      const user = get().user;
+      const vault = backend.vault;
+      if (!user || !vault || get().authStatus !== "locked" || get().vaultBusy) {
+        return;
+      }
+      if (!isAcceptableVaultPassphrase(passphrase)) {
+        set({ vaultError: t(get().language, "vaultPassphraseRules") });
+        return;
+      }
+      if (passphrase !== confirm) {
+        set({ vaultError: t(get().language, "vaultPassphraseMismatch") });
+        return;
+      }
+      set({ vaultBusy: true, vaultError: null });
+      try {
+        const recoveryKey = await vault.beginSetup(user.uid, passphrase);
+        set({
+          vaultBusy: false,
+          vaultRecoveryKey: recoveryKey,
+          vaultError: null,
+        });
+      } catch (error: unknown) {
+        set({
+          vaultBusy: false,
+          vaultError: getErrorMessage(
+            error,
+            t(get().language, "toastVaultSetup"),
+          ),
+        });
+      }
+    },
+
+    confirmVaultRecovery: async () => {
+      const user = get().user;
+      const vault = backend.vault;
+      if (!user || !vault || get().authStatus !== "locked" || get().vaultBusy) {
+        return;
+      }
+      if (!get().vaultRecoveryKey) return;
+      set({ vaultBusy: true, vaultError: null });
+      try {
+        await vault.confirmSetup(user.uid);
+        set({ vaultBusy: false, vaultRecoveryKey: null });
+        await applyAuthState(user);
+      } catch (error: unknown) {
+        set({
+          vaultBusy: false,
+          vaultError: getErrorMessage(
+            error,
+            t(get().language, "toastVaultSetup"),
+          ),
+        });
+      }
+    },
+
+    unlockVault: async (passphrase) => {
+      const user = get().user;
+      const vault = backend.vault;
+      if (!user || !vault || get().authStatus !== "locked" || get().vaultBusy) {
+        return;
+      }
+      set({ vaultBusy: true, vaultError: null });
+      try {
+        await vault.unlockWithPassphrase(user.uid, passphrase);
+        set({ vaultBusy: false });
+        await applyAuthState(user);
+      } catch {
+        set({
+          vaultBusy: false,
+          vaultError: t(get().language, "vaultUnlockFailed"),
+        });
+      }
+    },
+
+    unlockVaultWithRecovery: async (recoveryKey) => {
+      const user = get().user;
+      const vault = backend.vault;
+      if (!user || !vault || get().authStatus !== "locked" || get().vaultBusy) {
+        return;
+      }
+      if (!isValidRecoveryKey(recoveryKey)) {
+        set({ vaultError: t(get().language, "vaultRecoveryInvalid") });
+        return;
+      }
+      set({ vaultBusy: true, vaultError: null });
+      try {
+        await vault.unlockWithRecoveryKey(user.uid, recoveryKey);
+        set({ vaultBusy: false });
+        await applyAuthState(user);
+      } catch {
+        set({
+          vaultBusy: false,
+          vaultError: t(get().language, "vaultRecoveryFailed"),
+        });
       }
     },
 

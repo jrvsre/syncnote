@@ -22,6 +22,7 @@ const FAQ_ITEMS: { question: MessageKey; answer: MessageKey }[] = [
   { question: "faqQuickQ", answer: "faqQuickA" },
   { question: "faqDictateQ", answer: "faqDictateA" },
   { question: "faqLengthQ", answer: "faqLengthA" },
+  { question: "faqVaultQ", answer: "faqVaultA" },
 ];
 
 const FAQ_LIMITS = {

@@ -4,6 +4,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 
 import { AuthDialog } from "@/components/auth/AuthDialog";
 import { EmailVerificationGate } from "@/components/auth/EmailVerificationGate";
+import { VaultGate } from "@/components/auth/VaultGate";
 import { SuggestionFab } from "@/components/suggestions/SuggestionFab";
 import { AppLogo } from "@/components/ui/AppLogo";
 import { DEFAULT_LOCALE, readLanguagePreference, t } from "@/lib/i18n";
@@ -64,7 +65,13 @@ export function NotesApp({
 
   useEffect(() => {
     if (!hydrated || !openNewNote || openedNewNote.current) return;
-    if (authStatus === "unverified" || authStatus === "initializing") return;
+    if (
+      authStatus === "unverified" ||
+      authStatus === "locked" ||
+      authStatus === "initializing"
+    ) {
+      return;
+    }
     openedNewNote.current = true;
     startNewNote();
   }, [hydrated, openNewNote, authStatus, startNewNote]);
@@ -104,6 +111,14 @@ export function NotesApp({
     return (
       <>
         <EmailVerificationGate />
+        <AppToaster />
+      </>
+    );
+  }
+  if (authStatus === "locked") {
+    return (
+      <>
+        <VaultGate />
         <AppToaster />
       </>
     );

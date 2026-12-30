@@ -230,6 +230,37 @@ const en = {
   verifyEmailCheck: "I already confirmed",
   verifyEmailResend: "Send the link again",
   verifyEmailSignOut: "Use another account",
+  vaultSetupTitle: "Protect your notes",
+  vaultSetupBody:
+    "Create a vault passphrase for this account. Notes are encrypted on this device before they sync, so the stored copies cannot be read from the database. This passphrase is not your sign-in password.",
+  vaultUnlockTitle: "Unlock your notes",
+  vaultUnlockBody:
+    "Enter the vault passphrase for this account. It is separate from your sign-in password.",
+  vaultRecoveryTitle: "Save your recovery key",
+  vaultRecoveryBody:
+    "If you forget the vault passphrase, this key is the only way to open your notes. SyncNote cannot recover it for you.",
+  vaultPassphrase: "Vault passphrase",
+  vaultPassphraseConfirm: "Confirm vault passphrase",
+  vaultPassphraseHint: "At least 8 characters, with a letter and a number",
+  vaultPassphraseRules:
+    "The vault passphrase needs at least 8 characters, a letter, and a number.",
+  vaultPassphraseMismatch: "The vault passphrases do not match.",
+  vaultRecoveryKey: "Recovery key",
+  vaultCopyRecovery: "Copy recovery key",
+  vaultRecoverySaved: "I saved this recovery key in a safe place.",
+  vaultCreate: "Create vault",
+  vaultUnlock: "Unlock notes",
+  vaultOpenNotes: "Open my notes",
+  vaultUseRecovery: "Use a recovery key",
+  vaultUsePassphrase: "Use the vault passphrase",
+  vaultUnlockFailed: "That vault passphrase did not unlock these notes.",
+  vaultRecoveryInvalid: "That recovery key is not valid.",
+  vaultRecoveryFailed: "That recovery key did not unlock these notes.",
+  toastVaultSetup: "Could not set up note encryption. Try again.",
+  toastVaultPrepare: "Could not open the note vault. Try again.",
+  faqVaultQ: "Can anyone read my notes in the database?",
+  faqVaultA:
+    "Account notes, formatting, and folder names are encrypted on your device before they sync. The stored copies cannot be read without your vault passphrase or recovery key. If you lose both, the notes cannot be recovered.",
   verificationResent: "If the account still needs confirmation, we sent another link.",
   verificationStillPending:
     "That email is not confirmed yet. Open the link in the message, then try again.",
@@ -619,6 +650,37 @@ const es: Record<MessageKey, string> = {
   verifyEmailCheck: "Ya lo confirmé",
   verifyEmailResend: "Enviar el enlace otra vez",
   verifyEmailSignOut: "Usar otra cuenta",
+  vaultSetupTitle: "Protege tus notas",
+  vaultSetupBody:
+    "Crea una frase de la bóveda para esta cuenta. Las notas se cifran en este dispositivo antes de sincronizarse, así que las copias guardadas no se pueden leer desde la base de datos. Esta frase no es tu contraseña de inicio de sesión.",
+  vaultUnlockTitle: "Desbloquea tus notas",
+  vaultUnlockBody:
+    "Escribe la frase de la bóveda de esta cuenta. Es distinta de tu contraseña de inicio de sesión.",
+  vaultRecoveryTitle: "Guarda tu clave de recuperación",
+  vaultRecoveryBody:
+    "Si olvidas la frase de la bóveda, esta clave es la única forma de abrir tus notas. SyncNote no puede recuperarla por ti.",
+  vaultPassphrase: "Frase de la bóveda",
+  vaultPassphraseConfirm: "Confirma la frase de la bóveda",
+  vaultPassphraseHint: "Mínimo 8 caracteres, con una letra y un número",
+  vaultPassphraseRules:
+    "La frase de la bóveda necesita al menos 8 caracteres, una letra y un número.",
+  vaultPassphraseMismatch: "Las frases de la bóveda no coinciden.",
+  vaultRecoveryKey: "Clave de recuperación",
+  vaultCopyRecovery: "Copiar clave de recuperación",
+  vaultRecoverySaved: "Guardé esta clave de recuperación en un lugar seguro.",
+  vaultCreate: "Crear bóveda",
+  vaultUnlock: "Desbloquear notas",
+  vaultOpenNotes: "Abrir mis notas",
+  vaultUseRecovery: "Usar una clave de recuperación",
+  vaultUsePassphrase: "Usar la frase de la bóveda",
+  vaultUnlockFailed: "Esa frase de la bóveda no abrió estas notas.",
+  vaultRecoveryInvalid: "Esa clave de recuperación no es válida.",
+  vaultRecoveryFailed: "Esa clave de recuperación no abrió estas notas.",
+  toastVaultSetup: "No se pudo configurar el cifrado de las notas. Inténtalo de nuevo.",
+  toastVaultPrepare: "No se pudo abrir la bóveda de notas. Inténtalo de nuevo.",
+  faqVaultQ: "¿Alguien puede leer mis notas en la base de datos?",
+  faqVaultA:
+    "Las notas de una cuenta, su formato y los nombres de las carpetas se cifran en tu dispositivo antes de sincronizarse. Las copias guardadas no se pueden leer sin tu frase de la bóveda o tu clave de recuperación. Si pierdes las dos, las notas no se pueden recuperar.",
   verificationResent:
     "Si la cuenta todavía necesita confirmación, enviamos otro enlace.",
   verificationStillPending:
