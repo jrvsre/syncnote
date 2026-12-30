@@ -1495,8 +1495,5 @@ describe("privacy notice", () => {
     resetStoreState();
     await useNotesStore.getState().hydrate();
     expect(useNotesStore.getState().privacyNoticeOpen).toBe(false);
-
-    useNotesStore.getState().openPrivacyNotice();
-    expect(useNotesStore.getState().privacyNoticeOpen).toBe(true);
   });
 });

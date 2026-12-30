@@ -2,10 +2,10 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 async function dismissPrivacyNotice(page: Page) {
   const notice = page.getByRole("dialog", {
-    name: "Privacy and what you can verify",
+    name: "A quiet place for your notes",
   });
   if (await notice.isVisible()) {
-    await page.getByRole("button", { name: "Got it" }).click();
+    await page.getByRole("button", { name: "Start writing" }).click();
     await expect(notice).toHaveCount(0);
   }
 }
@@ -19,7 +19,7 @@ test.beforeEach(async ({ page }) => {
   await dismissPrivacyNotice(page);
 });
 
-test("shows the privacy notice once and reopens it from settings", async ({
+test("shows the welcome notice once and opens policies from settings", async ({
   page,
 }) => {
   await page.evaluate(() => {
@@ -27,14 +27,13 @@ test("shows the privacy notice once and reopens it from settings", async ({
   });
   await page.reload();
   const notice = page.getByRole("dialog", {
-    name: "Privacy and what you can verify",
+    name: "A quiet place for your notes",
   });
   await expect(notice).toBeVisible();
-  await expect(notice.getByText("What the code lets you check")).toBeVisible();
   await expect(
-    notice.getByText("What opening GitHub alone does not prove"),
+    notice.getByText("As a guest, your notes stay in this browser."),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Got it" }).click();
+  await page.getByRole("button", { name: "Start writing" }).click();
   await expect(notice).toHaveCount(0);
 
   await page.reload();
@@ -42,8 +41,9 @@ test("shows the privacy notice once and reopens it from settings", async ({
   await expect(notice).toHaveCount(0);
 
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("button", { name: "Privacy" }).click();
-  await expect(notice).toBeVisible();
+  await page.getByRole("link", { name: "Policies" }).click();
+  await expect(page.getByRole("heading", { name: "Policies" })).toBeVisible();
+  await expect(page.getByText("How security is implemented")).toBeVisible();
 });
 
 test("loads the empty guest workspace", async ({ page }) => {

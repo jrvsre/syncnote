@@ -272,10 +272,35 @@ const en = {
   faqSourceQ: "Where can I read the source code?",
   faqSourceA:
     "The source is public. You can read how account notes are encrypted and how sign-in works.",
-  privacyPolicies: "Privacy",
-  privacyNoticeTitle: "Privacy and what you can verify",
-  privacyNoticeIntro:
-    "This notice explains what the public source code can show about your notes, and what it cannot prove by itself.",
+  privacyPolicies: "Policies",
+  welcomeTitle: "A quiet place for your notes",
+  welcomeIntro:
+    "Write without noise. Here is what SyncNote offers, in plain language.",
+  welcomeGuest:
+    "As a guest, your notes stay in this browser. They are not sent to a database.",
+  welcomeAccount:
+    "With an account, notes are encrypted before they are saved. Only you can open them with your vault passphrase.",
+  welcomeVault:
+    "If you lose that passphrase and the recovery key, the notes cannot be recovered.",
+  welcomeLimits:
+    "An account can keep up to {notes} notes and {folders} folders, and they sync across your devices.",
+  welcomeSuggestions:
+    "The suggestion box is always open if you want to write to the developers.",
+  welcomeOpenSource:
+    "The project is open source. Anyone can check these points in the code. See",
+  welcomeStart: "Start writing",
+  policiesTitle: "Policies",
+  policiesLead:
+    "This page explains how SyncNote treats your notes, what the public code can confirm, and what remains visible.",
+  policiesPurposeTitle: "Purpose",
+  policiesPurposeBody:
+    "SyncNote is a minimalist notes app. Guests can try it in the browser. An account adds more room and sync. The product is meant to stay quiet, readable, and honest about privacy.",
+  policiesSecurityTitle: "How security is implemented",
+  policiesSecurityBody:
+    "Account notes are encrypted on the device before they sync. The vault passphrase is separate from the sign-in password. Firestore stores encrypted copies and wrapped keys.",
+  policiesSourceTitle: "Source code",
+  policiesSourceBody:
+    "The repository is public so anyone can read how encryption and sign-in work:",
   privacyNoticeCanVerifyTitle: "What the code lets you check",
   privacyNoticeCanVerifyIntro:
     "Anyone who reads the repository can check the design:",
@@ -304,7 +329,6 @@ const en = {
     "While the vault is open on a device, the text is decrypted in memory. An XSS at that moment could read it.",
   privacyNoticeCannotVerifyClose:
     "If the interface promised “nobody can see your notes,” a careful reviewer would find those details. Transparency helps when the message is exact.",
-  privacyNoticeSource: "You can read the source at",
   verificationResent: "If the account still needs confirmation, we sent another link.",
   verificationStillPending:
     "That email is not confirmed yet. Open the link in the message, then try again.",
@@ -736,10 +760,35 @@ const es: Record<MessageKey, string> = {
   faqSourceQ: "¿Dónde puedo leer el código fuente?",
   faqSourceA:
     "El código es público. Ahí se puede leer cómo se cifran las notas de una cuenta y cómo funciona el inicio de sesión.",
-  privacyPolicies: "Privacidad",
-  privacyNoticeTitle: "Privacidad y lo que puedes comprobar",
-  privacyNoticeIntro:
-    "Este aviso explica qué puede mostrar el código público sobre tus notas y qué no demuestra por sí solo.",
+  privacyPolicies: "Políticas",
+  welcomeTitle: "Un lugar tranquilo para tus notas",
+  welcomeIntro:
+    "Escribe sin ruido. Esto es lo que ofrece SyncNote, en lenguaje sencillo.",
+  welcomeGuest:
+    "Como invitado, tus notas se quedan en este navegador. No se envían a ninguna base de datos.",
+  welcomeAccount:
+    "Con una cuenta, las notas se cifran antes de guardarse. Solo tú puedes abrirlas con tu frase de la bóveda.",
+  welcomeVault:
+    "Si pierdes esa frase y la clave de recuperación, las notas no se pueden recuperar.",
+  welcomeLimits:
+    "Una cuenta puede guardar hasta {notes} notas y {folders} carpetas, y se sincronizan entre tus dispositivos.",
+  welcomeSuggestions:
+    "El buzón de sugerencias siempre está abierto si quieres escribir a los desarrolladores.",
+  welcomeOpenSource:
+    "El proyecto es de código abierto. Cualquiera puede comprobar estos puntos en el código. Consulta",
+  welcomeStart: "Empezar a escribir",
+  policiesTitle: "Políticas",
+  policiesLead:
+    "Esta página explica cómo SyncNote trata tus notas, qué puede confirmar el código público y qué sigue visible.",
+  policiesPurposeTitle: "Propósito",
+  policiesPurposeBody:
+    "SyncNote es una app de notas minimalista. Como invitado puedes probarla en el navegador. Una cuenta da más espacio y sincronización. El producto busca ser silencioso, claro y honesto sobre la privacidad.",
+  policiesSecurityTitle: "Cómo está implementada la seguridad",
+  policiesSecurityBody:
+    "Las notas de una cuenta se cifran en el dispositivo antes de sincronizarse. La frase de la bóveda es distinta de la contraseña de inicio de sesión. Firestore guarda copias cifradas y claves envueltas.",
+  policiesSourceTitle: "Código fuente",
+  policiesSourceBody:
+    "El repositorio es público para que cualquiera pueda leer cómo funcionan el cifrado y el inicio de sesión:",
   privacyNoticeCanVerifyTitle: "Qué sí permite comprobar el código",
   privacyNoticeCanVerifyIntro:
     "Quien lea el repositorio puede verificar el diseño:",
@@ -768,7 +817,6 @@ const es: Record<MessageKey, string> = {
     "Con la bóveda abierta en un dispositivo, el texto está descifrado en memoria. Un XSS en ese momento podría leerlo.",
   privacyNoticeCannotVerifyClose:
     "Si la interfaz promete “nadie puede ver tus notas”, un revisor atento encontrará esos matices. La transparencia ayuda cuando el mensaje es exacto.",
-  privacyNoticeSource: "Puedes leer el código en",
   verificationResent:
     "Si la cuenta todavía necesita confirmación, enviamos otro enlace.",
   verificationStillPending:

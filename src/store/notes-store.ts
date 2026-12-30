@@ -164,7 +164,6 @@ export interface NotesState {
   /** Returns to the empty home view and clears the open note, folder, and draft. */
   goHome: () => void;
   setRememberLastNote: (remember: boolean) => void;
-  openPrivacyNotice: () => void;
   dismissPrivacyNotice: () => void;
   toggleNotePin: (noteId: string) => Promise<void>;
 
@@ -1288,10 +1287,6 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       const selectedNoteId = get().selectedNoteId;
       if (remember && selectedNoteId) persistLastNoteId(selectedNoteId);
       set({ rememberLastNote: remember });
-    },
-
-    openPrivacyNotice: () => {
-      set({ privacyNoticeOpen: true });
     },
 
     dismissPrivacyNotice: () => {

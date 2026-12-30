@@ -267,7 +267,6 @@ function SettingsMenu() {
   const toggleTheme = useNotesStore((state) => state.toggleTheme);
   const rememberLastNote = useNotesStore((state) => state.rememberLastNote);
   const setRememberLastNote = useNotesStore((state) => state.setRememberLastNote);
-  const openPrivacyNotice = useNotesStore((state) => state.openPrivacyNotice);
   const dictationLanguage = useNotesStore((state) => state.dictationLanguage);
   const setDictationLanguage = useNotesStore((state) => state.setDictationLanguage);
   const user = useNotesStore((state) => state.user);
@@ -532,16 +531,13 @@ function SettingsMenu() {
               >
                 {t("faqTitle")}
               </Link>
-              <button
-                type="button"
-                onClick={() => {
-                  closeMenu();
-                  openPrivacyNotice();
-                }}
+              <Link
+                href="/policies"
+                onClick={() => closeMenu()}
                 className="focus-ring flex w-full items-center rounded-lg px-2.5 py-2 text-left text-xs text-ink-soft transition-colors hover:bg-hover hover:text-ink"
               >
                 {t("privacyPolicies")}
-              </button>
+              </Link>
               {isAdmin ? (
                 <>
                   <Link

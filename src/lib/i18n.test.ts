@@ -21,14 +21,10 @@ describe("i18n", () => {
     expect(t("es", "dictationListening")).toBe("Escuchando");
     expect(t("en", "dictationLanguageMenu")).toBe("Dictation language");
     expect(t("es", "dictationLanguageMenu")).toBe("Idioma de dictado");
-    expect(t("en", "privacyPolicies")).toBe("Privacy");
-    expect(t("es", "privacyPolicies")).toBe("Privacidad");
-    expect(t("en", "privacyNoticeCanVerifyTitle")).toBe(
-      "What the code lets you check",
-    );
-    expect(t("es", "privacyNoticeCanVerifyTitle")).toBe(
-      "Qué sí permite comprobar el código",
-    );
+    expect(t("en", "privacyPolicies")).toBe("Policies");
+    expect(t("es", "privacyPolicies")).toBe("Políticas");
+    expect(t("en", "welcomeTitle")).toBe("A quiet place for your notes");
+    expect(t("es", "welcomeTitle")).toBe("Un lugar tranquilo para tus notas");
   });
 
   it("uses the first supported browser language when nothing is saved", () => {

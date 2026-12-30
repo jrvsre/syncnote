@@ -1,11 +1,31 @@
 "use client";
 
+import {
+  Cloud,
+  FolderOpen,
+  KeyRound,
+  MessageSquare,
+  ShieldCheck,
+} from "lucide-react";
+import Link from "next/link";
+import type { LucideIcon } from "lucide-react";
+
+import { AppLogo } from "@/components/ui/AppLogo";
 import { Modal, modalButtonClasses } from "@/components/ui/Modal";
-import { SOURCE_REPO_URL } from "@/lib/site-metadata";
+import { NOTE_LIMITS } from "@/domain/notes";
 import { useI18n } from "@/lib/use-i18n";
+import type { MessageKey } from "@/lib/i18n";
 import { useNotesStore } from "@/store/notes-store";
 
 const TITLE_ID = "privacy-notice-title";
+
+const WELCOME_POINTS: { icon: LucideIcon; key: MessageKey }[] = [
+  { icon: ShieldCheck, key: "welcomeGuest" },
+  { icon: Cloud, key: "welcomeAccount" },
+  { icon: KeyRound, key: "welcomeVault" },
+  { icon: FolderOpen, key: "welcomeLimits" },
+  { icon: MessageSquare, key: "welcomeSuggestions" },
+];
 
 export function PrivacyNoticeDialog() {
   const { t } = useI18n();
@@ -13,70 +33,57 @@ export function PrivacyNoticeDialog() {
   const dismissPrivacyNotice = useNotesStore(
     (state) => state.dismissPrivacyNotice,
   );
+  const limits = {
+    notes: NOTE_LIMITS.ACCOUNT_MAX_NOTES,
+    folders: NOTE_LIMITS.ACCOUNT_MAX_FOLDERS,
+  };
 
   return (
     <Modal
       open={open}
       onClose={dismissPrivacyNotice}
       labelledBy={TITLE_ID}
-      className="max-w-lg"
+      className="max-w-md"
     >
-      <h2 id={TITLE_ID} className="pr-8 text-lg font-semibold tracking-tight">
-        {t("privacyNoticeTitle")}
-      </h2>
-      <p className="mt-2 text-sm leading-relaxed text-muted">
-        {t("privacyNoticeIntro")}
-      </p>
+      <div className="flex items-center gap-3 pr-8">
+        <AppLogo className="size-11" />
+        <div>
+          <p className="text-xs font-medium tracking-wide text-accent">SyncNote</p>
+          <h2 id={TITLE_ID} className="text-lg font-semibold tracking-tight">
+            {t("welcomeTitle")}
+          </h2>
+        </div>
+      </div>
+      <p className="mt-3 text-sm leading-relaxed text-muted">{t("welcomeIntro")}</p>
 
-      <section className="mt-5">
-        <h3 className="text-sm font-semibold text-ink">
-          {t("privacyNoticeCanVerifyTitle")}
-        </h3>
-        <p className="mt-1.5 text-sm leading-relaxed text-muted">
-          {t("privacyNoticeCanVerifyIntro")}
-        </p>
-        <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-muted">
-          <li>{t("privacyNoticeCanVerifyEncrypt")}</li>
-          <li>{t("privacyNoticeCanVerifyStored")}</li>
-          <li>{t("privacyNoticeCanVerifyPassword")}</li>
-          <li>{t("privacyNoticeCanVerifyRules")}</li>
-        </ul>
-        <p className="mt-2 text-sm leading-relaxed text-muted">
-          {t("privacyNoticeCanVerifyClose")}
-        </p>
-      </section>
-
-      <section className="mt-5">
-        <h3 className="text-sm font-semibold text-ink">
-          {t("privacyNoticeCannotVerifyTitle")}
-        </h3>
-        <p className="mt-1.5 text-sm leading-relaxed text-muted">
-          {t("privacyNoticeCannotVerifyIntro")}
-        </p>
-        <p className="mt-2 text-sm leading-relaxed text-muted">
-          {t("privacyNoticeStillVisibleIntro")}
-        </p>
-        <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-muted">
-          <li>{t("privacyNoticeVisibleMeta")}</li>
-          <li>{t("privacyNoticeVisibleSuggestions")}</li>
-          <li>{t("privacyNoticeVisibleGuest")}</li>
-          <li>{t("privacyNoticeVisibleUnlocked")}</li>
-        </ul>
-        <p className="mt-2 text-sm leading-relaxed text-muted">
-          {t("privacyNoticeCannotVerifyClose")}
-        </p>
-      </section>
+      <ul className="mt-5 space-y-3">
+        {WELCOME_POINTS.map(({ icon: Icon, key }) => (
+          <li key={key} className="flex gap-3">
+            <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+              <Icon className="size-4" strokeWidth={1.8} aria-hidden="true" />
+            </span>
+            <p className="text-sm leading-relaxed text-ink">{t(key, limits)}</p>
+          </li>
+        ))}
+      </ul>
 
       <p className="mt-5 text-sm leading-relaxed text-muted">
-        {t("privacyNoticeSource")}{" "}
-        <a
-          href={SOURCE_REPO_URL}
-          target="_blank"
-          rel="noreferrer"
+        {t("welcomeOpenSource")}{" "}
+        <Link
+          href="/faq"
+          onClick={dismissPrivacyNotice}
           className="focus-ring rounded-sm font-medium text-accent hover:underline"
         >
-          {SOURCE_REPO_URL.replace("https://", "")}
-        </a>
+          {t("faqTitle")}
+        </Link>
+        {" · "}
+        <Link
+          href="/policies"
+          onClick={dismissPrivacyNotice}
+          className="focus-ring rounded-sm font-medium text-accent hover:underline"
+        >
+          {t("policiesTitle")}
+        </Link>
       </p>
 
       <button
@@ -84,7 +91,7 @@ export function PrivacyNoticeDialog() {
         onClick={dismissPrivacyNotice}
         className={modalButtonClasses("primary", "mt-5 w-full")}
       >
-        {t("gotIt")}
+        {t("welcomeStart")}
       </button>
     </Modal>
   );

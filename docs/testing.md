@@ -148,7 +148,7 @@ Current scenarios:
 - Move a note into a folder and move it back out.
 - Send a note to the trash and restore it.
 - Choose a dictation language in Settings and keep it after reload.
-- Show the privacy notice once, then reopen it from Settings.
+- Show the welcome notice once, then open Policies from Settings.
 
 `npm run test:smoke` starts `next start`. Run `npm run build` first.
 The `.github/workflows/smoke.yml` workflow runs every day at 03:00
