@@ -17,7 +17,7 @@ If something does not fit the table, you are probably mixing layers: see
 | Authentication components | `src/components/auth/` | `AuthDialog.tsx`, `EmailVerificationGate.tsx`, `VaultGate.tsx` |
 | Suggestion inbox | `src/components/suggestions/` | `SuggestionFab.tsx` |
 | Administration | `src/components/admin/` | `AdminSuggestionsPage.tsx`, `AdminUsersPage.tsx` |
-| Reusable components without business logic | `src/components/ui/` | `Modal.tsx`, `ConfirmDialog.tsx`, `AppLogo.tsx` |
+| Reusable components without business logic | `src/components/ui/` | `Modal.tsx`, `ConfirmDialog.tsx`, `AppLogo.tsx`, `InfoHint.tsx` |
 | PWA registration and service worker | `src/components/pwa/` and `public/` | `ServiceWorkerRegister.tsx`, `public/sw.js`, `public/icons/` |
 | Apply the initial language in the layout | `src/components/i18n/` | `LanguageBootstrap.tsx` |
 | Generic utilities | `src/lib/` | `src/lib/cn.ts`, `src/lib/clipboard-formatting.ts`, `src/lib/speech-dictation.ts` |

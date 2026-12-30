@@ -157,6 +157,10 @@ const en = {
   newNoteShortcut: "New note (Ctrl+Alt+N)",
   goHome: "Back to start",
   rememberLastNote: "Remember the last note",
+  rememberLastNoteHint: "About remembering the last note",
+  rememberLastNoteHintOn:
+    "If this is on, opening or reloading the site returns you to the last note you had open.",
+  rememberLastNoteHintOff: "If it is off, the site starts on the home view.",
   searchNotes: "Search notes",
   searchNotesShortcut: "Search notes (Ctrl+K)",
   searchNoResults: "No notes match that search.",
@@ -264,6 +268,7 @@ const en = {
   vaultUnlockFailed: "That vault passphrase did not unlock these notes.",
   vaultRecoveryInvalid: "That recovery key is not valid.",
   vaultRecoveryFailed: "That recovery key did not unlock these notes.",
+  toastVaultRecoveryCopied: "Recovery key copied to the clipboard.",
   toastVaultSetup: "Could not set up note encryption. Try again.",
   toastVaultPrepare: "Could not open the note vault. Try again.",
   faqVaultQ: "Can anyone read my notes in the database?",
@@ -645,6 +650,11 @@ const es: Record<MessageKey, string> = {
   newNoteShortcut: "Nueva nota (Ctrl+Alt+N)",
   goHome: "Volver al inicio",
   rememberLastNote: "Recordar la última nota",
+  rememberLastNoteHint: "Acerca de recordar la última nota",
+  rememberLastNoteHintOn:
+    "Si está activa, al abrir o recargar el sitio vuelves a la última nota que tenías abierta.",
+  rememberLastNoteHintOff:
+    "Si está desactivada, el sitio empieza en la vista de inicio.",
   searchNotes: "Buscar notas",
   searchNotesShortcut: "Buscar notas (Ctrl+K)",
   searchNoResults: "Ninguna nota coincide con esa búsqueda.",
@@ -752,6 +762,7 @@ const es: Record<MessageKey, string> = {
   vaultUnlockFailed: "Esa frase de la bóveda no abrió estas notas.",
   vaultRecoveryInvalid: "Esa clave de recuperación no es válida.",
   vaultRecoveryFailed: "Esa clave de recuperación no abrió estas notas.",
+  toastVaultRecoveryCopied: "Clave de recuperación copiada al portapapeles.",
   toastVaultSetup: "No se pudo configurar el cifrado de las notas. Inténtalo de nuevo.",
   toastVaultPrepare: "No se pudo abrir la bóveda de notas. Inténtalo de nuevo.",
   faqVaultQ: "¿Alguien puede leer mis notas en la base de datos?",

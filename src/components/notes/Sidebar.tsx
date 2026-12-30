@@ -27,6 +27,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { AppLogo } from "@/components/ui/AppLogo";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { InfoHint } from "@/components/ui/InfoHint";
 import {
   deriveNoteTitle,
   getChildFolders,
@@ -480,7 +481,13 @@ function SettingsMenu() {
                 </button>
               </div>
               <div className="flex items-center justify-between gap-3 rounded-lg px-2.5 py-2">
-                <span className="text-xs text-ink-soft">{t("rememberLastNote")}</span>
+                <span className="flex min-w-0 items-center gap-1 text-xs leading-snug text-ink-soft">
+                  <span className="min-w-0">{t("rememberLastNote")}</span>
+                  <InfoHint label={t("rememberLastNoteHint")}>
+                    <span className="block">{t("rememberLastNoteHintOn")}</span>
+                    <span className="mt-1 block">{t("rememberLastNoteHintOff")}</span>
+                  </InfoHint>
+                </span>
                 <button
                   type="button"
                   role="switch"

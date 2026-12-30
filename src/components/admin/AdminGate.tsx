@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 
 import { EmailVerificationGate } from "@/components/auth/EmailVerificationGate";
 import { VaultGate } from "@/components/auth/VaultGate";
+import { AppToaster } from "@/components/notes/AppToaster";
 import { AppLogo } from "@/components/ui/AppLogo";
 import { useI18n } from "@/lib/use-i18n";
 import { useNotesStore } from "@/store/notes-store";
@@ -34,7 +35,12 @@ export function AdminGate({ children }: { children: ReactNode }) {
   }
 
   if (authStatus === "locked") {
-    return <VaultGate />;
+    return (
+      <>
+        <VaultGate />
+        <AppToaster />
+      </>
+    );
   }
 
   if (!isAdmin) {
