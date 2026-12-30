@@ -196,6 +196,44 @@ button:disabled {
   -webkit-box-decoration-break: clone;
 }
 
+.note-editor .note-checked {
+  text-decoration-line: line-through;
+  text-decoration-thickness: 0.08em;
+  text-decoration-color: color-mix(in srgb, currentColor 72%, transparent);
+}
+
+.note-editor .note-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 1.05em;
+  height: 1.05em;
+  margin-right: 0.42em;
+  border: 1.5px solid color-mix(in srgb, var(--muted) 78%, var(--ink));
+  border-radius: 0.28em;
+  background-color: var(--surface);
+  vertical-align: -0.16em;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.note-editor .note-check[aria-checked="true"] {
+  border-color: var(--accent-solid);
+  background-color: var(--accent-solid);
+  color: var(--on-accent);
+}
+
+.note-editor .note-check[aria-checked="true"]::after {
+  content: "";
+  width: 0.26em;
+  height: 0.48em;
+  border: solid currentColor;
+  border-width: 0 0.12em 0.12em 0;
+  transform: rotate(45deg) translate(-0.02em, -0.05em);
+}
+
 .note-editor .note-code {
   font-family:
     ui-monospace, "SFMono-Regular", "Cascadia Code", "Roboto Mono", Menlo,

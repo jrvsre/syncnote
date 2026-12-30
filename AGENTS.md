@@ -127,7 +127,10 @@ Turbopack), React 19, strict TypeScript, Zustand, Tailwind CSS 4,
   back into `marks`. Clipboard HTML is not stored or inserted into
   the note. Indentation is per paragraph: `Tab` inserts a tab at the start
   of each affected line, without bullets. The `• ` bullets appear only when the
-  user chooses them in the format menu.
+  user chooses them in the format menu. Checklists work the same way: the
+  format menu puts `☐ ` on each affected paragraph, a click on the box
+  switches it to `☑ `, and the rest of that paragraph is shown struck
+  through.
 - Inline formatting is available to every user (guest and
   accounts) with no gating; editor text size has 3 steps
   (`sm | md | lg`) and is saved as a UI preference in

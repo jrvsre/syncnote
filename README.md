@@ -100,7 +100,9 @@ Firebase; local guest mode still works.
 - **Paragraph indentation**: `Tab`, `Shift+Tab`, and the indent button
   indent or outdent the caret line or each paragraph in the selection,
   without adding bullets. The list button in the format menu is what puts
-  `• ` on each paragraph.
+  `• ` on each paragraph. The checklist button puts a box on each
+  paragraph; clicking the box marks the item done and strikes through
+  that paragraph.
 - **Collapsible sidebar** with a folder and note tree, account/guest
   card, theme switch, and a mobile drawer. With a session it shows the
   user; signing out asks for confirmation in the settings menu.

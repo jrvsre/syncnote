@@ -22,6 +22,7 @@ import type {
   ClipboardEvent,
   FormEvent,
   KeyboardEvent as ReactKeyboardEvent,
+  PointerEvent as ReactPointerEvent,
   ReactNode,
   RefObject,
 } from "react";
@@ -34,6 +35,7 @@ import {
   applyMarksForEdit,
   buildTextSegments,
   clearMarksInRange,
+  contentHasChecklist,
   normalizeMarks,
   continueParagraphPrefixOnEnter,
   getActiveMarkTypes,
@@ -41,11 +43,20 @@ import {
   indentParagraphs,
   outdentParagraphs,
   paragraphBulletsActive,
+  paragraphChecklistChecked,
+  paragraphChecklistPrefixLength,
+  paragraphChecklistsActive,
+  paragraphIndentLength,
+  PARAGRAPH_INDENT,
   reconcileMarksAfterTextChange,
   removeParagraphPrefixOnBackspace,
+  sliceMarks,
+  splitParagraphs,
   TEXT_MARK_TYPES,
   toggleMark,
   toggleParagraphBullets,
+  toggleParagraphChecklists,
+  toggleParagraphChecklistChecked,
 } from "@/domain/formatting";
 import type {
   EditorTextSize,
@@ -189,21 +200,110 @@ function appendTextWithBreaks(parent: Node, text: string): void {
   });
 }
 
-function renderEditorDom(
-  root: HTMLElement,
+interface ChecklistRenderLabels {
+  unchecked: string;
+  checked: string;
+}
+
+const DEFAULT_CHECKLIST_LABELS: ChecklistRenderLabels = {
+  unchecked: "Mark as done",
+  checked: "Mark as not done",
+};
+
+function isChecklistWidget(node: Node): boolean {
+  return (
+    node.nodeType === Node.ELEMENT_NODE &&
+    (node as HTMLElement).classList.contains("note-check")
+  );
+}
+
+function checklistWidgetPrefix(node: HTMLElement): string {
+  return node.getAttribute("data-checklist-prefix") ?? "";
+}
+
+function createChecklistWidget(
+  prefix: string,
+  paragraphStart: number,
+  labels: ChecklistRenderLabels,
+): HTMLElement {
+  const checked = prefix.startsWith("☑");
+  const widget = document.createElement("span");
+  widget.className = "note-check";
+  widget.contentEditable = "false";
+  widget.setAttribute("role", "checkbox");
+  widget.setAttribute("aria-checked", checked ? "true" : "false");
+  widget.setAttribute(
+    "aria-label",
+    checked ? labels.checked : labels.unchecked,
+  );
+  widget.setAttribute("data-checklist-prefix", prefix);
+  widget.setAttribute("data-checklist-start", String(paragraphStart));
+  return widget;
+}
+
+function appendMarkedText(
+  parent: Node,
   content: string,
   marks: readonly TextMark[],
 ): void {
-  const fragment = document.createDocumentFragment();
   for (const segment of buildTextSegments(content, marks)) {
     if (segment.marks.length === 0) {
-      appendTextWithBreaks(fragment, segment.text);
+      appendTextWithBreaks(parent, segment.text);
       continue;
     }
     const span = document.createElement("span");
     for (const mark of segment.marks) span.classList.add(MARK_CLASS[mark]);
     appendTextWithBreaks(span, segment.text);
-    fragment.appendChild(span);
+    parent.appendChild(span);
+  }
+}
+
+function renderEditorDom(
+  root: HTMLElement,
+  content: string,
+  marks: readonly TextMark[],
+  labels: ChecklistRenderLabels = DEFAULT_CHECKLIST_LABELS,
+): void {
+  const fragment = document.createDocumentFragment();
+  const paragraphs = splitParagraphs(content);
+  for (const paragraph of paragraphs) {
+    const line = content.slice(paragraph.start, paragraph.end);
+    const indent = paragraphIndentLength(line);
+    if (indent > 0) {
+      fragment.appendChild(
+        document.createTextNode(PARAGRAPH_INDENT.repeat(indent)),
+      );
+    }
+
+    const checklistLength = paragraphChecklistPrefixLength(line);
+    if (checklistLength > 0) {
+      const prefix = line.slice(indent, indent + checklistLength);
+      fragment.appendChild(
+        createChecklistWidget(prefix, paragraph.start, labels),
+      );
+      const bodyStart = paragraph.start + indent + checklistLength;
+      const body = content.slice(bodyStart, paragraph.end);
+      const bodyMarks = sliceMarks(marks, bodyStart, paragraph.end);
+      if (paragraphChecklistChecked(line) && body.length > 0) {
+        const strike = document.createElement("span");
+        strike.className = "note-checked";
+        appendMarkedText(strike, body, bodyMarks);
+        fragment.appendChild(strike);
+      } else {
+        appendMarkedText(fragment, body, bodyMarks);
+      }
+    } else {
+      const restStart = paragraph.start + indent;
+      appendMarkedText(
+        fragment,
+        content.slice(restStart, paragraph.end),
+        sliceMarks(marks, restStart, paragraph.end),
+      );
+    }
+
+    if (paragraph.index < paragraphs.length - 1) {
+      fragment.appendChild(document.createElement("br"));
+    }
   }
   // A trailing `<br>` is only a caret placeholder: without it browsers cannot
   // place the caret on the empty line created by a trailing newline.
@@ -220,6 +320,7 @@ function readNodeText(node: Node): string {
   if (node.nodeType !== Node.ELEMENT_NODE) return "";
   const element = node as HTMLElement;
   if (element.tagName === "BR") return "\n";
+  if (isChecklistWidget(element)) return checklistWidgetPrefix(element);
   let text = "";
   for (const child of Array.from(element.childNodes)) {
     text += readNodeText(child);
@@ -296,6 +397,10 @@ function readEditorFormatting(root: HTMLElement): {
       if (!isPlaceholderBr(root, element)) append("\n", active);
       return;
     }
+    if (isChecklistWidget(element)) {
+      append(checklistWidgetPrefix(element), active);
+      return;
+    }
 
     const attrs = elementClipboardAttrs(element);
     if (isClipboardParagraphBreak(attrs)) {
@@ -352,6 +457,9 @@ function nodeTextLength(root: HTMLElement, node: Node): number {
   if (node.nodeType === Node.TEXT_NODE) return (node as Text).data.length;
   if (node.nodeType !== Node.ELEMENT_NODE) return 0;
   if (isBrElement(node)) return isPlaceholderBr(root, node) ? 0 : 1;
+  if (isChecklistWidget(node)) {
+    return checklistWidgetPrefix(node as HTMLElement).length;
+  }
   let total = 0;
   for (const child of Array.from(node.childNodes)) {
     total += nodeTextLength(root, child);
@@ -380,6 +488,10 @@ function getOffsetWithinRoot(
         if (offset > 0) total += nodeTextLength(root, node);
         return;
       }
+      if (isChecklistWidget(node)) {
+        if (offset > 0) total += nodeTextLength(root, node);
+        return;
+      }
       const children = Array.from(node.childNodes);
       const limit = Math.max(0, Math.min(offset, children.length));
       for (let index = 0; index < limit; index += 1) {
@@ -393,6 +505,10 @@ function getOffsetWithinRoot(
     }
     if (node.nodeType !== Node.ELEMENT_NODE) return;
     if (isBrElement(node)) {
+      total += nodeTextLength(root, node);
+      return;
+    }
+    if (isChecklistWidget(node)) {
       total += nodeTextLength(root, node);
       return;
     }
@@ -466,6 +582,21 @@ function locateTextPoint(root: HTMLElement, rawOffset: number): DomPoint {
         return;
       }
       remaining -= 1;
+      candidate = { node: parent, offset: indexOfNode(node) + 1 };
+      return;
+    }
+    if (isChecklistWidget(node)) {
+      const length = nodeTextLength(root, node);
+      const parent = node.parentNode ?? root;
+      if (remaining === 0) {
+        found = { node: parent, offset: indexOfNode(node) };
+        return;
+      }
+      if (remaining < length) {
+        found = { node: parent, offset: indexOfNode(node) + 1 };
+        return;
+      }
+      remaining -= length;
       candidate = { node: parent, offset: indexOfNode(node) + 1 };
       return;
     }
@@ -675,6 +806,22 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
   const showDictationButtonRef = useRef(false);
   const toggleDictationRef = useRef<() => void>(() => {});
   const { t } = useI18n();
+  const checklistLabelsRef = useRef<ChecklistRenderLabels>({
+    unchecked: t("markChecklistDone"),
+    checked: t("markChecklistNotDone"),
+  });
+  checklistLabelsRef.current = {
+    unchecked: t("markChecklistDone"),
+    checked: t("markChecklistNotDone"),
+  };
+
+  function paintEditor(
+    root: HTMLElement,
+    nextContent: string,
+    nextMarks: readonly TextMark[],
+  ) {
+    renderEditorDom(root, nextContent, nextMarks, checklistLabelsRef.current);
+  }
 
   const updateDraftContent = useNotesStore((state) => state.updateDraftContent);
   const updateNoteContent = useNotesStore((state) => state.updateNoteContent);
@@ -733,7 +880,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
       firstRenderRef.current = false;
       contentRef.current = content;
       marksRef.current = marks;
-      renderEditorDom(element, content, marks);
+      renderEditorDom(element, content, marks, checklistLabelsRef.current);
 
       const pending =
         pendingMaterializedSelection?.noteId === noteId
@@ -807,7 +954,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
     // External change (optimistic rollback, account switch, etc.).
     contentRef.current = content;
     marksRef.current = marks;
-    renderEditorDom(element, content, marks);
+    renderEditorDom(element, content, marks, checklistLabelsRef.current);
 
     const stored = selectionRef.current;
     const nextSelection = stored
@@ -984,7 +1131,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
     if (!element) return;
     contentRef.current = snapshot.content;
     marksRef.current = snapshot.marks;
-    renderEditorDom(element, snapshot.content, snapshot.marks);
+    paintEditor(element, snapshot.content, snapshot.marks);
     element.focus({ preventScroll: true });
     const applied = setSelectionOffsets(
       element,
@@ -1051,7 +1198,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
     }
     contentRef.current = nextContent;
     marksRef.current = nextMarks;
-    renderEditorDom(element, nextContent, nextMarks);
+    paintEditor(element, nextContent, nextMarks);
     if (options.focus !== false) element.focus({ preventScroll: true });
     const applied = setSelectionOffsets(element, range.start, range.end);
     applySelectionState(applied, selectionRef, setSelection);
@@ -1101,7 +1248,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
   }
 
   function applyParagraphTabAction(
-    action: "toggle-bullets" | "indent" | "outdent",
+    action: "toggle-bullets" | "toggle-checklists" | "indent" | "outdent",
   ) {
     const range = editorCaretRange();
     const content = contentRef.current;
@@ -1113,9 +1260,16 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
             range.start,
             range.end,
           )
-        : action === "indent"
-          ? indentParagraphs(content, marksRef.current, range.start, range.end)
-          : outdentParagraphs(content, marksRef.current, range.start, range.end);
+        : action === "toggle-checklists"
+          ? toggleParagraphChecklists(
+              content,
+              marksRef.current,
+              range.start,
+              range.end,
+            )
+          : action === "indent"
+            ? indentParagraphs(content, marksRef.current, range.start, range.end)
+            : outdentParagraphs(content, marksRef.current, range.start, range.end);
     if (result.content === content) return;
     rewriteState(
       result.content,
@@ -1123,6 +1277,35 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
       { start: result.start, end: result.end },
       { historyKind: "command" },
     );
+  }
+
+  function toggleChecklistChecked(paragraphStart: number) {
+    const range = getStoredRange() ?? editorCaretRange();
+    const result = toggleParagraphChecklistChecked(
+      contentRef.current,
+      marksRef.current,
+      paragraphStart,
+      range.start,
+      range.end,
+    );
+    if (!result || result.content === contentRef.current) return;
+    rewriteState(
+      result.content,
+      result.marks,
+      { start: result.start, end: result.end },
+      { historyKind: "command" },
+    );
+  }
+
+  function handleEditorPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const widget = target.closest(".note-check");
+    if (!widget || !editorRef.current?.contains(widget)) return;
+    event.preventDefault();
+    const paragraphStart = Number(widget.getAttribute("data-checklist-start"));
+    if (!Number.isFinite(paragraphStart)) return;
+    toggleChecklistChecked(paragraphStart);
   }
 
   function clearFormatting() {
@@ -1497,7 +1680,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
       );
       nextContent = limited;
       nextMarks = normalizeMarks(nextMarks, nextContent.length);
-      renderEditorDom(element, nextContent, nextMarks);
+      paintEditor(element, nextContent, nextMarks);
     }
 
     const liveSelection = getSelectionOffsets(element) ?? {
@@ -1512,9 +1695,13 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
     // a boundary between two differently formatted spans must inherit both),
     // and clean up stale spans once the last mark disappears.
     const shouldRewrite =
-      !composing && (nextMarks.length > 0 || previousMarks.length > 0);
+      !composing &&
+      (nextMarks.length > 0 ||
+        previousMarks.length > 0 ||
+        contentHasChecklist(nextContent) ||
+        contentHasChecklist(previousContent));
     if (shouldRewrite) {
-      renderEditorDom(element, nextContent, nextMarks);
+      paintEditor(element, nextContent, nextMarks);
       finalSelection = setSelectionOffsets(
         element,
         finalSelection.start,
@@ -1902,6 +2089,14 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
         onToggleParagraphBullets={() =>
           applyParagraphTabAction("toggle-bullets")
         }
+        paragraphChecklistsActive={paragraphChecklistsActive(
+          content,
+          selection?.start ?? content.length,
+          selection?.end ?? content.length,
+        )}
+        onToggleParagraphChecklists={() =>
+          applyParagraphTabAction("toggle-checklists")
+        }
         onIndentParagraphs={() => applyParagraphTabAction("indent")}
       />
 
@@ -1918,6 +2113,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
               spellCheck
               autoCapitalize="sentences"
               onInput={handleInput}
+              onPointerDown={handleEditorPointerDown}
               onKeyDown={handleKeyDown}
               onPaste={handlePaste}
               onCopy={handleCopy}

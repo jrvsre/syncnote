@@ -510,6 +510,7 @@ describe("title and tree helpers", () => {
     );
     expect(deriveNoteTitle("   \n\n")).toBe("Untitled note");
     expect(deriveNoteTitle("• \n• Buy bread")).toBe("Buy bread");
+    expect(deriveNoteTitle("☐ \n☑ Buy bread")).toBe("Buy bread");
     expect(deriveNoteTitle("\t\n\tBuy bread")).toBe("Buy bread");
   });
 

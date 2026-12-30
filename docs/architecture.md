@@ -253,7 +253,8 @@ Local storage keys (do not break without a migration):
    “Clear formatting” removes marks from the selected range or, if there is no
    selection, from the whole note. Indentation is per paragraph: `Tab` adds a
    leading `\t` and `Shift+Tab` removes it, without bullets. The format menu adds or
-   removes `• ` on each affected line.
+   removes `• ` or a checklist on each affected line. Clicking a checklist box
+   marks that item done and strikes through the rest of the paragraph.
    Editing, deleting, and pasting reconcile the ranges
    (`src/domain/formatting.ts`); undo/redo belongs to the editor. Optimistic update + `repo.saveNote`; with a session,
    edits are batched (1 s without typing, 3 s max) and saved before
