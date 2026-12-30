@@ -206,6 +206,7 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  position: relative;
   box-sizing: border-box;
   width: 1.05em;
   height: 1.05em;
@@ -225,13 +226,18 @@ button:disabled {
   color: var(--on-accent);
 }
 
+/* Keep the tick out of the inline box so checking an item does not
+   change the checkbox baseline and nudge it down the line. */
 .note-editor .note-check[aria-checked="true"]::after {
   content: "";
+  position: absolute;
+  left: 50%;
+  top: 46%;
   width: 0.26em;
   height: 0.48em;
   border: solid currentColor;
   border-width: 0 0.12em 0.12em 0;
-  transform: rotate(45deg) translate(-0.02em, -0.05em);
+  transform: translate(-50%, -58%) rotate(45deg);
 }
 
 .note-editor .note-code {
