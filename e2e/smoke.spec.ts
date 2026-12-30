@@ -80,6 +80,25 @@ test("moves a note into a folder and back out", async ({ page }) => {
   await expect(folderButton(page, "Work")).not.toContainText("1");
 });
 
+test("keeps the dictation language chosen in settings", async ({ page }) => {
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Dictation" }).click();
+  await expect(
+    page.getByRole("group", { name: "Choose the dictation language" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Spanish" }).click();
+  await expect(page.getByRole("button", { name: /Dictation/ })).toContainText(
+    "Spanish",
+  );
+
+  await page.reload();
+  await expect(page.getByRole("button", { name: "New folder" })).toBeVisible();
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.getByRole("button", { name: /Dictation/ })).toContainText(
+    "Spanish",
+  );
+});
+
 test("sends a note to the trash and restores it", async ({ page }) => {
   await createNote(page, "Temp note");
   await noteButton(page, "Temp note").click();

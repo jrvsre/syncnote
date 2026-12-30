@@ -17,6 +17,10 @@ describe("i18n", () => {
     expect(t("es", "signOutConfirmTitle")).toBe("¿Cerrar sesión?");
     expect(t("es", "signOutBack")).toBe("Volver");
     expect(t("en", "signOutBackToSettings")).toBe("Back to settings");
+    expect(t("en", "dictationListening")).toBe("Listening");
+    expect(t("es", "dictationListening")).toBe("Escuchando");
+    expect(t("en", "dictationLanguageMenu")).toBe("Dictation language");
+    expect(t("es", "dictationLanguageMenu")).toBe("Idioma de dictado");
   });
 
   it("uses the first supported browser language when nothing is saved", () => {

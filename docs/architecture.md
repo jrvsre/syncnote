@@ -232,6 +232,7 @@ Local storage keys (do not break without a migration):
 | `mynotes:sidebar` | Sidebar open/collapsed preference |
 | `mynotes:editor-text-size` | Editor text size (`sm` \| `md` \| `lg`) |
 | `mynotes:language` | Interface language (`en` \| `es`). If there is no value, the browser language is used and, if it is neither Spanish nor English, `en` |
+| `mynotes:dictation-language` | Dictation language (`browser` \| `en` \| `es`). Default `browser` follows the browser speech language |
 | `mynotes:remember-last-note` | When `true`, opening or reloading the site reopens the last note |
 | `mynotes:last-note-id` | Id of the last selected note, used only when remembering is on |
 | `mynotes:pending-edits:v1` | Account edits that have not reached Firestore yet |
@@ -264,8 +265,10 @@ Local storage keys (do not break without a migration):
    dark). Text size (`sm | md | lg`) is a global UI preference
    persisted in `mynotes:editor-text-size`.
    On a computer, Dictate uses the browser speech API and inserts text at
-   the caret. Ctrl+Alt+X starts or stops it. The recognition language is
-   the browser language, not the interface language (ADR 0033).
+   the caret. Ctrl+Alt+X starts or stops it. The microphone shows a
+   listening state as soon as it starts. The recognition language
+   defaults to the browser language, not the interface language, and
+   Settings can set it to English or Spanish (ADR 0033).
 3. **Drag & drop:** notes and folders can be dragged from anywhere on
    the row. `validateMoveNote` → `moveNoteInList` (pure transition that
    recalculates positions) → save only the notes that changed. Folders

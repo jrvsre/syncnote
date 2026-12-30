@@ -29,6 +29,7 @@ import { getNotesInFolder, NOTE_LIMITS } from "@/domain/notes";
 import type { Folder, Note } from "@/domain/notes";
 import {
   configureNotesBackend,
+  DICTATION_LANGUAGE_STORAGE_KEY,
   EDITOR_TEXT_SIZE_STORAGE_KEY,
   SIDEBAR_STORAGE_KEY,
   LAST_NOTE_STORAGE_KEY,
@@ -270,6 +271,7 @@ function resetStoreState() {
     expandedFolderIds: {},
     sidebarOpen: true,
     theme: "light",
+    dictationLanguage: "browser",
     editorTextSize: "md",
     rememberLastNote: false,
     upgradeModal: null,
@@ -754,6 +756,23 @@ describe("inline formatting and editor text size", () => {
     resetStoreState();
     await useNotesStore.getState().hydrate();
     expect(useNotesStore.getState().editorTextSize).toBe("md");
+  });
+
+  it("persists and restores the dictation language preference", async () => {
+    expect(useNotesStore.getState().dictationLanguage).toBe("browser");
+
+    useNotesStore.getState().setDictationLanguage("es");
+    expect(useNotesStore.getState().dictationLanguage).toBe("es");
+    expect(storage.getItem(DICTATION_LANGUAGE_STORAGE_KEY)).toBe("es");
+
+    resetStoreState();
+    await useNotesStore.getState().hydrate();
+    expect(useNotesStore.getState().dictationLanguage).toBe("es");
+
+    storage.setItem(DICTATION_LANGUAGE_STORAGE_KEY, "fr");
+    resetStoreState();
+    await useNotesStore.getState().hydrate();
+    expect(useNotesStore.getState().dictationLanguage).toBe("browser");
   });
 });
 

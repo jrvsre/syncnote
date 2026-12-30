@@ -64,6 +64,11 @@ import {
   t,
 } from "@/lib/i18n";
 import type { Locale, MessageKey } from "@/lib/i18n";
+import {
+  persistDictationLanguagePreference,
+  readDictationLanguagePreference,
+} from "@/lib/speech-dictation";
+import type { DictationLanguagePreference } from "@/lib/speech-dictation";
 import type { InactiveAccount } from "@/domain/account-activity";
 import { emailDomain, isAllowedSignupEmail } from "@/domain/email-domain";
 import { isAcceptableSignupPassword } from "@/domain/password";
@@ -85,6 +90,7 @@ export const EDITOR_TEXT_SIZE_STORAGE_KEY = "mynotes:editor-text-size";
 export const REMEMBER_LAST_NOTE_STORAGE_KEY = "mynotes:remember-last-note";
 export const LAST_NOTE_STORAGE_KEY = "mynotes:last-note-id";
 export { LANGUAGE_STORAGE_KEY } from "@/lib/i18n";
+export { DICTATION_LANGUAGE_STORAGE_KEY } from "@/lib/speech-dictation";
 
 export type AuthStatus =
   | "initializing"
@@ -108,6 +114,8 @@ export interface NotesState {
   sidebarOpen: boolean;
   theme: Theme;
   language: Locale;
+  /** Speech recognition language. Independent from the interface language. */
+  dictationLanguage: DictationLanguagePreference;
   /** Preferred reading/typing size of the note editor (3 steps). */
   editorTextSize: EditorTextSize;
   /** When true, opening or reloading the site reopens the last selected note. */
@@ -143,6 +151,7 @@ export interface NotesState {
   setTheme: (theme: Theme) => void;
   toggleTheme: () => void;
   setLanguage: (language: Locale) => void;
+  setDictationLanguage: (language: DictationLanguagePreference) => void;
   setEditorTextSize: (size: EditorTextSize) => void;
   setRenamingFolderId: (folderId: string | null) => void;
 
@@ -647,6 +656,7 @@ function loadedState(
     next.editorTextSize = readEditorTextSizePreference();
     next.rememberLastNote = readRememberLastNotePreference();
     next.language = readLanguagePreference();
+    next.dictationLanguage = readDictationLanguagePreference();
     applyLanguageToDocument(next.language);
   }
 
@@ -1053,6 +1063,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     sidebarOpen: true,
     theme: "light",
     language: "en",
+    dictationLanguage: "browser",
     editorTextSize: "md",
     rememberLastNote: false,
     upgradeModal: null,
@@ -1148,6 +1159,13 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       persistLanguagePreference(next);
       applyLanguageToDocument(next);
       set({ language: next });
+    },
+
+    setDictationLanguage: (language) => {
+      const next: DictationLanguagePreference =
+        language === "en" || language === "es" ? language : "browser";
+      persistDictationLanguagePreference(next);
+      set({ dictationLanguage: next });
     },
 
     setEditorTextSize: (size) => {

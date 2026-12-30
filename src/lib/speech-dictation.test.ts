@@ -10,7 +10,9 @@ import {
   mapSpeechRecognitionError,
   prepareDictatedInsert,
   readBrowserDictationLanguage,
+  readDictationLanguagePreference,
   readRecognitionUpdate,
+  resolveDictationRecognitionLanguage,
   startSpeechDictation,
   stopSpeechDictation,
 } from "./speech-dictation";
@@ -98,6 +100,27 @@ describe("speech dictation", () => {
     expect(readBrowserDictationLanguage(["pt-BR", "en"], "en-US")).toBe("pt-BR");
     expect(readBrowserDictationLanguage([], "ja-JP")).toBe("ja-JP");
     expect(readBrowserDictationLanguage(undefined, undefined)).toBe("en-US");
+  });
+
+  it("keeps the browser language unless English or Spanish is chosen", () => {
+    expect(
+      resolveDictationRecognitionLanguage("browser", ["hi-IN", "en-US"]),
+    ).toBe("hi-IN");
+    expect(resolveDictationRecognitionLanguage("en", ["es-CO", "en"])).toBe(
+      "en",
+    );
+    expect(resolveDictationRecognitionLanguage("en", ["fr-FR"])).toBe("en-US");
+    expect(resolveDictationRecognitionLanguage("en", ["en-GB", "es"])).toBe(
+      "en-GB",
+    );
+    expect(resolveDictationRecognitionLanguage("es", ["en-US"])).toBe("es-ES");
+    expect(resolveDictationRecognitionLanguage("es", ["es-CO", "en"])).toBe(
+      "es-CO",
+    );
+  });
+
+  it("defaults dictation language to the browser when nothing is saved", () => {
+    expect(readDictationLanguagePreference()).toBe("browser");
   });
 
   it("detects the prefixed or standard constructor", () => {

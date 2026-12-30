@@ -87,7 +87,7 @@ import {
   isSpeechDictationRunning,
   isSpeechDictationSupported,
   prepareDictatedInsert,
-  readBrowserDictationLanguage,
+  resolveDictationRecognitionLanguage,
   startSpeechDictation,
   stopSpeechDictation,
 } from "@/lib/speech-dictation";
@@ -702,6 +702,62 @@ function typingMarksForRange(
 /* -------------------------------------------------------------------------- */
 /*                                  Top bar                                   */
 /* -------------------------------------------------------------------------- */
+
+function DictationMicButton({
+  dictating,
+  startLabel,
+  stopLabel,
+  listeningLabel,
+  onToggle,
+}: {
+  dictating: boolean;
+  startLabel: string;
+  stopLabel: string;
+  listeningLabel: string;
+  onToggle: () => void;
+}) {
+  return (
+    <div className="flex items-center gap-1.5">
+      {dictating ? (
+        <span
+          className="hidden items-center gap-1.5 text-[11.5px] font-medium text-danger sm:flex"
+          aria-live="polite"
+        >
+          <span
+            aria-hidden="true"
+            className="dictation-listening-dot size-1.5 rounded-full bg-danger"
+          />
+          {listeningLabel}
+        </span>
+      ) : null}
+      <button
+        type="button"
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={onToggle}
+        aria-label={dictating ? stopLabel : startLabel}
+        aria-pressed={dictating}
+        title={dictating ? stopLabel : startLabel}
+        className={cn(
+          "focus-ring relative flex size-8 items-center justify-center transition-colors",
+          dictating
+            ? "dictation-listening rounded-full"
+            : "rounded-lg text-muted hover:bg-hover hover:text-ink",
+        )}
+      >
+        {dictating ? (
+          <>
+            <span aria-hidden="true" className="dictation-listening-ring" />
+            <span
+              aria-hidden="true"
+              className="dictation-listening-ring dictation-listening-ring-delayed"
+            />
+          </>
+        ) : null}
+        <Mic className="relative size-4" strokeWidth={1.8} aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
 
 function SidebarOpenButton() {
   const toggleSidebar = useNotesStore((state) => state.toggleSidebar);
@@ -1406,7 +1462,13 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
   }
 
   function haltDictation() {
-    if (!isSpeechDictationRunning() && !dictationRangeRef.current) return;
+    if (
+      !isSpeechDictationRunning() &&
+      !dictationRangeRef.current &&
+      !dictating
+    ) {
+      return;
+    }
     stopSpeechDictation();
     dictationRangeRef.current = null;
     dictationPreviewLength = 0;
@@ -1481,7 +1543,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
   }
 
   function toggleDictation() {
-    if (isSpeechDictationRunning()) {
+    if (isSpeechDictationRunning() || dictating) {
       haltDictation();
       return;
     }
@@ -1497,16 +1559,20 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
       replaceEnd: range.end,
     };
     bindSpeechDictationHandlers(dictationHandlersRef.current);
+    // Show the listening state on click. The browser microphone indicator
+    // can lag by about a second, so the editor must not wait for it.
+    setDictating(true);
     const started = startSpeechDictation({
-      language: readBrowserDictationLanguage(),
+      language: resolveDictationRecognitionLanguage(
+        useNotesStore.getState().dictationLanguage,
+      ),
     });
     if (!started) {
       dictationRangeRef.current = null;
       bindSpeechDictationHandlers(null);
+      setDictating(false);
       toastDictationError("failed");
-      return;
     }
-    setDictating(true);
   }
 
   toggleDictationRef.current = toggleDictation;
@@ -2000,30 +2066,13 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
           </span>
 
           {showDictationButton && (
-            <button
-              type="button"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={toggleDictation}
-              aria-label={
-                dictating
-                  ? t("stopDictationShortcut")
-                  : t("startDictationShortcut")
-              }
-              aria-pressed={dictating}
-              title={
-                dictating
-                  ? t("stopDictationShortcut")
-                  : t("startDictationShortcut")
-              }
-              className={cn(
-                "focus-ring flex size-8 items-center justify-center rounded-lg transition-colors",
-                dictating
-                  ? "animate-soft-pulse bg-accent-soft text-accent"
-                  : "text-muted hover:bg-hover hover:text-ink",
-              )}
-            >
-              <Mic className="size-4" strokeWidth={1.8} aria-hidden="true" />
-            </button>
+            <DictationMicButton
+              dictating={dictating}
+              startLabel={t("startDictationShortcut")}
+              stopLabel={t("stopDictationShortcut")}
+              listeningLabel={t("dictationListening")}
+              onToggle={toggleDictation}
+            />
           )}
 
           {showHistoryButtons && (
