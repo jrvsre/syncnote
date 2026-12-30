@@ -8,3 +8,6 @@ export const SITE_DESCRIPTION =
   "A fast, lightweight notepad without distractions. Capture ideas and organize them in folders.";
 
 export const SITE_URL = "https://syncnote-live.vercel.app";
+
+/** Public source repository, linked from the privacy notice and the FAQ. */
+export const SOURCE_REPO_URL = "https://github.com/jrvsre/syncnote";

@@ -22,6 +22,7 @@ import { GuestMergeDialog } from "./GuestMergeDialog";
 import { GuestNotesBanner } from "./GuestNotesBanner";
 import { GuestUpgradeModal } from "./GuestUpgradeModal";
 import { NewNoteFab } from "./NewNoteFab";
+import { PrivacyNoticeDialog } from "./PrivacyNoticeDialog";
 import { Sidebar } from "./Sidebar";
 
 function subscribeLanguage() {
@@ -148,6 +149,7 @@ export function NotesApp({
         <GuestUpgradeModal />
         <GuestMergeDialog />
         <AuthDialog />
+        <PrivacyNoticeDialog />
       </div>
       <AppToaster />
     </DragProvider>

@@ -286,6 +286,7 @@ function resetStoreState() {
     authBusy: false,
     guestNotesPending: false,
     guestMergePromptOpen: false,
+    privacyNoticeOpen: false,
     vaultMode: null,
     vaultBusy: false,
     vaultError: null,
@@ -1481,5 +1482,21 @@ describe("encrypted note vault", () => {
     expect(useNotesStore.getState().notes.map((note) => note.content)).toEqual([
       "Keep me",
     ]);
+  });
+});
+
+describe("privacy notice", () => {
+  it("opens on the first visit and stays closed after it is dismissed", async () => {
+    expect(useNotesStore.getState().privacyNoticeOpen).toBe(true);
+    useNotesStore.getState().dismissPrivacyNotice();
+    expect(useNotesStore.getState().privacyNoticeOpen).toBe(false);
+    expect(storage.getItem("mynotes:privacy-notice-seen")).toBe("true");
+
+    resetStoreState();
+    await useNotesStore.getState().hydrate();
+    expect(useNotesStore.getState().privacyNoticeOpen).toBe(false);
+
+    useNotesStore.getState().openPrivacyNotice();
+    expect(useNotesStore.getState().privacyNoticeOpen).toBe(true);
   });
 });

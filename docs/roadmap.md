@@ -150,7 +150,7 @@ Real accounts, sync, and migration of local data:
 - Do not break storage keys (`mynotes:guest:v1`, `mynotes:theme`,
   `mynotes:sidebar`, `mynotes:editor-text-size`, `mynotes:language`,
   `mynotes:dictation-language`, `mynotes:remember-last-note`,
-  `mynotes:last-note-id`) without a
+  `mynotes:last-note-id`, `mynotes:privacy-notice-seen`) without a
   migration plan.
 - Do not touch real Firebase in unit tests.
 

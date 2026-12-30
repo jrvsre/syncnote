@@ -237,6 +237,7 @@ Local storage keys (do not break without a migration):
 | `mynotes:last-note-id` | Id of the last selected note, used only when remembering is on |
 | `mynotes:pending-edits:v1` | Account edits that have not reached Firestore yet |
 | `mynotes:retention:v1` | Deduplication of retention events |
+| `mynotes:privacy-notice-seen` | When `true`, the first-visit privacy notice stays closed. Settings can open it again |
 
 ## Key flows
 

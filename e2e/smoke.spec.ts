@@ -1,11 +1,49 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
+async function dismissPrivacyNotice(page: Page) {
+  const notice = page.getByRole("dialog", {
+    name: "Privacy and what you can verify",
+  });
+  if (await notice.isVisible()) {
+    await page.getByRole("button", { name: "Got it" }).click();
+    await expect(notice).toHaveCount(0);
+  }
+}
+
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     window.localStorage.setItem("mynotes:language", "en");
   });
   await page.goto("/");
   await expect(page.getByRole("button", { name: "New folder" })).toBeVisible();
+  await dismissPrivacyNotice(page);
+});
+
+test("shows the privacy notice once and reopens it from settings", async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    window.localStorage.removeItem("mynotes:privacy-notice-seen");
+  });
+  await page.reload();
+  const notice = page.getByRole("dialog", {
+    name: "Privacy and what you can verify",
+  });
+  await expect(notice).toBeVisible();
+  await expect(notice.getByText("What the code lets you check")).toBeVisible();
+  await expect(
+    notice.getByText("What opening GitHub alone does not prove"),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Got it" }).click();
+  await expect(notice).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.getByRole("button", { name: "New folder" })).toBeVisible();
+  await expect(notice).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Privacy" }).click();
+  await expect(notice).toBeVisible();
 });
 
 test("loads the empty guest workspace", async ({ page }) => {

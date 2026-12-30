@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { AppLogo } from "@/components/ui/AppLogo";
 import { NOTE_LIMITS } from "@/domain/notes";
+import { SOURCE_REPO_URL } from "@/lib/site-metadata";
 import { useI18n } from "@/lib/use-i18n";
 import type { MessageKey } from "@/lib/i18n";
 
@@ -23,6 +24,7 @@ const FAQ_ITEMS: { question: MessageKey; answer: MessageKey }[] = [
   { question: "faqDictateQ", answer: "faqDictateA" },
   { question: "faqLengthQ", answer: "faqLengthA" },
   { question: "faqVaultQ", answer: "faqVaultA" },
+  { question: "faqSourceQ", answer: "faqSourceA" },
 ];
 
 const FAQ_LIMITS = {
@@ -30,6 +32,7 @@ const FAQ_LIMITS = {
   notes: NOTE_LIMITS.ACCOUNT_MAX_NOTES,
   trash: NOTE_LIMITS.ACCOUNT_MAX_TRASH,
   max: NOTE_LIMITS.MAX_NOTE_CONTENT_LENGTH,
+  url: SOURCE_REPO_URL,
 };
 
 export function FaqPage() {
@@ -56,7 +59,21 @@ export function FaqPage() {
           <section key={item.question}>
             <h2 className="text-sm font-semibold text-ink">{t(item.question)}</h2>
             <p className="mt-1.5 text-sm leading-relaxed text-muted">
-              {t(item.answer, FAQ_LIMITS)}
+              {item.question === "faqSourceQ" ? (
+                <>
+                  {t("faqSourceA")}{" "}
+                  <a
+                    href={SOURCE_REPO_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="focus-ring rounded-sm font-medium text-accent hover:underline"
+                  >
+                    {SOURCE_REPO_URL}
+                  </a>
+                </>
+              ) : (
+                t(item.answer, FAQ_LIMITS)
+              )}
             </p>
           </section>
         ))}

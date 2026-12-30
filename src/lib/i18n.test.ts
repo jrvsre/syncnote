@@ -21,6 +21,14 @@ describe("i18n", () => {
     expect(t("es", "dictationListening")).toBe("Escuchando");
     expect(t("en", "dictationLanguageMenu")).toBe("Dictation language");
     expect(t("es", "dictationLanguageMenu")).toBe("Idioma de dictado");
+    expect(t("en", "privacyPolicies")).toBe("Privacy");
+    expect(t("es", "privacyPolicies")).toBe("Privacidad");
+    expect(t("en", "privacyNoticeCanVerifyTitle")).toBe(
+      "What the code lets you check",
+    );
+    expect(t("es", "privacyNoticeCanVerifyTitle")).toBe(
+      "Qué sí permite comprobar el código",
+    );
   });
 
   it("uses the first supported browser language when nothing is saved", () => {

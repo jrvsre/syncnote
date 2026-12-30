@@ -110,7 +110,7 @@ Notes:
 | `src/lib/device.ts` | Phone detection for the undo/redo buttons |
 | `src/lib/speech-dictation.ts` | Browser language for dictation, English/Spanish override, transcript spacing, recognition errors, start/stop, restart after silence, and the Ctrl+Alt+X shortcut |
 | `src/data/MemoryFirestoreDriver.ts` | Test infrastructure: not tested in isolation; it mirrors `list`/`set`/`delete`/atomic `commit` and simulated failures. |
-| `src/store/notes-store.ts` | Hydration, ephemeral draft (empty drafts are not persisted), optimistic CRUD with rollback, `marks` when materializing/editing/clearing, persisted editor text size, DnD and reorder, persisted theme/sidebar, guest quotas, login/logout, password recovery, email verification (no migration or cloud load until confirmed), vault setup/unlock before cloud notes load, account note load, realtime remote changes, batched saves, local→cloud migration (success, failure, cloud with data, and partial upload), auth errors, and opening the auth dialog from limits. |
+| `src/store/notes-store.ts` | Hydration, ephemeral draft (empty drafts are not persisted), optimistic CRUD with rollback, `marks` when materializing/editing/clearing, persisted editor text size, DnD and reorder, persisted theme/sidebar, guest quotas, login/logout, password recovery, email verification (no migration or cloud load until confirmed), vault setup/unlock before cloud notes load, first-visit privacy notice, account note load, realtime remote changes, batched saves, local→cloud migration (success, failure, cloud with data, and partial upload), auth errors, and opening the auth dialog from limits. |
 | `src/data/firebase-app-check.ts` | Without a site key there is no App Check; in production the debug token is ignored; on localhost it is enabled. |
 | `src/app/**` | Route handlers, server actions, or metadata with their own logic (`manifest.ts`). Note rules still live in `domain`. |
 
@@ -148,6 +148,7 @@ Current scenarios:
 - Move a note into a folder and move it back out.
 - Send a note to the trash and restore it.
 - Choose a dictation language in Settings and keep it after reload.
+- Show the privacy notice once, then reopen it from Settings.
 
 `npm run test:smoke` starts `next start`. Run `npm run build` first.
 The `.github/workflows/smoke.yml` workflow runs every day at 03:00

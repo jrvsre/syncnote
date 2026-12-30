@@ -269,6 +269,42 @@ const en = {
   faqVaultQ: "Can anyone read my notes in the database?",
   faqVaultA:
     "Account notes, formatting, and folder names are encrypted on your device before they sync. The stored copies cannot be read without your vault passphrase or recovery key. If you lose both, the notes cannot be recovered.",
+  faqSourceQ: "Where can I read the source code?",
+  faqSourceA:
+    "The source is public. You can read how account notes are encrypted and how sign-in works.",
+  privacyPolicies: "Privacy",
+  privacyNoticeTitle: "Privacy and what you can verify",
+  privacyNoticeIntro:
+    "This notice explains what the public source code can show about your notes, and what it cannot prove by itself.",
+  privacyNoticeCanVerifyTitle: "What the code lets you check",
+  privacyNoticeCanVerifyIntro:
+    "Anyone who reads the repository can check the design:",
+  privacyNoticeCanVerifyEncrypt:
+    "Account notes, formatting, and folder names are encrypted in the browser before they reach Firestore.",
+  privacyNoticeCanVerifyStored:
+    "The database keeps ciphertext and wrapped keys. The vault passphrase and the recovery key are not stored there.",
+  privacyNoticeCanVerifyPassword:
+    "The browser sends the sign-in password to Firebase Auth. This app does not write it to Firestore or localStorage.",
+  privacyNoticeCanVerifyRules:
+    "The published security rules require encrypted documents.",
+  privacyNoticeCanVerifyClose:
+    "That supports statements such as “the console does not show the text of account notes” and “we do not store your password in our database.”",
+  privacyNoticeCannotVerifyTitle: "What opening GitHub alone does not prove",
+  privacyNoticeCannotVerifyIntro:
+    "Public code shows how the published app should work. Whoever operates Vercel and Firebase could still deploy different JavaScript that steals the key when the vault is unlocked. Serious products combine open source with more signals, such as version tags and sometimes build hashes.",
+  privacyNoticeStillVisibleIntro:
+    "The interface also needs to say, precisely, what remains visible:",
+  privacyNoticeVisibleMeta:
+    "The account email, dates, pins, and folder structure (ids, not names).",
+  privacyNoticeVisibleSuggestions:
+    "Suggestions, which are not end-to-end encrypted.",
+  privacyNoticeVisibleGuest:
+    "Guest notes, which live only in that browser and do not use the vault.",
+  privacyNoticeVisibleUnlocked:
+    "While the vault is open on a device, the text is decrypted in memory. An XSS at that moment could read it.",
+  privacyNoticeCannotVerifyClose:
+    "If the interface promised “nobody can see your notes,” a careful reviewer would find those details. Transparency helps when the message is exact.",
+  privacyNoticeSource: "You can read the source at",
   verificationResent: "If the account still needs confirmation, we sent another link.",
   verificationStillPending:
     "That email is not confirmed yet. Open the link in the message, then try again.",
@@ -697,6 +733,42 @@ const es: Record<MessageKey, string> = {
   faqVaultQ: "¿Alguien puede leer mis notas en la base de datos?",
   faqVaultA:
     "Las notas de una cuenta, su formato y los nombres de las carpetas se cifran en tu dispositivo antes de sincronizarse. Las copias guardadas no se pueden leer sin tu frase de la bóveda o tu clave de recuperación. Si pierdes las dos, las notas no se pueden recuperar.",
+  faqSourceQ: "¿Dónde puedo leer el código fuente?",
+  faqSourceA:
+    "El código es público. Ahí se puede leer cómo se cifran las notas de una cuenta y cómo funciona el inicio de sesión.",
+  privacyPolicies: "Privacidad",
+  privacyNoticeTitle: "Privacidad y lo que puedes comprobar",
+  privacyNoticeIntro:
+    "Este aviso explica qué puede mostrar el código público sobre tus notas y qué no demuestra por sí solo.",
+  privacyNoticeCanVerifyTitle: "Qué sí permite comprobar el código",
+  privacyNoticeCanVerifyIntro:
+    "Quien lea el repositorio puede verificar el diseño:",
+  privacyNoticeCanVerifyEncrypt:
+    "Las notas de cuenta, el formato y los nombres de carpeta se cifran en el navegador antes de llegar a Firestore.",
+  privacyNoticeCanVerifyStored:
+    "En la base quedan ciphertext y claves envueltas. La frase de la bóveda y la clave de recuperación no se guardan ahí.",
+  privacyNoticeCanVerifyPassword:
+    "La contraseña de inicio de sesión la envía el navegador a Firebase Auth. Esta app no la escribe en Firestore ni en localStorage.",
+  privacyNoticeCanVerifyRules:
+    "Las reglas publicadas piden documentos cifrados.",
+  privacyNoticeCanVerifyClose:
+    "Eso respalda frases como “en la consola no se ve el texto de las notas de cuenta” y “no guardamos tu contraseña en nuestra base”.",
+  privacyNoticeCannotVerifyTitle: "Qué no demuestra solo con abrir GitHub",
+  privacyNoticeCannotVerifyIntro:
+    "El código público muestra cómo debería funcionar la app publicada. Quien opera Vercel y Firebase todavía podría desplegar un JavaScript distinto, que robe la clave al desbloquear. Por eso las empresas serias combinan código abierto con más señales: commits etiquetados por versión, y a veces hashes del build.",
+  privacyNoticeStillVisibleIntro:
+    "También hay que decir en la interfaz, con precisión, lo que sigue visible:",
+  privacyNoticeVisibleMeta:
+    "El correo de la cuenta, fechas, pins y la estructura de carpetas (ids, no nombres).",
+  privacyNoticeVisibleSuggestions:
+    "Las sugerencias, que no van cifradas de extremo a extremo.",
+  privacyNoticeVisibleGuest:
+    "Las notas de invitado, que viven solo en ese navegador y no usan la bóveda.",
+  privacyNoticeVisibleUnlocked:
+    "Con la bóveda abierta en un dispositivo, el texto está descifrado en memoria. Un XSS en ese momento podría leerlo.",
+  privacyNoticeCannotVerifyClose:
+    "Si la interfaz promete “nadie puede ver tus notas”, un revisor atento encontrará esos matices. La transparencia ayuda cuando el mensaje es exacto.",
+  privacyNoticeSource: "Puedes leer el código en",
   verificationResent:
     "Si la cuenta todavía necesita confirmación, enviamos otro enlace.",
   verificationStillPending:

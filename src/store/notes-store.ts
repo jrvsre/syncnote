@@ -89,6 +89,7 @@ export const SIDEBAR_STORAGE_KEY = "mynotes:sidebar";
 export const EDITOR_TEXT_SIZE_STORAGE_KEY = "mynotes:editor-text-size";
 export const REMEMBER_LAST_NOTE_STORAGE_KEY = "mynotes:remember-last-note";
 export const LAST_NOTE_STORAGE_KEY = "mynotes:last-note-id";
+export const PRIVACY_NOTICE_STORAGE_KEY = "mynotes:privacy-notice-seen";
 export { LANGUAGE_STORAGE_KEY } from "@/lib/i18n";
 export { DICTATION_LANGUAGE_STORAGE_KEY } from "@/lib/speech-dictation";
 
@@ -139,6 +140,8 @@ export interface NotesState {
   guestMergePromptOpen: boolean;
   /** True when the signed-in user has an `admins/{uid}` document. */
   isAdmin: boolean;
+  /** First-visit privacy notice, also reopenable from Settings. */
+  privacyNoticeOpen: boolean;
   /** Whether the encrypted library needs first-time setup or an unlock. */
   vaultMode: Exclude<VaultPrepareStatus, "open"> | null;
   vaultBusy: boolean;
@@ -161,6 +164,8 @@ export interface NotesState {
   /** Returns to the empty home view and clears the open note, folder, and draft. */
   goHome: () => void;
   setRememberLastNote: (remember: boolean) => void;
+  openPrivacyNotice: () => void;
+  dismissPrivacyNotice: () => void;
   toggleNotePin: (noteId: string) => Promise<void>;
 
   /** FAB "+": creates an in-memory blank buffer without touching storage. */
@@ -478,6 +483,22 @@ function readRememberLastNotePreference(): boolean {
   }
 }
 
+function readPrivacyNoticeSeen(): boolean {
+  try {
+    return window.localStorage.getItem(PRIVACY_NOTICE_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function persistPrivacyNoticeSeen(): void {
+  try {
+    window.localStorage.setItem(PRIVACY_NOTICE_STORAGE_KEY, "true");
+  } catch {
+    // Ignore storage errors for a UI preference.
+  }
+}
+
 function persistRememberLastNotePreference(remember: boolean): void {
   try {
     window.localStorage.setItem(
@@ -644,6 +665,9 @@ function loadedState(
     hydrated: true,
     guestNotesPending: false,
     guestMergePromptOpen: false,
+    privacyNoticeOpen:
+      (auth.authStatus === "guest" || auth.authStatus === "authenticated") &&
+      !readPrivacyNoticeSeen(),
   };
 
   if (initial) {
@@ -1083,6 +1107,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     vaultBusy: false,
     vaultError: null,
     vaultRecoveryKey: null,
+    privacyNoticeOpen: false,
 
     /* ------------------------------ lifecycle ------------------------------ */
 
@@ -1263,6 +1288,15 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       const selectedNoteId = get().selectedNoteId;
       if (remember && selectedNoteId) persistLastNoteId(selectedNoteId);
       set({ rememberLastNote: remember });
+    },
+
+    openPrivacyNotice: () => {
+      set({ privacyNoticeOpen: true });
+    },
+
+    dismissPrivacyNotice: () => {
+      persistPrivacyNoticeSeen();
+      set({ privacyNoticeOpen: false });
     },
 
     toggleNotePin: async (noteId) => {
