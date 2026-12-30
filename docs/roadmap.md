@@ -89,7 +89,8 @@ Real accounts, sync, and migration of local data:
   emptied at any time, and after that deadline it is deleted on its own.
   Indentation is per paragraph: `Tab`, `Shift+Tab`, and the indent button
   indent or outdent the text with a tab, without bullets. `• ` bullets
-  appear only from the format menu.
+  and checklists appear only from the format menu. A checked item shows
+  a tick and strikes through that paragraph.
 - Accounts: realtime listeners and Firestore offline cache (ADR 0016).
   A change on one device appears on the others without a reload. Without a network, the
   account saves on the device and syncs when the connection returns.
@@ -97,7 +98,14 @@ Real accounts, sync, and migration of local data:
   sync (ADR 0024).
 - Retention measurement with Firebase Analytics (ADR 0026).
 - Desktop dictation in the note editor, using the browser speech
-  language (ADR 0033).
+  language by default. Settings can choose English or Spanish.
+  Ctrl+Alt+X starts or stops it, and the microphone shows a listening
+  state while it is on (ADR 0033).
+- Client-side encryption for account notes, marks, and folder names.
+  Opening the cloud library requires a vault passphrase or recovery key
+  (ADR 0034).
+- Paragraph checklists from the format menu. Clicking the box marks the
+  item done and strikes through that paragraph (ADR 0035).
 
 ### Known debt / cleanup candidates
 
@@ -135,13 +143,14 @@ Real accounts, sync, and migration of local data:
   and inline formatting is persisted as `marks` ranges (never HTML). The
   clipboard may carry semantic HTML only to exchange those
   formats; the note does not store that HTML. Indentation uses a `\t` per level
-  and `• ` bullets only when the user asks for them.
+  and `• ` bullets or checklist prefixes only when the user asks for them.
 - Do not duplicate business limits outside `src/domain/notes.ts` or formatting
   rules outside `src/domain/formatting.ts`; if a persisted rule changes,
   also update `firestore.rules` and republish.
 - Do not break storage keys (`mynotes:guest:v1`, `mynotes:theme`,
   `mynotes:sidebar`, `mynotes:editor-text-size`, `mynotes:language`,
-  `mynotes:remember-last-note`, `mynotes:last-note-id`) without a
+  `mynotes:dictation-language`, `mynotes:remember-last-note`,
+  `mynotes:last-note-id`, `mynotes:privacy-notice-seen`) without a
   migration plan.
 - Do not touch real Firebase in unit tests.
 

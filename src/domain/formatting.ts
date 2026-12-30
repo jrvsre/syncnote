@@ -510,11 +510,15 @@ export function sliceMarks(
 }
 
 /* -------------------------------------------------------------------------- */
-/*                    Paragraph indent and optional bullets                   */
+/*              Paragraph indent, optional bullets, and checklists            */
 /* -------------------------------------------------------------------------- */
 
 /** Visible bullet stored in the plain-text body when the format menu asks for it. */
 export const PARAGRAPH_BULLET_PREFIX = "• ";
+/** Unchecked checklist prefix stored in the plain-text body. */
+export const PARAGRAPH_CHECKLIST_UNCHECKED_PREFIX = "☐ ";
+/** Checked checklist prefix stored in the plain-text body. */
+export const PARAGRAPH_CHECKLIST_CHECKED_PREFIX = "☑ ";
 /** One indent level stored as a leading tab on the paragraph. */
 export const PARAGRAPH_INDENT = "\t";
 export const MAX_PARAGRAPH_INDENT = 8;
@@ -570,8 +574,49 @@ export function paragraphHasBullet(paragraph: string): boolean {
   return paragraphBulletPrefixLength(paragraph) > 0;
 }
 
+export function paragraphChecklistPrefixLength(paragraph: string): number {
+  const rest = paragraph.slice(paragraphIndentLength(paragraph));
+  if (
+    rest.startsWith(PARAGRAPH_CHECKLIST_UNCHECKED_PREFIX) ||
+    rest.startsWith(PARAGRAPH_CHECKLIST_CHECKED_PREFIX)
+  ) {
+    return PARAGRAPH_CHECKLIST_UNCHECKED_PREFIX.length;
+  }
+  if (rest === "☐" || rest === "☑") return 1;
+  return 0;
+}
+
+export function paragraphHasChecklist(paragraph: string): boolean {
+  return paragraphChecklistPrefixLength(paragraph) > 0;
+}
+
+export function paragraphChecklistChecked(paragraph: string): boolean {
+  const rest = paragraph.slice(paragraphIndentLength(paragraph));
+  return rest.startsWith("☑");
+}
+
+export function paragraphChecklistPrefix(paragraph: string): string {
+  const indent = paragraphIndentLength(paragraph);
+  const length = paragraphChecklistPrefixLength(paragraph);
+  return length === 0 ? "" : paragraph.slice(indent, indent + length);
+}
+
+export function paragraphListPrefixLength(paragraph: string): number {
+  return (
+    paragraphBulletPrefixLength(paragraph) ||
+    paragraphChecklistPrefixLength(paragraph)
+  );
+}
+
 export function paragraphTabPrefixLength(paragraph: string): number {
-  return paragraphIndentLength(paragraph) + paragraphBulletPrefixLength(paragraph);
+  return paragraphIndentLength(paragraph) + paragraphListPrefixLength(paragraph);
+}
+
+/** True when any paragraph uses a checklist prefix the editor renders as a box. */
+export function contentHasChecklist(content: string): boolean {
+  return content
+    .split("\n")
+    .some((line) => paragraphChecklistPrefixLength(line) > 0);
 }
 
 export function stripParagraphTab(paragraph: string): string {
@@ -579,8 +624,8 @@ export function stripParagraphTab(paragraph: string): string {
 }
 
 /**
- * True when the body contains text beyond whitespace, indent tabs and bullets.
- * A draft made only of those prefixes stays ephemeral.
+ * True when the body contains text beyond whitespace, indent tabs, bullets
+ * and checklist prefixes. A draft made only of those prefixes stays ephemeral.
  */
 export function hasSubstantiveNoteText(content: string): boolean {
   return content
@@ -641,6 +686,17 @@ export function paragraphBulletsActive(
   if (indexes.length === 0) return false;
   const lines = content.split("\n");
   return indexes.every((index) => paragraphHasBullet(lines[index] ?? ""));
+}
+
+export function paragraphChecklistsActive(
+  content: string,
+  start: number,
+  end: number,
+): boolean {
+  const indexes = paragraphIndexesInRange(content, start, end);
+  if (indexes.length === 0) return false;
+  const lines = content.split("\n");
+  return indexes.every((index) => paragraphHasChecklist(lines[index] ?? ""));
 }
 
 function shiftOffsetForEdit(
@@ -742,7 +798,8 @@ function applyParagraphEdits(
 
 /**
  * Adds or removes a bullet on each affected paragraph. Indent tabs stay in
- * place. Two selected paragraphs become two independent bullets.
+ * place. Two selected paragraphs become two independent bullets. A checklist
+ * on the same line is replaced by the bullet.
  */
 export function setParagraphBullets(
   content: string,
@@ -754,9 +811,10 @@ export function setParagraphBullets(
   const rewritten = applyParagraphEdits(content, marks, start, end, (line) => {
     const indent = paragraphIndentLength(line);
     const bulletLength = paragraphBulletPrefixLength(line);
+    const listLength = paragraphListPrefixLength(line);
     if (enabled && bulletLength === 0) {
       return {
-        removed: indent,
+        removed: indent + listLength,
         inserted: `${PARAGRAPH_INDENT.repeat(indent)}${PARAGRAPH_BULLET_PREFIX}`,
       };
     }
@@ -789,6 +847,100 @@ export function toggleParagraphBullets(
     end,
     !paragraphBulletsActive(content, start, end),
   );
+}
+
+/**
+ * Adds or removes a checklist on each affected paragraph. Indent tabs stay in
+ * place. New items start unchecked. A bullet on the same line is replaced by
+ * the checklist.
+ */
+export function setParagraphChecklists(
+  content: string,
+  marks: readonly TextMark[],
+  start: number,
+  end: number,
+  enabled: boolean,
+): ParagraphTabEdit {
+  const rewritten = applyParagraphEdits(content, marks, start, end, (line) => {
+    const indent = paragraphIndentLength(line);
+    const checklistLength = paragraphChecklistPrefixLength(line);
+    const listLength = paragraphListPrefixLength(line);
+    if (enabled && checklistLength === 0) {
+      return {
+        removed: indent + listLength,
+        inserted: `${PARAGRAPH_INDENT.repeat(indent)}${PARAGRAPH_CHECKLIST_UNCHECKED_PREFIX}`,
+      };
+    }
+    if (!enabled && checklistLength > 0) {
+      return {
+        removed: indent + checklistLength,
+        inserted: PARAGRAPH_INDENT.repeat(indent),
+      };
+    }
+    return null;
+  });
+
+  return { ...rewritten, active: enabled };
+}
+
+/**
+ * Toggles a checklist on each affected paragraph. A mixed selection checks
+ * every paragraph; a fully checklisted selection clears those boxes.
+ */
+export function toggleParagraphChecklists(
+  content: string,
+  marks: readonly TextMark[],
+  start: number,
+  end: number,
+): ParagraphTabEdit {
+  return setParagraphChecklists(
+    content,
+    marks,
+    start,
+    end,
+    !paragraphChecklistsActive(content, start, end),
+  );
+}
+
+/**
+ * Flips the checklist on the paragraph at `offset` between unchecked and
+ * checked. Returns null when that paragraph is not a checklist.
+ */
+export function toggleParagraphChecklistChecked(
+  content: string,
+  marks: readonly TextMark[],
+  offset: number,
+  selectionStart = offset,
+  selectionEnd = offset,
+): ParagraphTabEdit | null {
+  const paragraphs = splitParagraphs(content);
+  const index = paragraphIndexAtOffset(paragraphs, offset);
+  const paragraph = paragraphs[index];
+  if (!paragraph) return null;
+  const line = content.slice(paragraph.start, paragraph.end);
+  const indent = paragraphIndentLength(line);
+  const checklistLength = paragraphChecklistPrefixLength(line);
+  if (checklistLength === 0) return null;
+
+  const checked = paragraphChecklistChecked(line);
+  const nextPrefix =
+    checklistLength === 1
+      ? checked
+        ? "☐"
+        : "☑"
+      : checked
+        ? PARAGRAPH_CHECKLIST_UNCHECKED_PREFIX
+        : PARAGRAPH_CHECKLIST_CHECKED_PREFIX;
+  const edited = applyParagraphPrefixEdit(
+    content,
+    marks,
+    paragraph.start + indent,
+    checklistLength,
+    nextPrefix,
+    selectionStart,
+    selectionEnd,
+  );
+  return { ...edited, active: !checked };
 }
 
 /** Indents each affected paragraph by one leading tab, without adding bullets. */
@@ -840,14 +992,18 @@ export function outdentParagraphs(
 }
 
 function paragraphPrefixForContinuation(line: string): string {
-  return `${PARAGRAPH_INDENT.repeat(paragraphIndentLength(line))}${
-    paragraphHasBullet(line) ? PARAGRAPH_BULLET_PREFIX : ""
-  }`;
+  const indent = PARAGRAPH_INDENT.repeat(paragraphIndentLength(line));
+  if (paragraphHasBullet(line)) return `${indent}${PARAGRAPH_BULLET_PREFIX}`;
+  if (paragraphHasChecklist(line)) {
+    return `${indent}${PARAGRAPH_CHECKLIST_UNCHECKED_PREFIX}`;
+  }
+  return indent;
 }
 
 /**
- * Enter on an indented or bulleted paragraph continues that prefix. Enter on
- * an empty prefixed paragraph clears the prefix and leaves a blank line.
+ * Enter on an indented, bulleted, or checklist paragraph continues that
+ * prefix. A checked item continues as unchecked. Enter on an empty prefixed
+ * paragraph clears the prefix and leaves a blank line.
  */
 export function continueParagraphPrefixOnEnter(
   content: string,
@@ -893,8 +1049,9 @@ export function continueParagraphPrefixOnEnter(
 }
 
 /**
- * Backspace immediately after a bullet removes the bullet. Backspace at the
- * start of the remaining text on an indented paragraph removes one tab.
+ * Backspace immediately after a bullet or checklist removes that prefix.
+ * Backspace at the start of the remaining text on an indented paragraph
+ * removes one tab.
  */
 export function removeParagraphPrefixOnBackspace(
   content: string,
@@ -907,14 +1064,14 @@ export function removeParagraphPrefixOnBackspace(
   if (!paragraph) return null;
   const line = content.slice(paragraph.start, paragraph.end);
   const indent = paragraphIndentLength(line);
-  const bulletLength = paragraphBulletPrefixLength(line);
+  const listLength = paragraphListPrefixLength(line);
 
-  if (bulletLength > 0 && caret === paragraph.start + indent + bulletLength) {
+  if (listLength > 0 && caret === paragraph.start + indent + listLength) {
     const edited = applyParagraphPrefixEdit(
       content,
       marks,
       paragraph.start + indent,
-      bulletLength,
+      listLength,
       "",
       caret,
       caret,
@@ -923,7 +1080,7 @@ export function removeParagraphPrefixOnBackspace(
   }
 
   if (
-    bulletLength === 0 &&
+    listLength === 0 &&
     indent > 0 &&
     caret === paragraph.start + indent
   ) {

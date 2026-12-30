@@ -13,8 +13,8 @@ If something does not fit the table, you are probably mixing layers: see
 | Persistence implementation | `src/data/` | `LocalGuestRepository.ts`, `FirebaseRepository.ts`, `firestore-web-driver.ts` |
 | Integration with external SDKs (Firebase) | `src/data/` | `firebase-client.ts`, `firebase-auth.ts`, `firebase-app-check.ts`, `firebase-auth-domain.ts`, `backend.ts` |
 | Global state, session, hydration, actions, optimistic DnD, theme, toasts | `src/store/` | `src/store/notes-store.ts` |
-| Notes feature components | `src/components/notes/` | `NotesApp.tsx`, `Sidebar.tsx`, `Editor.tsx`, `FormattingToolbar.tsx`, `DragProvider.tsx` |
-| Authentication components | `src/components/auth/` | `AuthDialog.tsx`, `EmailVerificationGate.tsx` |
+| Notes feature components | `src/components/notes/` | `NotesApp.tsx`, `Sidebar.tsx`, `Editor.tsx`, `FormattingToolbar.tsx`, `DragProvider.tsx`, `PoliciesPage.tsx` |
+| Authentication components | `src/components/auth/` | `AuthDialog.tsx`, `EmailVerificationGate.tsx`, `VaultGate.tsx` |
 | Suggestion inbox | `src/components/suggestions/` | `SuggestionFab.tsx` |
 | Administration | `src/components/admin/` | `AdminSuggestionsPage.tsx`, `AdminUsersPage.tsx` |
 | Reusable components without business logic | `src/components/ui/` | `Modal.tsx`, `ConfirmDialog.tsx`, `AppLogo.tsx` |
@@ -42,6 +42,7 @@ Placement rules:
   `firebase-auth.ts`, `firebase-analytics.ts`, `firestore-web-driver.ts`).
 - `FirebaseRepository` does not import the SDK: it depends on `FirestoreDriver`.
   Tests use `MemoryFirestoreDriver`; production uses `WebFirestoreDriver`.
+  Account writes go through a `NoteCipher` so Firestore stores ciphertext.
 - Security Rules live in `firestore.rules` (root) and are configured with
   `firebase.json`.
 - If a component starts owning business rules (limits, validations),
@@ -176,10 +177,12 @@ Placement rules:
   clipboard, and converts that HTML to `marks` on paste. It also reads
   Slack marks and clipboard markdown. HTML is not persisted.
   Indentation writes a `\t` per level at the start of the paragraph; `• `
-  bullets are a separate prefix, chosen in the format menu.
+  bullets and `☐ ` / `☑ ` checklists are separate prefixes, chosen in the
+  format menu. A checked checklist strikes through the rest of that
+  paragraph.
 - Inline formatting rules (normalize, toggle, clear a range,
   caret marks, reconcile edits, build segments, indent
-  paragraphs, and bulleted lists) live in `src/domain/formatting.ts`,
+  paragraphs, bulleted lists, and checklists) live in `src/domain/formatting.ts`,
   are pure, and are tested in `formatting.test.ts`.
   The editor must not build the note DOM with `innerHTML`. Clipboard
   HTML is parsed into text and `marks`; it is not inserted into the note.

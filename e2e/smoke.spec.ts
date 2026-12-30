@@ -1,11 +1,49 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
+async function dismissPrivacyNotice(page: Page) {
+  const notice = page.getByRole("dialog", {
+    name: "A quiet place for your notes",
+  });
+  if (await notice.isVisible()) {
+    await page.getByRole("button", { name: "Start writing" }).click();
+    await expect(notice).toHaveCount(0);
+  }
+}
+
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     window.localStorage.setItem("mynotes:language", "en");
   });
   await page.goto("/");
   await expect(page.getByRole("button", { name: "New folder" })).toBeVisible();
+  await dismissPrivacyNotice(page);
+});
+
+test("shows the welcome notice once and opens policies from settings", async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    window.localStorage.removeItem("mynotes:privacy-notice-seen");
+  });
+  await page.reload();
+  const notice = page.getByRole("dialog", {
+    name: "A quiet place for your notes",
+  });
+  await expect(notice).toBeVisible();
+  await expect(
+    notice.getByText("As a guest, your notes stay in this browser."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Start writing" }).click();
+  await expect(notice).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.getByRole("button", { name: "New folder" })).toBeVisible();
+  await expect(notice).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("link", { name: "Policies" }).click();
+  await expect(page.getByRole("heading", { name: "Policies" })).toBeVisible();
+  await expect(page.getByText("How security is implemented")).toBeVisible();
 });
 
 test("loads the empty guest workspace", async ({ page }) => {
@@ -78,6 +116,25 @@ test("moves a note into a folder and back out", async ({ page }) => {
   await dragTo(page, noteButton(page, "Move me"), outsideFolders);
   await expect(noteButton(page, "Move me")).toBeVisible();
   await expect(folderButton(page, "Work")).not.toContainText("1");
+});
+
+test("keeps the dictation language chosen in settings", async ({ page }) => {
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Dictation" }).click();
+  await expect(
+    page.getByRole("group", { name: "Choose the dictation language" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Spanish" }).click();
+  await expect(page.getByRole("button", { name: /Dictation/ })).toContainText(
+    "Spanish",
+  );
+
+  await page.reload();
+  await expect(page.getByRole("button", { name: "New folder" })).toBeVisible();
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.getByRole("button", { name: /Dictation/ })).toContainText(
+    "Spanish",
+  );
 });
 
 test("sends a note to the trash and restores it", async ({ page }) => {

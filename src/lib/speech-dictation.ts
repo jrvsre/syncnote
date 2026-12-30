@@ -1,10 +1,47 @@
 /**
  * Desktop dictation through the browser SpeechRecognition API.
  *
- * Recognition language follows the browser/OS language, not the app UI
+ * Recognition language defaults to the browser/OS language, not the app UI
  * locale. The note editor sets `document.documentElement.lang` to `en` or
  * `es`; leaving `recognition.lang` unset would force those two languages.
+ * Settings can override dictation to English or Spanish independently of
+ * the interface language.
  */
+
+/** Starts or stops desktop dictation. Ctrl and Alt sit next to X. */
+export const DICTATION_SHORTCUT_EVENT = "syncnote:toggle-dictation";
+
+export type DictationShortcutEvent = {
+  ctrlKey: boolean;
+  metaKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+  key: string;
+  repeat?: boolean;
+};
+
+/**
+ * Matches Ctrl+Alt+X, or Cmd+Option+X on a Mac.
+ * The check uses the typed key. When a layout turns a combination into
+ * another character, such as », that key stays available for typing.
+ */
+export function isDictationShortcut(event: DictationShortcutEvent): boolean {
+  if (event.repeat || event.shiftKey || !event.altKey) return false;
+  if (!(event.ctrlKey || event.metaKey)) return false;
+  return event.key.toLowerCase() === "x";
+}
+
+/** True for Control, Alt, Shift, and Meta keydowns that precede a shortcut. */
+export function isModifierOnlyKey(key: string): boolean {
+  return (
+    key === "Control" ||
+    key === "Alt" ||
+    key === "AltGraph" ||
+    key === "Meta" ||
+    key === "Shift" ||
+    key === "OS"
+  );
+}
 
 export type DictationErrorCode =
   | "unsupported"
@@ -66,6 +103,13 @@ export interface SpeechDictationHandlers {
 }
 
 const DEFAULT_DICTATION_LANGUAGE = "en-US";
+const ENGLISH_DICTATION_LANGUAGE = "en-US";
+const SPANISH_DICTATION_LANGUAGE = "es-ES";
+
+export const DICTATION_LANGUAGE_STORAGE_KEY = "mynotes:dictation-language";
+export const DICTATION_LANGUAGE_PREFERENCES = ["browser", "en", "es"] as const;
+export type DictationLanguagePreference =
+  (typeof DICTATION_LANGUAGE_PREFERENCES)[number];
 
 let activeSession: {
   recognition: SpeechRecognitionLike | null;
@@ -108,6 +152,59 @@ export function readBrowserDictationLanguage(
     return dictationLanguageFrom(languages);
   }
   return dictationLanguageFrom(language ? [language] : []);
+}
+
+export function isDictationLanguagePreference(
+  value: unknown,
+): value is DictationLanguagePreference {
+  return value === "browser" || value === "en" || value === "es";
+}
+
+export function readDictationLanguagePreference(): DictationLanguagePreference {
+  try {
+    if (typeof window !== "undefined") {
+      const stored = window.localStorage.getItem(DICTATION_LANGUAGE_STORAGE_KEY);
+      if (isDictationLanguagePreference(stored)) return stored;
+    }
+  } catch {
+    // Storage unavailable: keep the browser language.
+  }
+  return "browser";
+}
+
+export function persistDictationLanguagePreference(
+  preference: DictationLanguagePreference,
+): void {
+  try {
+    window.localStorage.setItem(DICTATION_LANGUAGE_STORAGE_KEY, preference);
+  } catch {
+    // Preference persistence is best-effort.
+  }
+}
+
+/**
+ * Resolves the BCP 47 tag passed to SpeechRecognition.
+ * A saved English or Spanish choice wins over the browser language.
+ * When the browser already uses that language, keep its regional tag.
+ */
+export function resolveDictationRecognitionLanguage(
+  preference: DictationLanguagePreference = readDictationLanguagePreference(),
+  languages: readonly string[] | undefined = defaultLanguages(),
+  language: string | undefined = defaultLanguage(),
+): string {
+  const list =
+    languages && languages.length > 0
+      ? languages
+      : language
+        ? [language]
+        : [];
+  if (preference === "en") {
+    return matchingRegionalTag(list, "en") ?? ENGLISH_DICTATION_LANGUAGE;
+  }
+  if (preference === "es") {
+    return matchingRegionalTag(list, "es") ?? SPANISH_DICTATION_LANGUAGE;
+  }
+  return readBrowserDictationLanguage(languages, language);
 }
 
 /**
@@ -304,4 +401,19 @@ function defaultLanguages(): readonly string[] | undefined {
 function defaultLanguage(): string | undefined {
   if (typeof navigator === "undefined") return undefined;
   return navigator.language || undefined;
+}
+
+function languagePrefix(tag: string): string {
+  return tag.trim().toLowerCase().split("-")[0] ?? "";
+}
+
+function matchingRegionalTag(
+  languages: readonly string[],
+  prefix: "en" | "es",
+): string | null {
+  for (const language of languages) {
+    const tag = language.trim();
+    if (tag && languagePrefix(tag) === prefix) return tag;
+  }
+  return null;
 }

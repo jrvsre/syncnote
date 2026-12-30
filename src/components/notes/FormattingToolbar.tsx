@@ -7,6 +7,7 @@ import {
   IndentIncrease,
   Italic,
   List,
+  ListChecks,
   Minus,
   Plus,
   RemoveFormatting,
@@ -49,6 +50,8 @@ interface FormattingToolbarProps {
   onClearFormatting: () => void;
   paragraphBulletsActive: boolean;
   onToggleParagraphBullets: () => void;
+  paragraphChecklistsActive: boolean;
+  onToggleParagraphChecklists: () => void;
   onIndentParagraphs: () => void;
 }
 
@@ -59,6 +62,8 @@ export function FormattingToolbar({
   onClearFormatting,
   paragraphBulletsActive,
   onToggleParagraphBullets,
+  paragraphChecklistsActive,
+  onToggleParagraphChecklists,
   onIndentParagraphs,
 }: FormattingToolbarProps) {
   const { t } = useI18n();
@@ -131,6 +136,23 @@ export function FormattingToolbar({
             )}
           >
             <List className="size-4" strokeWidth={2} aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={onToggleParagraphChecklists}
+            aria-label={t("checklistParagraphs")}
+            aria-pressed={paragraphChecklistsActive}
+            title={t("checklistParagraphs")}
+            className={cn(
+              "focus-ring flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors",
+              paragraphChecklistsActive
+                ? "bg-accent-soft text-accent"
+                : "text-ink-soft hover:bg-hover hover:text-ink",
+            )}
+          >
+            <ListChecks className="size-4" strokeWidth={2} aria-hidden="true" />
           </button>
 
           <button

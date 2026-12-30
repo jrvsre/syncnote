@@ -96,6 +96,7 @@ export class FirestoreAccountActivity implements AccountActivityStore {
     const paths = [
       `users/${userId}/folders`,
       `users/${userId}/notes`,
+      `users/${userId}/vault`,
       `users/${userId}/activity`,
       `users/${userId}/meta`,
     ];

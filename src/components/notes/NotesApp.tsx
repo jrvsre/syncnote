@@ -4,9 +4,14 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 
 import { AuthDialog } from "@/components/auth/AuthDialog";
 import { EmailVerificationGate } from "@/components/auth/EmailVerificationGate";
+import { VaultGate } from "@/components/auth/VaultGate";
 import { SuggestionFab } from "@/components/suggestions/SuggestionFab";
 import { AppLogo } from "@/components/ui/AppLogo";
 import { DEFAULT_LOCALE, readLanguagePreference, t } from "@/lib/i18n";
+import {
+  DICTATION_SHORTCUT_EVENT,
+  isDictationShortcut,
+} from "@/lib/speech-dictation";
 import { useI18n } from "@/lib/use-i18n";
 import { useNotesStore } from "@/store/notes-store";
 
@@ -17,6 +22,7 @@ import { GuestMergeDialog } from "./GuestMergeDialog";
 import { GuestNotesBanner } from "./GuestNotesBanner";
 import { GuestUpgradeModal } from "./GuestUpgradeModal";
 import { NewNoteFab } from "./NewNoteFab";
+import { PrivacyNoticeDialog } from "./PrivacyNoticeDialog";
 import { Sidebar } from "./Sidebar";
 
 function subscribeLanguage() {
@@ -60,13 +66,26 @@ export function NotesApp({
 
   useEffect(() => {
     if (!hydrated || !openNewNote || openedNewNote.current) return;
-    if (authStatus === "unverified" || authStatus === "initializing") return;
+    if (
+      authStatus === "unverified" ||
+      authStatus === "locked" ||
+      authStatus === "initializing"
+    ) {
+      return;
+    }
     openedNewNote.current = true;
     startNewNote();
   }, [hydrated, openNewNote, authStatus, startNewNote]);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
+      if (isDictationShortcut(event)) {
+        if (document.querySelector('[role="dialog"]')) return;
+        event.preventDefault();
+        window.dispatchEvent(new Event(DICTATION_SHORTCUT_EVENT));
+        return;
+      }
+
       const modifier = event.ctrlKey || event.metaKey;
       if (!modifier || event.shiftKey) return;
 
@@ -97,6 +116,14 @@ export function NotesApp({
       </>
     );
   }
+  if (authStatus === "locked") {
+    return (
+      <>
+        <VaultGate />
+        <AppToaster />
+      </>
+    );
+  }
 
   return (
     <DragProvider>
@@ -122,6 +149,7 @@ export function NotesApp({
         <GuestUpgradeModal />
         <GuestMergeDialog />
         <AuthDialog />
+        <PrivacyNoticeDialog />
       </div>
       <AppToaster />
     </DragProvider>

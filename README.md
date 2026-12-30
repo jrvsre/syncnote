@@ -44,7 +44,7 @@ Requirements: Node.js 20.9 or newer and npm.
 5. In **Firestore Database**, create the database and publish the rules from
    `firestore.rules` (console or `firebase deploy --only firestore:rules` with
    `firebase.json`). Publish them again after this change: they now
-   require a verified email.
+   require encrypted note and folder documents, and a verified email.
 6. In **Authentication** → Templates, the verification email can
    keep the Firebase template. The link returns to the app.
 7. App Check (after deploying the client): create a reCAPTCHA Enterprise
@@ -66,10 +66,13 @@ Firebase; local guest mode still works.
   account with a password sends a link; until it is confirmed, guest
   notes stay in this browser.
 - **Cloud Firestore sync** per user:
-  `users/{uid}/folders/{folderId}` and `users/{uid}/notes/{noteId}`. The
-  Firebase SDK is imported only inside `src/data/`. With a session, changes
-  from another device appear without a reload. If the network drops, the note stays
-  on this device and uploads when the connection returns.
+  `users/{uid}/folders/{folderId}` and `users/{uid}/notes/{noteId}`. Note
+  bodies, formatting, and folder names are encrypted on the device before
+  they sync. Opening the cloud library requires a vault passphrase (or the
+  recovery key shown at setup). The Firebase SDK is imported only inside
+  `src/data/`. With a session, changes from another device appear without a
+  reload. If the network drops, the note stays on this device and uploads
+  when the connection returns.
 - **Guest mode as fallback**: without a session, notes live in
   `localStorage` (`mynotes:guest:v1`) with at most 1 folder and 2 notes.
 - **Automatic guest → cloud migration**: if the account has no notes and there is
@@ -97,7 +100,9 @@ Firebase; local guest mode still works.
 - **Paragraph indentation**: `Tab`, `Shift+Tab`, and the indent button
   indent or outdent the caret line or each paragraph in the selection,
   without adding bullets. The list button in the format menu is what puts
-  `• ` on each paragraph.
+  `• ` on each paragraph. The checklist button puts a box on each
+  paragraph; clicking the box marks the item done and strikes through
+  that paragraph.
 - **Collapsible sidebar** with a folder and note tree, account/guest
   card, theme switch, and a mobile drawer. With a session it shows the
   user; signing out asks for confirmation in the settings menu.

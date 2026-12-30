@@ -88,6 +88,11 @@ const en = {
   languageEnglish: "English",
   languageSpanish: "Spanish",
   chooseLanguage: "Choose Your Preferred Language",
+  dictation: "Dictation",
+  dictationLanguageMenu: "Dictation language",
+  dictationLanguageBrowser: "Browser language",
+  dictationListening: "Listening",
+  chooseDictationLanguage: "Choose the dictation language",
   close: "Close",
   confirm: "Confirm",
   cancel: "Cancel",
@@ -118,7 +123,9 @@ const en = {
   undo: "Undo",
   redo: "Redo",
   startDictation: "Dictate",
+  startDictationShortcut: "Dictate (Ctrl+Alt+X)",
   stopDictation: "Stop dictation",
+  stopDictationShortcut: "Stop dictation (Ctrl+Alt+X)",
   dictationUnsupported: "Dictation is not available in this browser.",
   dictationMicDenied:
     "The microphone could not be used. Check the permission and try again.",
@@ -167,6 +174,9 @@ const en = {
   highlight: "Highlight",
   inlineCode: "Inline code",
   bulletParagraphs: "Bullet list",
+  checklistParagraphs: "Checklist",
+  markChecklistDone: "Mark as done",
+  markChecklistNotDone: "Mark as not done",
   indentParagraphs: "Indent",
   indentParagraphsShortcut: "Indent (Tab)",
   clearFormatting: "Clear formatting",
@@ -228,6 +238,97 @@ const en = {
   verifyEmailCheck: "I already confirmed",
   verifyEmailResend: "Send the link again",
   verifyEmailSignOut: "Use another account",
+  vaultSetupTitle: "Protect your notes",
+  vaultSetupBody:
+    "Create a vault passphrase for this account. Notes are encrypted on this device before they sync, so the stored copies cannot be read from the database. This passphrase is not your sign-in password.",
+  vaultUnlockTitle: "Unlock your notes",
+  vaultUnlockBody:
+    "Enter the vault passphrase for this account. It is separate from your sign-in password.",
+  vaultRecoveryTitle: "Save your recovery key",
+  vaultRecoveryBody:
+    "If you forget the vault passphrase, this key is the only way to open your notes. SyncNote cannot recover it for you.",
+  vaultPassphrase: "Vault passphrase",
+  vaultPassphraseConfirm: "Confirm vault passphrase",
+  vaultPassphraseHint: "At least 8 characters, with a letter and a number",
+  vaultPassphraseRules:
+    "The vault passphrase needs at least 8 characters, a letter, and a number.",
+  vaultPassphraseMismatch: "The vault passphrases do not match.",
+  vaultRecoveryKey: "Recovery key",
+  vaultCopyRecovery: "Copy recovery key",
+  vaultRecoverySaved: "I saved this recovery key in a safe place.",
+  vaultCreate: "Create vault",
+  vaultUnlock: "Unlock notes",
+  vaultOpenNotes: "Open my notes",
+  vaultUseRecovery: "Use a recovery key",
+  vaultUsePassphrase: "Use the vault passphrase",
+  vaultUnlockFailed: "That vault passphrase did not unlock these notes.",
+  vaultRecoveryInvalid: "That recovery key is not valid.",
+  vaultRecoveryFailed: "That recovery key did not unlock these notes.",
+  toastVaultSetup: "Could not set up note encryption. Try again.",
+  toastVaultPrepare: "Could not open the note vault. Try again.",
+  faqVaultQ: "Can anyone read my notes in the database?",
+  faqVaultA:
+    "Account notes, formatting, and folder names are encrypted on your device before they sync. The stored copies cannot be read without your vault passphrase or recovery key. If you lose both, the notes cannot be recovered.",
+  faqSourceQ: "Where can I read the source code?",
+  faqSourceA:
+    "The source is public. You can read how account notes are encrypted and how sign-in works.",
+  privacyPolicies: "Policies",
+  welcomeTitle: "A quiet place for your notes",
+  welcomeIntro:
+    "Write without noise. Here is what SyncNote offers, in plain language.",
+  welcomeGuest:
+    "As a guest, your notes stay in this browser. They are not sent to a database.",
+  welcomeAccount:
+    "With an account, notes are encrypted before they are saved. Only you can open them with your vault passphrase.",
+  welcomeVault:
+    "If you lose that passphrase and the recovery key, the notes cannot be recovered.",
+  welcomeLimits:
+    "An account can keep up to {notes} notes and {folders} folders, and they sync across your devices.",
+  welcomeSuggestions:
+    "The suggestion box is always open if you want to write to the developers.",
+  welcomeOpenSource:
+    "The project is open source. Anyone can check these points in the code. See",
+  welcomeStart: "Start writing",
+  policiesTitle: "Policies",
+  policiesLead:
+    "This page explains how SyncNote treats your notes, what the public code can confirm, and what remains visible.",
+  policiesPurposeTitle: "Purpose",
+  policiesPurposeBody:
+    "SyncNote is a minimalist notes app. Guests can try it in the browser. An account adds more room and sync. The product is meant to stay quiet, readable, and honest about privacy.",
+  policiesSecurityTitle: "How security is implemented",
+  policiesSecurityBody:
+    "Account notes are encrypted on the device before they sync. The vault passphrase is separate from the sign-in password. Firestore stores encrypted copies and wrapped keys.",
+  policiesSourceTitle: "Source code",
+  policiesSourceBody:
+    "The repository is public so anyone can read how encryption and sign-in work:",
+  privacyNoticeCanVerifyTitle: "What the code lets you check",
+  privacyNoticeCanVerifyIntro:
+    "Anyone who reads the repository can check the design:",
+  privacyNoticeCanVerifyEncrypt:
+    "Account notes, formatting, and folder names are encrypted in the browser before they reach Firestore.",
+  privacyNoticeCanVerifyStored:
+    "The database keeps ciphertext and wrapped keys. The vault passphrase and the recovery key are not stored there.",
+  privacyNoticeCanVerifyPassword:
+    "The browser sends the sign-in password to Firebase Auth. This app does not write it to Firestore or localStorage.",
+  privacyNoticeCanVerifyRules:
+    "The published security rules require encrypted documents.",
+  privacyNoticeCanVerifyClose:
+    "That supports statements such as “the console does not show the text of account notes” and “we do not store your password in our database.”",
+  privacyNoticeCannotVerifyTitle: "What opening GitHub alone does not prove",
+  privacyNoticeCannotVerifyIntro:
+    "Public code shows how the published app should work. Whoever operates Vercel and Firebase could still deploy different JavaScript that steals the key when the vault is unlocked. Serious products combine open source with more signals, such as version tags and sometimes build hashes.",
+  privacyNoticeStillVisibleIntro:
+    "The interface also needs to say, precisely, what remains visible:",
+  privacyNoticeVisibleMeta:
+    "The account email, dates, pins, and folder structure (ids, not names).",
+  privacyNoticeVisibleSuggestions:
+    "Suggestions, which are not end-to-end encrypted.",
+  privacyNoticeVisibleGuest:
+    "Guest notes, which live only in that browser and do not use the vault.",
+  privacyNoticeVisibleUnlocked:
+    "While the vault is open on a device, the text is decrypted in memory. An XSS at that moment could read it.",
+  privacyNoticeCannotVerifyClose:
+    "If the interface promised “nobody can see your notes,” a careful reviewer would find those details. Transparency helps when the message is exact.",
   verificationResent: "If the account still needs confirmation, we sent another link.",
   verificationStillPending:
     "That email is not confirmed yet. Open the link in the message, then try again.",
@@ -303,6 +404,9 @@ const en = {
   faqQuickQ: "How do I start a blank note quickly?",
   faqQuickA:
     "Open /new, or press Ctrl+Alt+N. Chrome and other browsers reserve Ctrl+N for a new window.",
+  faqDictateQ: "How do I dictate a note on a computer?",
+  faqDictateA:
+    "Open a note and press the microphone, or press Ctrl+Alt+X. The microphone turns red and shows Listening while it is on. Press it again to stop. Dictation follows the browser language unless you choose English or Spanish in Settings. Phones already offer dictation on the keyboard.",
   faqLengthQ: "Is there a length limit for a note?",
   faqLengthA:
     "Yes. A note can hold up to {max} characters. The editor stops accepting more text at that point.",
@@ -471,6 +575,11 @@ const es: Record<MessageKey, string> = {
   languageEnglish: "Inglés",
   languageSpanish: "Español",
   chooseLanguage: "Elige tu idioma preferido",
+  dictation: "Dictado",
+  dictationLanguageMenu: "Idioma de dictado",
+  dictationLanguageBrowser: "Idioma del navegador",
+  dictationListening: "Escuchando",
+  chooseDictationLanguage: "Elige el idioma de dictado",
   close: "Cerrar",
   confirm: "Confirmar",
   cancel: "Cancelar",
@@ -501,7 +610,9 @@ const es: Record<MessageKey, string> = {
   undo: "Deshacer",
   redo: "Rehacer",
   startDictation: "Dictar",
+  startDictationShortcut: "Dictar (Ctrl+Alt+X)",
   stopDictation: "Detener dictado",
+  stopDictationShortcut: "Detener dictado (Ctrl+Alt+X)",
   dictationUnsupported: "El dictado no está disponible en este navegador.",
   dictationMicDenied:
     "No se pudo usar el micrófono. Revisa el permiso e inténtalo de nuevo.",
@@ -551,6 +662,9 @@ const es: Record<MessageKey, string> = {
   highlight: "Resaltar",
   inlineCode: "Código en línea",
   bulletParagraphs: "Lista con puntos",
+  checklistParagraphs: "Lista de verificación",
+  markChecklistDone: "Marcar como hecha",
+  markChecklistNotDone: "Marcar como no hecha",
   indentParagraphs: "Sangrar",
   indentParagraphsShortcut: "Sangrar (Tab)",
   clearFormatting: "Limpiar formato",
@@ -612,6 +726,97 @@ const es: Record<MessageKey, string> = {
   verifyEmailCheck: "Ya lo confirmé",
   verifyEmailResend: "Enviar el enlace otra vez",
   verifyEmailSignOut: "Usar otra cuenta",
+  vaultSetupTitle: "Protege tus notas",
+  vaultSetupBody:
+    "Crea una frase de la bóveda para esta cuenta. Las notas se cifran en este dispositivo antes de sincronizarse, así que las copias guardadas no se pueden leer desde la base de datos. Esta frase no es tu contraseña de inicio de sesión.",
+  vaultUnlockTitle: "Desbloquea tus notas",
+  vaultUnlockBody:
+    "Escribe la frase de la bóveda de esta cuenta. Es distinta de tu contraseña de inicio de sesión.",
+  vaultRecoveryTitle: "Guarda tu clave de recuperación",
+  vaultRecoveryBody:
+    "Si olvidas la frase de la bóveda, esta clave es la única forma de abrir tus notas. SyncNote no puede recuperarla por ti.",
+  vaultPassphrase: "Frase de la bóveda",
+  vaultPassphraseConfirm: "Confirma la frase de la bóveda",
+  vaultPassphraseHint: "Mínimo 8 caracteres, con una letra y un número",
+  vaultPassphraseRules:
+    "La frase de la bóveda necesita al menos 8 caracteres, una letra y un número.",
+  vaultPassphraseMismatch: "Las frases de la bóveda no coinciden.",
+  vaultRecoveryKey: "Clave de recuperación",
+  vaultCopyRecovery: "Copiar clave de recuperación",
+  vaultRecoverySaved: "Guardé esta clave de recuperación en un lugar seguro.",
+  vaultCreate: "Crear bóveda",
+  vaultUnlock: "Desbloquear notas",
+  vaultOpenNotes: "Abrir mis notas",
+  vaultUseRecovery: "Usar una clave de recuperación",
+  vaultUsePassphrase: "Usar la frase de la bóveda",
+  vaultUnlockFailed: "Esa frase de la bóveda no abrió estas notas.",
+  vaultRecoveryInvalid: "Esa clave de recuperación no es válida.",
+  vaultRecoveryFailed: "Esa clave de recuperación no abrió estas notas.",
+  toastVaultSetup: "No se pudo configurar el cifrado de las notas. Inténtalo de nuevo.",
+  toastVaultPrepare: "No se pudo abrir la bóveda de notas. Inténtalo de nuevo.",
+  faqVaultQ: "¿Alguien puede leer mis notas en la base de datos?",
+  faqVaultA:
+    "Las notas de una cuenta, su formato y los nombres de las carpetas se cifran en tu dispositivo antes de sincronizarse. Las copias guardadas no se pueden leer sin tu frase de la bóveda o tu clave de recuperación. Si pierdes las dos, las notas no se pueden recuperar.",
+  faqSourceQ: "¿Dónde puedo leer el código fuente?",
+  faqSourceA:
+    "El código es público. Ahí se puede leer cómo se cifran las notas de una cuenta y cómo funciona el inicio de sesión.",
+  privacyPolicies: "Políticas",
+  welcomeTitle: "Un lugar tranquilo para tus notas",
+  welcomeIntro:
+    "Escribe sin ruido. Esto es lo que ofrece SyncNote, en lenguaje sencillo.",
+  welcomeGuest:
+    "Como invitado, tus notas se quedan en este navegador. No se envían a ninguna base de datos.",
+  welcomeAccount:
+    "Con una cuenta, las notas se cifran antes de guardarse. Solo tú puedes abrirlas con tu frase de la bóveda.",
+  welcomeVault:
+    "Si pierdes esa frase y la clave de recuperación, las notas no se pueden recuperar.",
+  welcomeLimits:
+    "Una cuenta puede guardar hasta {notes} notas y {folders} carpetas, y se sincronizan entre tus dispositivos.",
+  welcomeSuggestions:
+    "El buzón de sugerencias siempre está abierto si quieres escribir a los desarrolladores.",
+  welcomeOpenSource:
+    "El proyecto es de código abierto. Cualquiera puede comprobar estos puntos en el código. Consulta",
+  welcomeStart: "Empezar a escribir",
+  policiesTitle: "Políticas",
+  policiesLead:
+    "Esta página explica cómo SyncNote trata tus notas, qué puede confirmar el código público y qué sigue visible.",
+  policiesPurposeTitle: "Propósito",
+  policiesPurposeBody:
+    "SyncNote es una app de notas minimalista. Como invitado puedes probarla en el navegador. Una cuenta da más espacio y sincronización. El producto busca ser silencioso, claro y honesto sobre la privacidad.",
+  policiesSecurityTitle: "Cómo está implementada la seguridad",
+  policiesSecurityBody:
+    "Las notas de una cuenta se cifran en el dispositivo antes de sincronizarse. La frase de la bóveda es distinta de la contraseña de inicio de sesión. Firestore guarda copias cifradas y claves envueltas.",
+  policiesSourceTitle: "Código fuente",
+  policiesSourceBody:
+    "El repositorio es público para que cualquiera pueda leer cómo funcionan el cifrado y el inicio de sesión:",
+  privacyNoticeCanVerifyTitle: "Qué sí permite comprobar el código",
+  privacyNoticeCanVerifyIntro:
+    "Quien lea el repositorio puede verificar el diseño:",
+  privacyNoticeCanVerifyEncrypt:
+    "Las notas de cuenta, el formato y los nombres de carpeta se cifran en el navegador antes de llegar a Firestore.",
+  privacyNoticeCanVerifyStored:
+    "En la base quedan ciphertext y claves envueltas. La frase de la bóveda y la clave de recuperación no se guardan ahí.",
+  privacyNoticeCanVerifyPassword:
+    "La contraseña de inicio de sesión la envía el navegador a Firebase Auth. Esta app no la escribe en Firestore ni en localStorage.",
+  privacyNoticeCanVerifyRules:
+    "Las reglas publicadas piden documentos cifrados.",
+  privacyNoticeCanVerifyClose:
+    "Eso respalda frases como “en la consola no se ve el texto de las notas de cuenta” y “no guardamos tu contraseña en nuestra base”.",
+  privacyNoticeCannotVerifyTitle: "Qué no demuestra solo con abrir GitHub",
+  privacyNoticeCannotVerifyIntro:
+    "El código público muestra cómo debería funcionar la app publicada. Quien opera Vercel y Firebase todavía podría desplegar un JavaScript distinto, que robe la clave al desbloquear. Por eso las empresas serias combinan código abierto con más señales: commits etiquetados por versión, y a veces hashes del build.",
+  privacyNoticeStillVisibleIntro:
+    "También hay que decir en la interfaz, con precisión, lo que sigue visible:",
+  privacyNoticeVisibleMeta:
+    "El correo de la cuenta, fechas, pins y la estructura de carpetas (ids, no nombres).",
+  privacyNoticeVisibleSuggestions:
+    "Las sugerencias, que no van cifradas de extremo a extremo.",
+  privacyNoticeVisibleGuest:
+    "Las notas de invitado, que viven solo en ese navegador y no usan la bóveda.",
+  privacyNoticeVisibleUnlocked:
+    "Con la bóveda abierta en un dispositivo, el texto está descifrado en memoria. Un XSS en ese momento podría leerlo.",
+  privacyNoticeCannotVerifyClose:
+    "Si la interfaz promete “nadie puede ver tus notas”, un revisor atento encontrará esos matices. La transparencia ayuda cuando el mensaje es exacto.",
   verificationResent:
     "Si la cuenta todavía necesita confirmación, enviamos otro enlace.",
   verificationStillPending:
@@ -689,6 +894,9 @@ const es: Record<MessageKey, string> = {
   faqQuickQ: "¿Cómo empiezo una nota en blanco rápido?",
   faqQuickA:
     "Abre /new, o pulsa Ctrl+Alt+N. Chrome y otros navegadores reservan Ctrl+N para una ventana nueva.",
+  faqDictateQ: "¿Cómo dicto una nota en el computador?",
+  faqDictateA:
+    "Abre una nota y pulsa el micrófono, o pulsa Ctrl+Alt+X. El micrófono se pone rojo y muestra Escuchando mientras está activo. Púlsalo otra vez para detener. El dictado usa el idioma del navegador, salvo que elijas inglés o español en Configuración. En el celular el teclado ya trae dictado.",
   faqLengthQ: "¿Hay un límite de largo para una nota?",
   faqLengthA:
     "Sí. Una nota puede tener hasta {max} caracteres. El editor deja de aceptar más texto en ese punto.",

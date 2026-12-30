@@ -3,6 +3,7 @@
 import { useDndMonitor, useDroppable } from "@dnd-kit/core";
 import {
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   FileText,
   Folder,
@@ -38,6 +39,7 @@ import {
 } from "@/domain/notes";
 import { accountAvatarInitial } from "@/lib/account-avatar";
 import { cn } from "@/lib/cn";
+import type { DictationLanguagePreference } from "@/lib/speech-dictation";
 import { useI18n } from "@/lib/use-i18n";
 import { useNotesStore } from "@/store/notes-store";
 
@@ -265,12 +267,15 @@ function SettingsMenu() {
   const toggleTheme = useNotesStore((state) => state.toggleTheme);
   const rememberLastNote = useNotesStore((state) => state.rememberLastNote);
   const setRememberLastNote = useNotesStore((state) => state.setRememberLastNote);
+  const dictationLanguage = useNotesStore((state) => state.dictationLanguage);
+  const setDictationLanguage = useNotesStore((state) => state.setDictationLanguage);
   const user = useNotesStore((state) => state.user);
   const isAdmin = useNotesStore((state) => state.isAdmin);
   const authBusy = useNotesStore((state) => state.authBusy);
   const signOut = useNotesStore((state) => state.signOut);
   const [open, setOpen] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
+  const [dictationOpen, setDictationOpen] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const signOutBackRef = useRef<HTMLButtonElement>(null);
@@ -278,6 +283,13 @@ function SettingsMenu() {
   function closeMenu() {
     setOpen(false);
     setConfirmSignOut(false);
+    setDictationOpen(false);
+  }
+
+  function dictationLanguageLabel(preference: DictationLanguagePreference) {
+    if (preference === "es") return t("languageSpanish");
+    if (preference === "en") return t("languageEnglish");
+    return t("dictationLanguageBrowser");
   }
 
   useEffect(() => {
@@ -291,6 +303,10 @@ function SettingsMenu() {
         setConfirmSignOut(false);
         return;
       }
+      if (dictationOpen) {
+        setDictationOpen(false);
+        return;
+      }
       closeMenu();
     }
     document.addEventListener("mousedown", handlePointer);
@@ -299,7 +315,7 @@ function SettingsMenu() {
       document.removeEventListener("mousedown", handlePointer);
       document.removeEventListener("keydown", handleKey);
     };
-  }, [open, confirmSignOut]);
+  }, [open, confirmSignOut, dictationOpen]);
 
   useEffect(() => {
     if (confirmSignOut) signOutBackRef.current?.focus();
@@ -322,7 +338,7 @@ function SettingsMenu() {
       </button>
 
       {open && (
-        <div className="absolute bottom-[calc(100%+8px)] right-0 z-20 w-56 overflow-hidden rounded-xl border border-line bg-surface p-1.5 shadow-xl">
+        <div className="absolute bottom-[calc(100%+8px)] right-0 z-20 w-60 overflow-hidden rounded-xl border border-line bg-surface p-1.5 shadow-xl">
           {confirmSignOut && user ? (
             <div
               className="animate-pop-in px-1 py-0.5"
@@ -381,6 +397,56 @@ function SettingsMenu() {
                   {t("signOutBack")}
                 </button>
               </div>
+            </div>
+          ) : dictationOpen ? (
+            <div className="animate-fade-in" role="group" aria-label={t("chooseDictationLanguage")}>
+              <div className="flex items-center gap-1 px-0.5 pb-1">
+                <button
+                  type="button"
+                  onClick={() => setDictationOpen(false)}
+                  aria-label={t("signOutBackToSettings")}
+                  title={t("signOutBackToSettings")}
+                  className="focus-ring flex size-7 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-hover hover:text-ink"
+                >
+                  <ChevronLeft className="size-3.5" strokeWidth={2} aria-hidden="true" />
+                </button>
+                <p className="min-w-0 truncate text-xs font-semibold text-ink">
+                  {t("dictationLanguageMenu")}
+                </p>
+              </div>
+              {(
+                [
+                  ["browser", "dictationLanguageBrowser"],
+                  ["en", "languageEnglish"],
+                  ["es", "languageSpanish"],
+                ] as const
+              ).map(([value, labelKey]) => {
+                const selected = dictationLanguage === value;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => {
+                      setDictationLanguage(value);
+                      setDictationOpen(false);
+                    }}
+                    className={cn(
+                      "focus-ring flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs transition-colors",
+                      selected
+                        ? "bg-accent-soft text-ink"
+                        : "text-ink-soft hover:bg-hover hover:text-ink",
+                    )}
+                  >
+                    <span>{t(labelKey)}</span>
+                    {selected ? (
+                      <span
+                        aria-hidden="true"
+                        className="size-1.5 rounded-full bg-accent"
+                      />
+                    ) : null}
+                  </button>
+                );
+              })}
             </div>
           ) : (
             <div className="animate-fade-in">
@@ -448,12 +514,29 @@ function SettingsMenu() {
                   {locale === "es" ? t("languageSpanish") : t("languageEnglish")}
                 </span>
               </button>
+              <button
+                type="button"
+                onClick={() => setDictationOpen(true)}
+                className="focus-ring flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs text-ink-soft transition-colors hover:bg-hover hover:text-ink"
+              >
+                <span>{t("dictation")}</span>
+                <span className="max-w-[7.5rem] truncate text-[11px] text-muted">
+                  {dictationLanguageLabel(dictationLanguage)}
+                </span>
+              </button>
               <Link
                 href="/faq"
                 onClick={() => closeMenu()}
                 className="focus-ring flex w-full items-center rounded-lg px-2.5 py-2 text-left text-xs text-ink-soft transition-colors hover:bg-hover hover:text-ink"
               >
                 {t("faqTitle")}
+              </Link>
+              <Link
+                href="/policies"
+                onClick={() => closeMenu()}
+                className="focus-ring flex w-full items-center rounded-lg px-2.5 py-2 text-left text-xs text-ink-soft transition-colors hover:bg-hover hover:text-ink"
+              >
+                {t("privacyPolicies")}
               </Link>
               {isAdmin ? (
                 <>

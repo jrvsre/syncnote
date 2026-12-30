@@ -93,21 +93,24 @@ Notes:
 | Layer | What to cover |
 | --- | --- |
 | `src/domain/notes.ts` | Limits (`NOTE_LIMITS`), validators (`validateCreateFolder`, `validateNewNote`, `validateMoveNote`, `validateMoveFolder`, `validateFolderName`), transitions (`moveNoteInList`, `applyFolderDeletion`, `applyFolderMove`), trash (`isTrashExpired`), and queries (`getFolderPath`, `deriveNoteTitle`, etc.) including edge cases and invalid inputs, and `planGuestMerge`. |
-| `src/domain/formatting.ts` | `normalizeMarks`, `parseStoredMarks`, `toggleMark`, `clearMarksInRange`, `getActiveMarkTypes`, `getMarkTypesAtOffset`, `applyMarksForEdit` (including explicit caret inheritance), `reconcileMarksAfterTextChange`, `diffTextEdit`, `buildTextSegments`, `sliceMarks`, paragraph indentation (`indentParagraphs`, `outdentParagraphs`), bulleted lists (`toggleParagraphBullets`, continue/remove the bullet), and `marks` limits, including out-of-range ranges, overlaps, splits, and paste without inheritance. |
+| `src/domain/formatting.ts` | `normalizeMarks`, `parseStoredMarks`, `toggleMark`, `clearMarksInRange`, `getActiveMarkTypes`, `getMarkTypesAtOffset`, `applyMarksForEdit` (including explicit caret inheritance), `reconcileMarksAfterTextChange`, `diffTextEdit`, `buildTextSegments`, `sliceMarks`, paragraph indentation (`indentParagraphs`, `outdentParagraphs`), bulleted lists (`toggleParagraphBullets`, continue/remove the bullet), checklists (`toggleParagraphChecklists`, `toggleParagraphChecklistChecked`, continue/remove the box), and `marks` limits, including out-of-range ranges, overlaps, splits, and paste without inheritance. |
 | `src/lib/clipboard-formatting.ts` | Serialize marks to semantic HTML, read code/bold/italic/underline/highlight from Slack HTML (including `c-mrkdwn__code` and `data-stringify-type`), clipboard markdown, code backticks in plain text, line breaks, and the plain-text fallback. |
 | `src/lib/account-avatar.ts` | Single initial from the name or the email. |
 | `src/domain/email-domain.ts` | Email domains allowed when creating an account. |
 | `src/domain/account-activity.ts` | 12-month inactivity from `lastActiveAt`. |
 | `src/data/account-activity.ts` | `lastActiveAt` in `accountProfiles` and note deletion after 12 months. |
 | `src/data/LocalGuestRepository.ts` | Persistence across instances, duplicated rule validation with `DomainRuleError`, corrupt/missing storage, older notes without `marks`, `dump` / `bulkInsert` / `clear`. Shares the contract suite. |
-| `src/data/FirebaseRepository.ts` | Contract suite + account quota (20 folders, 100 notes in total, 100 in the trash), `loadLibrary`, `saveNotePlacements`, write serialization, batch rollback when deleting a folder, document shape (including `marks` as ranges), older notes without `marks`, corrupt `marks`, corrupt documents, `importGuestSnapshot` (atomic success with `marks`, failure with no effects, prior validation), and `subscribeLibrary`. |
+| `src/data/FirebaseRepository.ts` | Contract suite + account quota (20 folders, 100 notes in total, 100 in the trash), `loadLibrary`, `saveNotePlacements`, write serialization, batch rollback when deleting a folder, encrypted document shape (no plaintext `content`, `marks`, or folder `name`), older notes without `marks`, corrupt `marks`, corrupt documents, `importGuestSnapshot` (atomic success with `marks`, failure with no effects, prior validation), and `subscribeLibrary`. |
+| `src/domain/vault.ts` | Vault passphrase strength and recovery-key format/normalization. |
+| `src/data/vault-crypto.ts` | Note encrypt/decrypt round-trip, AAD binding, and wrapping the vault key with a passphrase or recovery key. |
+| `src/data/firestore-vault.ts` | Vault setup, device-key reopen, passphrase unlock, and recovery-key unlock. |
 | `src/lib/i18n.ts` | English/Spanish dictionary, interpolation, and initial language from the saved preference or the browser |
 | `src/lib/site-metadata.ts` | Public site name, title, description, and URL |
 | `src/app/manifest.ts` | Installable manifest: name, `display`, and 192 and 512 icons |
 | `src/lib/device.ts` | Phone detection for the undo/redo buttons |
-| `src/lib/speech-dictation.ts` | Browser language for dictation, transcript spacing, recognition errors, start/stop, and restart after silence |
+| `src/lib/speech-dictation.ts` | Browser language for dictation, English/Spanish override, transcript spacing, recognition errors, start/stop, restart after silence, and the Ctrl+Alt+X shortcut |
 | `src/data/MemoryFirestoreDriver.ts` | Test infrastructure: not tested in isolation; it mirrors `list`/`set`/`delete`/atomic `commit` and simulated failures. |
-| `src/store/notes-store.ts` | Hydration, ephemeral draft (empty drafts are not persisted), optimistic CRUD with rollback, `marks` when materializing/editing/clearing, persisted editor text size, DnD and reorder, persisted theme/sidebar, guest quotas, login/logout, password recovery, email verification (no migration or cloud load until confirmed), account note load, realtime remote changes, batched saves, local→cloud migration (success, failure, cloud with data, and partial upload), auth errors, and opening the auth dialog from limits. |
+| `src/store/notes-store.ts` | Hydration, ephemeral draft (empty drafts are not persisted), optimistic CRUD with rollback, `marks` when materializing/editing/clearing, persisted editor text size, DnD and reorder, persisted theme/sidebar, guest quotas, login/logout, password recovery, email verification (no migration or cloud load until confirmed), vault setup/unlock before cloud notes load, first-visit privacy notice, account note load, realtime remote changes, batched saves, local→cloud migration (success, failure, cloud with data, and partial upload), auth errors, and opening the auth dialog from limits. |
 | `src/data/firebase-app-check.ts` | Without a site key there is no App Check; in production the debug token is ignored; on localhost it is enabled. |
 | `src/app/**` | Route handlers, server actions, or metadata with their own logic (`manifest.ts`). Note rules still live in `domain`. |
 
@@ -144,6 +147,8 @@ Current scenarios:
 - Create a folder and keep the “Outside folders” section visible.
 - Move a note into a folder and move it back out.
 - Send a note to the trash and restore it.
+- Choose a dictation language in Settings and keep it after reload.
+- Show the welcome notice once, then open Policies from Settings.
 
 `npm run test:smoke` starts `next start`. Run `npm run build` first.
 The `.github/workflows/smoke.yml` workflow runs every day at 03:00

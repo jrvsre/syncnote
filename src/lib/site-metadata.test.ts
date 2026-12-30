@@ -5,6 +5,7 @@ import {
   SITE_NAME,
   SITE_TITLE,
   SITE_URL,
+  SOURCE_REPO_URL,
 } from "./site-metadata";
 
 describe("site metadata", () => {
@@ -13,5 +14,6 @@ describe("site metadata", () => {
     expect(SITE_TITLE.startsWith("SyncNote")).toBe(true);
     expect(SITE_DESCRIPTION).toMatch(/notepad/i);
     expect(SITE_URL).toBe("https://syncnote-live.vercel.app");
+    expect(SOURCE_REPO_URL).toBe("https://github.com/jrvsre/syncnote");
   });
 });

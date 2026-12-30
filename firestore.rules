@@ -28,12 +28,19 @@ service cloud.firestore {
       return value is string && value.size() > 0 && value.size() <= 40;
     }
 
+    function isValidCiphertext(value, maxSize) {
+      return value is string
+        && value.size() > 3
+        && value.size() <= maxSize
+        && value.matches('^v1\\..+');
+    }
+
+    // Folder names are encrypted on the client. Rules only see ciphertext.
     function isValidFolder(data) {
-      return data.keys().hasOnly(['name', 'parentId', 'depth', 'createdAt', 'deletedAt'])
-        && data.keys().hasAll(['name', 'parentId', 'depth', 'createdAt'])
-        && data.name is string
-        && data.name.size() > 0
-        && data.name.size() <= 80
+      return data.keys().hasOnly(['enc', 'ciphertext', 'parentId', 'depth', 'createdAt', 'deletedAt'])
+        && data.keys().hasAll(['enc', 'ciphertext', 'parentId', 'depth', 'createdAt'])
+        && data.enc == 1
+        && isValidCiphertext(data.ciphertext, 4000)
         && (data.parentId == null
           || (data.parentId is string && data.parentId.size() > 0))
         && data.depth is int
@@ -45,27 +52,15 @@ service cloud.firestore {
           || isValidTimestamp(data.deletedAt));
     }
 
-    function isValidNoteContent(content) {
-      return content is string
-        && (
-          content.size() <= 20000
-          // Legacy notes already over the cap may shrink, but not grow.
-          || (resource != null
-            && resource.data.content is string
-            && content.size() <= resource.data.content.size())
-        );
-    }
-
+    // Note bodies and marks are encrypted together. The 20,000-character
+    // plaintext cap is enforced in the domain and FirebaseRepository.
     function isValidNote(data) {
-      return data.keys().hasOnly(['folderId', 'content', 'marks', 'position', 'pinned', 'createdAt', 'updatedAt', 'deletedAt'])
-        && data.keys().hasAll(['folderId', 'content', 'marks', 'position', 'createdAt', 'updatedAt'])
+      return data.keys().hasOnly(['folderId', 'enc', 'ciphertext', 'position', 'pinned', 'createdAt', 'updatedAt', 'deletedAt'])
+        && data.keys().hasAll(['folderId', 'enc', 'ciphertext', 'position', 'createdAt', 'updatedAt'])
         && (data.folderId == null
           || (data.folderId is string && data.folderId.size() > 0))
-        && isValidNoteContent(data.content)
-        // Inline formatting is a bounded list of ranges over the plain text,
-        // never HTML. Each mark's shape is validated in FirebaseRepository.
-        && data.marks is list
-        && data.marks.size() <= 2000
+        && data.enc == 1
+        && isValidCiphertext(data.ciphertext, 300000)
         && data.position is int
         && data.position >= 0
         && (!data.keys().hasAny(['pinned']) || data.pinned is bool)
@@ -74,6 +69,32 @@ service cloud.firestore {
         && (!data.keys().hasAny(['deletedAt'])
           || data.deletedAt == null
           || isValidTimestamp(data.deletedAt));
+    }
+
+    function isValidVault(data) {
+      return data.keys().hasOnly([
+          'version', 'kdf', 'hash', 'iterations', 'passphraseSalt',
+          'recoverySalt', 'wrappedWithPassphrase', 'wrappedWithRecovery', 'createdAt'
+        ])
+        && data.keys().hasAll([
+          'version', 'kdf', 'hash', 'iterations', 'passphraseSalt',
+          'recoverySalt', 'wrappedWithPassphrase', 'wrappedWithRecovery', 'createdAt'
+        ])
+        && data.version == 1
+        && data.kdf == 'PBKDF2'
+        && data.hash == 'SHA-256'
+        && data.iterations is int
+        && data.iterations >= 1000
+        && data.iterations <= 2000000
+        && data.passphraseSalt is string
+        && data.passphraseSalt.size() > 0
+        && data.passphraseSalt.size() <= 128
+        && data.recoverySalt is string
+        && data.recoverySalt.size() > 0
+        && data.recoverySalt.size() <= 128
+        && isValidCiphertext(data.wrappedWithPassphrase, 512)
+        && isValidCiphertext(data.wrappedWithRecovery, 512)
+        && isValidTimestamp(data.createdAt);
     }
 
     match /admins/{userId} {
@@ -140,6 +161,17 @@ service cloud.firestore {
         && request.resource.data.senderEmail == resource.data.senderEmail
         && request.resource.data.senderUid == resource.data.senderUid;
       allow delete: if isAdmin();
+    }
+
+    // Wrapped vault keys. Only the owner can read or write them. Admins
+    // cannot read this document; even the owner cannot decrypt notes from it
+    // without the passphrase or recovery key.
+    match /users/{userId}/vault/{docId} {
+      allow read: if isVerifiedOwner(userId);
+      allow create, update: if isVerifiedOwner(userId)
+        && docId == 'main'
+        && isValidVault(request.resource.data);
+      allow delete: if isVerifiedOwner(userId) || isAdmin();
     }
 
     // Notes and folders live in per-user subcollections; the document id is

@@ -16,10 +16,13 @@ import {
   outdentParagraphs,
   paragraphIndexesInRange,
   paragraphBulletsActive,
+  paragraphChecklistsActive,
   removeParagraphPrefixOnBackspace,
   toggleMark,
   sliceMarks,
   toggleParagraphBullets,
+  toggleParagraphChecklists,
+  toggleParagraphChecklistChecked,
 } from "./formatting";
 import type { TextMark } from "./formatting";
 
@@ -491,7 +494,100 @@ describe("paragraph bullets and indent", () => {
     expect(hasSubstantiveNoteText("• \n• ")).toBe(false);
     expect(hasSubstantiveNoteText("\t")).toBe(false);
     expect(hasSubstantiveNoteText("\t• ")).toBe(false);
+    expect(hasSubstantiveNoteText("☐ ")).toBe(false);
+    expect(hasSubstantiveNoteText("☑ ")).toBe(false);
+    expect(hasSubstantiveNoteText("\t☐ ")).toBe(false);
     expect(hasSubstantiveNoteText("• note")).toBe(true);
+    expect(hasSubstantiveNoteText("☐ note")).toBe(true);
     expect(hasSubstantiveNoteText("\tnote")).toBe(true);
+  });
+});
+
+describe("paragraph checklists", () => {
+  it("adds a checklist to the caret paragraph and to each selected paragraph", () => {
+    const caret = toggleParagraphChecklists("one\ntwo", [], 1, 1);
+    expect(caret.content).toBe("☐ one\ntwo");
+    expect(caret.active).toBe(true);
+
+    const both = toggleParagraphChecklists("one\ntwo", [], 0, 7);
+    expect(both.content).toBe("☐ one\n☐ two");
+    expect(paragraphChecklistsActive(both.content, 0, both.content.length)).toBe(
+      true,
+    );
+  });
+
+  it("does not let one box cover two paragraphs", () => {
+    const result = toggleParagraphChecklists("alpha\nbeta", [], 0, 10);
+    expect(result.content.startsWith("☐ alpha\n☐ beta")).toBe(true);
+    expect(result.content.includes("☐ alpha\nbeta")).toBe(false);
+  });
+
+  it("removes the boxes when every affected paragraph is already a checklist", () => {
+    const result = toggleParagraphChecklists("☐ one\n☑ two", [], 0, 11);
+    expect(result.content).toBe("one\ntwo");
+    expect(result.active).toBe(false);
+  });
+
+  it("checks a mixed selection instead of clearing the paragraphs that already have a box", () => {
+    const result = toggleParagraphChecklists("☐ one\ntwo", [], 0, 9);
+    expect(result.content).toBe("☐ one\n☐ two");
+  });
+
+  it("keeps inline marks on the paragraph text when the box is inserted", () => {
+    const result = toggleParagraphChecklists("note", [mark("bold", 0, 4)], 0, 4);
+    expect(result.content).toBe("☐ note");
+    expect(result.marks).toEqual([mark("bold", 2, 6)]);
+  });
+
+  it("replaces a bullet with a checklist and a checklist with a bullet", () => {
+    const checked = toggleParagraphChecklists("• note", [], 0, 6);
+    expect(checked.content).toBe("☐ note");
+    const bulleted = toggleParagraphBullets(checked.content, [], 0, 6);
+    expect(bulleted.content).toBe("• note");
+  });
+
+  it("toggles the checked prefix without moving the paragraph text", () => {
+    const checked = toggleParagraphChecklistChecked("☐ milk", [], 0);
+    expect(checked?.content).toBe("☑ milk");
+    expect(checked?.active).toBe(true);
+
+    const unchecked = toggleParagraphChecklistChecked("☑ milk", [], 2);
+    expect(unchecked?.content).toBe("☐ milk");
+    expect(toggleParagraphChecklistChecked("milk", [], 0)).toBeNull();
+  });
+
+  it("continues a checked item as an unchecked checklist and exits from an empty box", () => {
+    const continued = continueParagraphPrefixOnEnter("☑ milk", [], 6);
+    expect(continued?.content).toBe("☑ milk\n☐ ");
+    expect(continued?.start).toBe("☑ milk\n☐ ".length);
+
+    const exited = continueParagraphPrefixOnEnter("☑ milk\n☐ ", [], 9);
+    expect(exited?.content).toBe("☑ milk\n");
+    expect(exited?.active).toBe(false);
+  });
+
+  it("removes the box when backspacing right after it", () => {
+    const result = removeParagraphPrefixOnBackspace("☐ note", [], 2);
+    expect(result?.content).toBe("note");
+    expect(result?.start).toBe(0);
+    expect(removeParagraphPrefixOnBackspace("☐ note", [], 3)).toBeNull();
+  });
+
+  it("keeps indent when toggling checklists and inserts the box after the tabs", () => {
+    const indented = indentParagraphs("note", [], 0, 4);
+    const checked = toggleParagraphChecklists(
+      indented.content,
+      [],
+      0,
+      indented.content.length,
+    );
+    expect(checked.content).toBe("\t☐ note");
+    const cleared = toggleParagraphChecklists(
+      checked.content,
+      [],
+      0,
+      checked.content.length,
+    );
+    expect(cleared.content).toBe("\tnote");
   });
 });

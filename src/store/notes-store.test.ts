@@ -14,7 +14,10 @@ import { FirestoreAccountActivity } from "@/data/account-activity";
 import type { AnalyticsEvent } from "@/data/analytics";
 import type { AuthService, AuthUser } from "@/data/auth-service";
 import type { NotesBackend } from "@/data/backend";
+import { MemoryDeviceVaultStore } from "@/data/device-vault-store";
 import { FirebaseRepository } from "@/data/FirebaseRepository";
+import { FirestoreVaultService } from "@/data/firestore-vault";
+import { getTestNoteCipher } from "@/data/test-cipher";
 import {
   GUEST_STORAGE_KEY,
   LocalGuestRepository,
@@ -26,6 +29,7 @@ import { getNotesInFolder, NOTE_LIMITS } from "@/domain/notes";
 import type { Folder, Note } from "@/domain/notes";
 import {
   configureNotesBackend,
+  DICTATION_LANGUAGE_STORAGE_KEY,
   EDITOR_TEXT_SIZE_STORAGE_KEY,
   SIDEBAR_STORAGE_KEY,
   LAST_NOTE_STORAGE_KEY,
@@ -212,19 +216,33 @@ interface TestBackend {
   driver: MemoryFirestoreDriver;
   guestRepo: LocalGuestRepository;
   cloudFor(userId: string): FirebaseRepository;
+  vault?: FirestoreVaultService;
+  device?: MemoryDeviceVaultStore;
 }
 
 let ctx: TestBackend;
 
-function createTestBackend(): TestBackend {
+async function createTestBackend(options?: {
+  withVault?: boolean;
+}): Promise<TestBackend> {
   const guestRepo = new LocalGuestRepository(storage);
   const driver = new MemoryFirestoreDriver();
   const auth = createFakeAuth();
+  const cipher = await getTestNoteCipher();
+  const device = options?.withVault ? new MemoryDeviceVaultStore() : undefined;
+  const vault =
+    options?.withVault && device
+      ? new FirestoreVaultService(driver, device, {
+          iterations: 1000,
+          now: () => "2026-01-01T10:00:00.000Z",
+        })
+      : undefined;
   let tick = 0;
   let idCounter = 0;
 
   function cloudFor(userId: string) {
     return new FirebaseRepository(userId, driver, {
+      cipher: vault?.isOpen() ? vault.requireCipher() : cipher,
       now: () =>
         `2026-01-01T10:00:${String(Math.min(tick++, 59)).padStart(2, "0")}.000Z`,
       newId: () => `cloud-${userId}-${++idCounter}`,
@@ -236,9 +254,10 @@ function createTestBackend(): TestBackend {
     getGuestRepository: () => guestRepo,
     createCloudRepository: (userId) => cloudFor(userId),
     accountActivity: new FirestoreAccountActivity(driver),
+    vault,
   };
 
-  return { backend, auth, driver, guestRepo, cloudFor };
+  return { backend, auth, driver, guestRepo, cloudFor, vault, device };
 }
 
 function resetStoreState() {
@@ -252,6 +271,7 @@ function resetStoreState() {
     expandedFolderIds: {},
     sidebarOpen: true,
     theme: "light",
+    dictationLanguage: "browser",
     editorTextSize: "md",
     rememberLastNote: false,
     upgradeModal: null,
@@ -266,17 +286,23 @@ function resetStoreState() {
     authBusy: false,
     guestNotesPending: false,
     guestMergePromptOpen: false,
+    privacyNoticeOpen: false,
+    vaultMode: null,
+    vaultBusy: false,
+    vaultError: null,
+    vaultRecoveryKey: null,
   });
 }
 
 async function freshStore(
   initialUser: (Omit<AuthUser, "emailVerified"> & { emailVerified?: boolean }) | null = null,
+  options?: { withVault?: boolean },
 ) {
   installBrowserStubs();
   dataset.theme = "light";
   style.colorScheme = "light";
   storage.clear();
-  ctx = createTestBackend();
+  ctx = await createTestBackend(options);
   if (initialUser) {
     ctx.auth.setUser({
       ...initialUser,
@@ -336,6 +362,10 @@ describe("ephemeral draft lifecycle (FAB +)", () => {
 
     useNotesStore.getState().updateDraftContent("\t");
     expect(useNotesStore.getState().draft?.content).toBe("\t");
+    expect(useNotesStore.getState().notes).toHaveLength(0);
+
+    useNotesStore.getState().updateDraftContent("☐ ");
+    expect(useNotesStore.getState().draft?.content).toBe("☐ ");
     expect(useNotesStore.getState().notes).toHaveLength(0);
   });
 
@@ -728,6 +758,23 @@ describe("inline formatting and editor text size", () => {
     await useNotesStore.getState().hydrate();
     expect(useNotesStore.getState().editorTextSize).toBe("md");
   });
+
+  it("persists and restores the dictation language preference", async () => {
+    expect(useNotesStore.getState().dictationLanguage).toBe("browser");
+
+    useNotesStore.getState().setDictationLanguage("es");
+    expect(useNotesStore.getState().dictationLanguage).toBe("es");
+    expect(storage.getItem(DICTATION_LANGUAGE_STORAGE_KEY)).toBe("es");
+
+    resetStoreState();
+    await useNotesStore.getState().hydrate();
+    expect(useNotesStore.getState().dictationLanguage).toBe("es");
+
+    storage.setItem(DICTATION_LANGUAGE_STORAGE_KEY, "fr");
+    resetStoreState();
+    await useNotesStore.getState().hydrate();
+    expect(useNotesStore.getState().dictationLanguage).toBe("browser");
+  });
 });
 
 describe("cloud accounts and guest migration", () => {
@@ -950,7 +997,13 @@ describe("cloud accounts and guest migration", () => {
 
     await useNotesStore.getState().flushPendingSaves();
     expect(write).toHaveBeenCalledTimes(1);
-    expect(ctx.driver.dump("users/user-batch/notes")[note.id]?.content).toBe("ABCD");
+    expect(
+      (await ctx.cloudFor("user-batch").getNotes()).find((item) => item.id === note.id)
+        ?.content,
+    ).toBe("ABCD");
+    expect(JSON.stringify(ctx.driver.dump("users/user-batch/notes")[note.id])).not.toContain(
+      "ABCD",
+    );
   });
 
   it("keeps pending edits when moving, deleting, or signing out", async () => {
@@ -963,15 +1016,26 @@ describe("cloud accounts and guest migration", () => {
 
     useNotesStore.getState().updateNoteContent(first.id, "One edited");
     await useNotesStore.getState().moveNote(first.id, folderId);
-    expect(stored()[first.id]).toMatchObject({ content: "One edited", folderId });
+    expect(stored()[first.id]).toMatchObject({ enc: 1, folderId });
+    expect(
+      (await ctx.cloudFor("user-flush").getNotes()).find((item) => item.id === first.id)
+        ?.content,
+    ).toBe("One edited");
 
     useNotesStore.getState().updateNoteContent(first.id, "One final");
     await useNotesStore.getState().deleteNote(first.id);
-    expect(stored()[first.id]?.content).toBe("One final");
+    expect(
+      (await ctx.cloudFor("user-flush").getTrashedNotes()).find(
+        (item) => item.id === first.id,
+      )?.content,
+    ).toBe("One final");
 
     useNotesStore.getState().updateNoteContent(second.id, "Two edited");
     await useNotesStore.getState().signOut();
-    expect(stored()[second.id]?.content).toBe("Two edited");
+    expect(
+      (await ctx.cloudFor("user-flush").getNotes()).find((item) => item.id === second.id)
+        ?.content,
+    ).toBe("Two edited");
   });
 
   it("rolls back a failed grouped save to the last saved content", async () => {
@@ -1005,7 +1069,10 @@ describe("cloud accounts and guest migration", () => {
     await useNotesStore.getState().flushPendingSaves();
 
     expect(useNotesStore.getState().notes[0]?.content).toBe("After");
-    expect(ctx.driver.dump("users/user-reload/notes")[note.id]?.content).toBe("After");
+    expect(
+      (await ctx.cloudFor("user-reload").getNotes()).find((item) => item.id === note.id)
+        ?.content,
+    ).toBe("After");
     expect(ctx.backend.pendingEdits.list("user-reload")).toEqual([]);
   });
 
@@ -1342,5 +1409,91 @@ describe("home, last note, pin, and content cap", () => {
       .getState()
       .updateNoteContent(note.id, "x".repeat(20_050));
     expect(useNotesStore.getState().notes[0]?.content).toHaveLength(20_000);
+  });
+});
+
+describe("encrypted note vault", () => {
+  it("keeps a verified account locked until the vault is created", async () => {
+    await freshStore(
+      { uid: "vault-uid", email: "vault@example.com", displayName: "Vault" },
+      { withVault: true },
+    );
+
+    expect(useNotesStore.getState().authStatus).toBe("locked");
+    expect(useNotesStore.getState().vaultMode).toBe("setup");
+    expect(useNotesStore.getState().notes).toEqual([]);
+
+    await useNotesStore.getState().startVaultSetup("secret12", "secret12");
+    const recoveryKey = useNotesStore.getState().vaultRecoveryKey;
+    expect(recoveryKey).toBeTruthy();
+    expect(ctx.driver.dump("users/vault-uid/vault")).toEqual({});
+
+    await useNotesStore.getState().confirmVaultRecovery();
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().authStatus).toBe("authenticated");
+    });
+
+    typeNewNote("Hidden body");
+    await vi.waitFor(() => {
+      expect(Object.keys(ctx.driver.dump("users/vault-uid/notes"))).toHaveLength(1);
+    });
+    const stored = Object.values(ctx.driver.dump("users/vault-uid/notes"))[0];
+    expect(stored).toMatchObject({ enc: 1 });
+    expect(JSON.stringify(stored)).not.toContain("Hidden body");
+  });
+
+  it("unlocks an existing vault with the passphrase", async () => {
+    await freshStore(
+      { uid: "vault-uid", email: "vault@example.com", displayName: "Vault" },
+      { withVault: true },
+    );
+    await useNotesStore.getState().startVaultSetup("secret12", "secret12");
+    await useNotesStore.getState().confirmVaultRecovery();
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().authStatus).toBe("authenticated");
+    });
+    typeNewNote("Keep me");
+    await vi.waitFor(() => {
+      expect(Object.keys(ctx.driver.dump("users/vault-uid/notes"))).toHaveLength(1);
+    });
+
+    await ctx.device?.clear("vault-uid");
+    ctx.vault?.lock();
+    await useNotesStore.getState().signOut();
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().authStatus).toBe("guest");
+    });
+
+    ctx.auth.setUser({
+      uid: "vault-uid",
+      email: "vault@example.com",
+      displayName: "Vault",
+      emailVerified: true,
+    });
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().authStatus).toBe("locked");
+      expect(useNotesStore.getState().vaultMode).toBe("unlock");
+    });
+
+    await useNotesStore.getState().unlockVault("secret12");
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().authStatus).toBe("authenticated");
+    });
+    expect(useNotesStore.getState().notes.map((note) => note.content)).toEqual([
+      "Keep me",
+    ]);
+  });
+});
+
+describe("privacy notice", () => {
+  it("opens on the first visit and stays closed after it is dismissed", async () => {
+    expect(useNotesStore.getState().privacyNoticeOpen).toBe(true);
+    useNotesStore.getState().dismissPrivacyNotice();
+    expect(useNotesStore.getState().privacyNoticeOpen).toBe(false);
+    expect(storage.getItem("mynotes:privacy-notice-seen")).toBe("true");
+
+    resetStoreState();
+    await useNotesStore.getState().hydrate();
+    expect(useNotesStore.getState().privacyNoticeOpen).toBe(false);
   });
 });

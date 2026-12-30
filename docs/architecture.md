@@ -107,13 +107,14 @@ Implementations:
   - Per-user data in `users/{uid}/folders/{folderId}` and
     `users/{uid}/notes/{noteId}`; the document id is the entity id and
     is not duplicated in the fields.
-  - `folders`: `name`, `parentId`, `depth`, `createdAt`, and, if in the trash, `deletedAt`.
-  - `notes`: `folderId`, `content`, `marks`, `position`, `pinned`, `createdAt`, `updatedAt`, and, if in the trash, `deletedAt`.
-    `content` is plain text capped at 20,000 characters; `marks` is a bounded list (≤ 2000) of ranges
+  - `folders`: `enc`, `ciphertext` (encrypted name), `parentId`, `depth`, `createdAt`, and, if in the trash, `deletedAt`.
+  - `notes`: `folderId`, `enc`, `ciphertext` (encrypted body and marks), `position`, `pinned`, `createdAt`, `updatedAt`, and, if in the trash, `deletedAt`.
+    After decryption, `content` is plain text capped at 20,000 characters; `marks` is a bounded list (≤ 2000) of ranges
     `{ type, start, end }` over `content`, never HTML. Older notes without
     `marks` are read with `marks: []`; `parseStoredMarks` rejects ranges
     that are corrupt or outside the text. Older notes without `pinned` are
-    read as unpinned.
+    read as unpinned. Legacy plaintext documents are encrypted on the next
+    successful library load. Wrapped vault keys live in `users/{uid}/vault/main`.
   - Revalidates domain rules with `isGuest: false`: 20 folders, 100
     notes in total, 100 notes in the trash, max depth 5, name ≤ 80, and
     note body ≤ 20,000 characters.
@@ -147,8 +148,11 @@ Implementations:
 They restrict read/write to the owner
 (`request.auth.uid == userId`) with a verified email
 (`request.auth.token.email_verified`), require allowed fields (`keys().hasOnly`),
-types, lengths (including a 20,000-character note body), optional `pinned`,
+types, encrypted `ciphertext` shapes, optional `pinned`,
 `depth` 1–5, timestamps, and immutable `createdAt` on updates.
+The 20,000-character note cap is enforced after decryption in the domain
+and `FirebaseRepository`. Vault documents can be read and written only by
+the owner.
 Depth and capacity limits are validated in `FirebaseRepository`
 (and in the domain) as an application layer, with no counts in the rules.
 Inactivity is measured with `accountProfiles/{uid}.lastActiveAt`. The old `meta` and `activity` subcollections can only be read and deleted, so they can be cleaned up.
@@ -165,6 +169,12 @@ verified email; the rules use `exists()` only for that check. The
 - Firebase Auth with **Google** (popup on desktop, redirect on mobile with
   fallback if the popup is blocked) and **email/password** (sign-in, sign-up, and
   password recovery). Magic link is not used because of Spark plan limits.
+- After the email is verified, a signed-in account must create or unlock a
+  client-side vault before cloud notes load (`authStatus: "locked"`). The
+  vault passphrase is independent of Google or password sign-in. A recovery
+  key is shown once. The unwrapped vault key may stay on this device in
+  IndexedDB so a returning session on the same browser does not ask again.
+  Guest notes stay in the browser and are not encrypted in the cloud.
 - On `syncnote-live.vercel.app`, Firebase uses that host as `authDomain` so
   Google shows that domain when choosing the account. `/__/auth/*` is forwarded
   to `syncnote-c4ae5.firebaseapp.com` (ADR 0029). The service worker does not
@@ -185,10 +195,10 @@ verified email; the rules use `exists()` only for that check. The
   same menu: the option list is replaced by the message, with Back,
   the X, and a click outside to cancel.
 - The store keeps `user`, `authStatus` (`initializing | guest |
-  unverified | authenticated`), and the auth dialog state. The
+  unverified | locked | authenticated`), and the auth dialog state. The
   active repository is chosen from the session: `LocalGuestRepository` with no
-  user or with an unverified email, `FirebaseRepository(uid)` when the
-  email is already verified.
+  user or with an unverified email, and `FirebaseRepository(uid)` after the
+  email is verified and the note vault is unlocked.
 - When the user changes (login, logout, account switch) or when an
   unverified email becomes verified, a session epoch is incremented,
   stale loads are discarded, the previous listener is cut, and
@@ -222,10 +232,12 @@ Local storage keys (do not break without a migration):
 | `mynotes:sidebar` | Sidebar open/collapsed preference |
 | `mynotes:editor-text-size` | Editor text size (`sm` \| `md` \| `lg`) |
 | `mynotes:language` | Interface language (`en` \| `es`). If there is no value, the browser language is used and, if it is neither Spanish nor English, `en` |
+| `mynotes:dictation-language` | Dictation language (`browser` \| `en` \| `es`). Default `browser` follows the browser speech language |
 | `mynotes:remember-last-note` | When `true`, opening or reloading the site reopens the last note |
 | `mynotes:last-note-id` | Id of the last selected note, used only when remembering is on |
 | `mynotes:pending-edits:v1` | Account edits that have not reached Firestore yet |
 | `mynotes:retention:v1` | Deduplication of retention events |
+| `mynotes:privacy-notice-seen` | When `true`, the first-visit privacy notice stays closed. Settings can open it again |
 
 ## Key flows
 
@@ -243,7 +255,8 @@ Local storage keys (do not break without a migration):
    “Clear formatting” removes marks from the selected range or, if there is no
    selection, from the whole note. Indentation is per paragraph: `Tab` adds a
    leading `\t` and `Shift+Tab` removes it, without bullets. The format menu adds or
-   removes `• ` on each affected line.
+   removes `• ` or a checklist on each affected line. Clicking a checklist box
+   marks that item done and strikes through the rest of the paragraph.
    Editing, deleting, and pasting reconcile the ranges
    (`src/domain/formatting.ts`); undo/redo belongs to the editor. Optimistic update + `repo.saveNote`; with a session,
    edits are batched (1 s without typing, 3 s max) and saved before
@@ -253,8 +266,10 @@ Local storage keys (do not break without a migration):
    dark). Text size (`sm | md | lg`) is a global UI preference
    persisted in `mynotes:editor-text-size`.
    On a computer, Dictate uses the browser speech API and inserts text at
-   the caret. The recognition language is the browser language, not the
-   interface language (ADR 0033).
+   the caret. Ctrl+Alt+X starts or stops it. The microphone shows a
+   listening state as soon as it starts. The recognition language
+   defaults to the browser language, not the interface language, and
+   Settings can set it to English or Spanish (ADR 0033).
 3. **Drag & drop:** notes and folders can be dragged from anywhere on
    the row. `validateMoveNote` → `moveNoteInList` (pure transition that
    recalculates positions) → save only the notes that changed. Folders
