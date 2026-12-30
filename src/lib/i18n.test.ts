@@ -25,6 +25,24 @@ describe("i18n", () => {
     expect(t("es", "privacyPolicies")).toBe("Políticas");
     expect(t("en", "welcomeTitle")).toBe("A quiet place for your notes");
     expect(t("es", "welcomeTitle")).toBe("Un lugar tranquilo para tus notas");
+    expect(t("en", "toastVaultRecoveryCopied")).toBe(
+      "Recovery key copied to the clipboard.",
+    );
+    expect(t("es", "toastVaultRecoveryCopied")).toBe(
+      "Clave de recuperación copiada al portapapeles.",
+    );
+    expect(t("en", "rememberLastNoteHintOn")).toBe(
+      "If this is on, opening or reloading the site returns you to the last note you had open.",
+    );
+    expect(t("es", "rememberLastNoteHintOff")).toBe(
+      "Si está desactivada, el sitio empieza en la vista de inicio.",
+    );
+    expect(t("en", "policiesSecurityBody")).toContain("The database stores");
+    expect(t("es", "policiesSecurityBody")).toContain("La base de datos guarda");
+    expect(t("en", "policiesSecurityBody")).not.toMatch(/Firestore|Firebase|Vercel/);
+    expect(t("es", "privacyNoticeCanVerifyPassword")).not.toMatch(
+      /Firestore|Firebase|localStorage/,
+    );
   });
 
   it("uses the first supported browser language when nothing is saved", () => {

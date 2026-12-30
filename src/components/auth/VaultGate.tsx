@@ -3,6 +3,7 @@
 import { KeyRound, LoaderCircle, Lock } from "lucide-react";
 import { useId, useState } from "react";
 import type { FormEvent } from "react";
+import { toast } from "sonner";
 
 import { AppLogo } from "@/components/ui/AppLogo";
 import { modalButtonClasses } from "@/components/ui/Modal";
@@ -60,8 +61,9 @@ export function VaultGate() {
     if (!recoveryKey) return;
     try {
       await navigator.clipboard.writeText(recoveryKey);
+      toast.success(t("toastVaultRecoveryCopied"));
     } catch {
-      // Copy is optional; the key stays visible on screen.
+      toast.error(t("toastCopyFail"));
     }
   }
 
