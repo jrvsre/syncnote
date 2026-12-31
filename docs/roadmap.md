@@ -94,6 +94,9 @@ Real accounts, sync, and migration of local data:
 - Accounts: realtime listeners and Firestore offline cache (ADR 0016).
   A change on one device appears on the others without a reload. Without a network, the
   account saves on the device and syncs when the connection returns.
+  A returning signed-in visit paints cached notes first, then refreshes
+  from the server; inactivity and admin checks run after that paint
+  (ADR 0037).
 - Batched edit saves and validations from realtime
   sync (ADR 0024).
 - Retention measurement with Firebase Analytics (ADR 0026).

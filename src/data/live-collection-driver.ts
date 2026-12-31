@@ -79,6 +79,14 @@ export class LiveCollectionDriver implements FirestoreDriver {
     return Array.from(docs, ([id, data]) => ({ id, data }));
   }
 
+  async listFromCache(path: string): Promise<FirestoreDoc[] | null> {
+    const docs = this.live.get(path)?.docs;
+    if (docs) {
+      return Array.from(docs, ([id, data]) => ({ id, data }));
+    }
+    return this.inner.listFromCache?.(path) ?? null;
+  }
+
   get(path: string, id: string): Promise<FirestoreDoc | null> {
     return this.inner.get(path, id);
   }

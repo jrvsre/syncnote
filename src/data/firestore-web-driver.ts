@@ -4,6 +4,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  getDocsFromCache,
   onSnapshot,
   setDoc,
   writeBatch,
@@ -40,6 +41,18 @@ export class WebFirestoreDriver implements FirestoreDriver {
       id: item.id,
       data: item.data(),
     }));
+  }
+
+  async listFromCache(path: string): Promise<FirestoreDoc[] | null> {
+    try {
+      const snapshot = await getDocsFromCache(collection(this.getDb(), path));
+      return snapshot.docs.map((item) => ({
+        id: item.id,
+        data: item.data(),
+      }));
+    } catch {
+      return null;
+    }
   }
 
   async get(path: string, id: string): Promise<FirestoreDoc | null> {

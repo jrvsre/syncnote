@@ -131,6 +131,9 @@ Implementations:
   - `loadLibrary` reads each collection once when the session starts. While
     `subscribeLibrary` is active, `LiveCollectionDriver` serves reads
     from the latest snapshot; without a subscription it uses `getDocs`.
+  - `loadLibraryFromCache` decrypts the last cached library with
+    `getDocsFromCache` and does not purge trash or rewrite legacy
+    documents. An empty cache is not treated as an empty account.
   - `saveNotePlacements` saves several note moves in one batch.
   - With a session, `subscribeLibrary` listens to the user’s collections. The
     store applies remote changes without a reload. If this tab has a
@@ -205,6 +208,13 @@ verified email; the rules use `exists()` only for that check. The
   notes/folders are reloaded from the matching repository. A token refresh for
   the same user and the same verification state is ignored.
   `configureNotesBackend()` lets tests inject a fake backend.
+- After the vault is open, a signed-in load paints cached folders and
+  notes when the local Firestore cache has data, then refreshes from
+  the server and starts realtime sync. If the cache is empty, the
+  first paint waits for the server so guest auto-import can still run.
+  The inactivity check, legacy activity cleanup, and the admin flag
+  run after that paint (ADR 0037). Admin pages wait until the admin
+  check finishes.
 - With an unverified email, `EmailVerificationGate` asks to confirm the
   link, lets the user resend it, or sign out. Guest notes
   stay in the browser.
@@ -213,7 +223,9 @@ verified email; the rules use `exists()` only for that check. The
 
 When the account email is already verified:
 
-1. Its folders and notes are loaded from Firestore.
+1. Its folders and notes are loaded from Firestore. If the local cache
+   already has data, those notes can appear first; an empty cache still
+   waits for the server before migration.
 2. If the cloud is empty and local data exists (`dump()`), it calls
    `importGuestSnapshot()` (atomic batch) keeping the original ids.
 3. Only if the batch succeeded does it run `clear()` on local storage.

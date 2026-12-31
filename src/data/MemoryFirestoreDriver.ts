@@ -44,6 +44,15 @@ export class MemoryFirestoreDriver implements FirestoreDriver {
     }));
   }
 
+  async listFromCache(path: string): Promise<FirestoreDoc[] | null> {
+    const store = this.collections.get(path);
+    if (!store) return [];
+    return Array.from(store.entries()).map(([id, data]) => ({
+      id,
+      data: cloneRecord(data),
+    }));
+  }
+
   async get(path: string, id: string): Promise<FirestoreDoc | null> {
     const data = this.collections.get(path)?.get(id);
     if (!data) return null;

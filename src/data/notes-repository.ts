@@ -70,6 +70,11 @@ export interface CloudNotesRepository extends NotesRepository {
    * removing expired trash.
    */
   loadLibrary?(): Promise<GuestSnapshot>;
+  /**
+   * Decrypts the last cached library without waiting for the server.
+   * Returns null when the cache cannot be read.
+   */
+  loadLibraryFromCache?(): Promise<GuestSnapshot | null>;
   /** Saves folder and position changes of several notes in one atomic write. */
   saveNotePlacements?(
     placements: readonly Pick<Note, "id" | "folderId" | "position">[],

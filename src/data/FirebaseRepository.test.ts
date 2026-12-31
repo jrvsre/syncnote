@@ -260,6 +260,30 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
     list.mockRestore();
   });
 
+  it("reads the cached library without waiting for a server list or purging trash", async () => {
+    const repo = createRepo();
+    await repo.importGuestSnapshot({
+      folders: [folder("f1")],
+      notes: [
+        note("n1", "f1"),
+        note("old", "f1", { deletedAt: "2025-12-01T10:00:00.000Z" }),
+      ],
+    });
+    const list = vi.spyOn(driver, "list");
+    const listFromCache = vi.spyOn(driver, "listFromCache");
+
+    const cached = await repo.loadLibraryFromCache();
+    expect(cached?.folders.map((item) => item.id)).toEqual(["f1"]);
+    expect(cached?.notes.map((item) => item.id).sort()).toEqual(["n1", "old"]);
+    expect(listFromCache).toHaveBeenCalledTimes(2);
+    expect(list).not.toHaveBeenCalled();
+
+    const library = await repo.loadLibrary();
+    expect(library.notes.map((item) => item.id)).toEqual(["n1"]);
+    list.mockRestore();
+    listFromCache.mockRestore();
+  });
+
   it("validates saves against the live snapshot instead of re-reading", async () => {
     const repo = createRepo();
     const created = await repo.saveNote({ content: "Note" });

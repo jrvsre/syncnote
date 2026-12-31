@@ -10,6 +10,7 @@ function silentDriver() {
   let fail: ((error: Error) => void) | undefined;
   const driver: FirestoreDriver = {
     list: vi.fn((path: string) => memory.list(path)),
+    listFromCache: vi.fn((path: string) => memory.listFromCache(path)),
     get: (path, id) => memory.get(path, id),
     set: (path, id, data) => memory.set(path, id, data),
     delete: (path, id) => memory.delete(path, id),
@@ -57,6 +58,22 @@ describe("LiveCollectionDriver", () => {
 
     await live.list("notes");
     expect(driver.list).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the cache from the live snapshot or the inner driver", async () => {
+    const { driver, emit } = silentDriver();
+    const live = new LiveCollectionDriver(driver);
+
+    expect(await live.listFromCache!("notes")).toEqual([]);
+    expect(driver.listFromCache).toHaveBeenCalledTimes(1);
+
+    const stop = live.subscribe!("notes", () => undefined);
+    emit({ docs: [{ id: "a", data: { v: 1 } }], fromCache: true });
+    expect(await live.listFromCache!("notes")).toEqual([
+      { id: "a", data: { v: 1 } },
+    ]);
+    expect(driver.listFromCache).toHaveBeenCalledTimes(1);
+    stop();
   });
 
   it("keeps the snapshot unchanged when a write fails", async () => {

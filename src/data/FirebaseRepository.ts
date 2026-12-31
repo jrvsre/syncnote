@@ -269,6 +269,24 @@ export class FirebaseRepository implements CloudNotesRepository {
     return this.readLibrary();
   }
 
+  /**
+   * Returns the cached library when both collections can be read locally.
+   * Does not purge trash or rewrite legacy documents.
+   */
+  async loadLibraryFromCache(): Promise<GuestSnapshot | null> {
+    if (!this.driver.listFromCache) return null;
+    const [folderDocs, noteDocs] = await Promise.all([
+      this.driver.listFromCache(this.foldersPath),
+      this.driver.listFromCache(this.notesPath),
+    ]);
+    if (!folderDocs || !noteDocs) return null;
+    const folders = await this.parseDocs(folderDocs, (doc) =>
+      this.parseFolder(doc),
+    );
+    const notes = await this.parseDocs(noteDocs, (doc) => this.parseNote(doc));
+    return { folders, notes };
+  }
+
   /** Reads both collections once and drops expired trash. */
   private async readLibrary(now = this.now()): Promise<GuestSnapshot> {
     const [folderDocs, noteDocs] = await Promise.all([

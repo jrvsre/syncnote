@@ -42,6 +42,7 @@ previous one (history is not rewritten).
 - [0034 — Client-side encryption for account notes](0034-client-side-note-encryption.md)
 - [0035 — Paragraph checklists with a clickable box](0035-paragraph-checklists.md)
 - [0036 — Start and cancel cues for desktop dictation](0036-dictation-start-and-cancel-cues.md)
+- [0037 — Paint cached account notes before the server refresh](0037-cache-first-account-load.md)
 
 > Note: ADR 0005 refines the “no rich HTML” rule from earlier ADRs:
 > the body stays plain text and formatting is stored as `marks` ranges,
