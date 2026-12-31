@@ -96,6 +96,7 @@ Notes:
 | `src/domain/formatting.ts` | `normalizeMarks`, `parseStoredMarks`, `toggleMark`, `clearMarksInRange`, `getActiveMarkTypes`, `getMarkTypesAtOffset`, `applyMarksForEdit` (including explicit caret inheritance), `reconcileMarksAfterTextChange`, `diffTextEdit`, `buildTextSegments`, `sliceMarks`, paragraph indentation (`indentParagraphs`, `outdentParagraphs`), bulleted lists (`toggleParagraphBullets`, continue/remove the bullet), checklists (`toggleParagraphChecklists`, `toggleParagraphChecklistChecked`, continue/remove the box), and `marks` limits, including out-of-range ranges, overlaps, splits, and paste without inheritance. |
 | `src/lib/clipboard-formatting.ts` | Serialize marks to semantic HTML, read code/bold/italic/underline/highlight from Slack HTML (including `c-mrkdwn__code` and `data-stringify-type`), clipboard markdown, code backticks in plain text, line breaks, and the plain-text fallback. |
 | `src/lib/account-avatar.ts` | Single initial from the name or the email. |
+| `src/lib/vault-secret-field.ts` | Vault passphrase fields stay out of the browser login password manager. |
 | `src/domain/email-domain.ts` | Email domains allowed when creating an account. |
 | `src/domain/account-activity.ts` | 12-month inactivity from `lastActiveAt`. |
 | `src/data/account-activity.ts` | `lastActiveAt` in `accountProfiles` and note deletion after 12 months. |

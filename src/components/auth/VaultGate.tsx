@@ -7,7 +7,12 @@ import { toast } from "sonner";
 
 import { AppLogo } from "@/components/ui/AppLogo";
 import { modalButtonClasses } from "@/components/ui/Modal";
+import { cn } from "@/lib/cn";
 import { useI18n } from "@/lib/use-i18n";
+import {
+  VAULT_SECRET_FIELD,
+  VAULT_SECRET_FIELD_CLASS,
+} from "@/lib/vault-secret-field";
 import { useNotesStore } from "@/store/notes-store";
 
 export function VaultGate() {
@@ -101,7 +106,11 @@ export function VaultGate() {
           </p>
         )}
 
-        <form className="mt-5 flex flex-col gap-3" onSubmit={handleSubmit}>
+        <form
+          className="mt-5 flex flex-col gap-3"
+          autoComplete="off"
+          onSubmit={handleSubmit}
+        >
           {showingRecovery && recoveryKey ? (
             <>
               <p className="rounded-xl border border-line bg-canvas px-3 py-3 font-mono text-sm tracking-wide">
@@ -129,25 +138,21 @@ export function VaultGate() {
               <label className="text-sm font-medium" htmlFor={passphraseId}>
                 {t("vaultPassphrase")}
               </label>
-              <input
+              <VaultSecretInput
                 id={passphraseId}
-                type="password"
-                autoComplete="new-password"
+                name="vault-passphrase"
                 value={passphrase}
-                onChange={(event) => setPassphrase(event.target.value)}
-                className="focus-ring rounded-lg border border-line bg-canvas px-3 py-2 text-sm"
+                onChange={setPassphrase}
               />
               <p className="text-xs text-muted">{t("vaultPassphraseHint")}</p>
               <label className="text-sm font-medium" htmlFor={confirmId}>
                 {t("vaultPassphraseConfirm")}
               </label>
-              <input
+              <VaultSecretInput
                 id={confirmId}
-                type="password"
-                autoComplete="new-password"
+                name="vault-passphrase-confirm"
                 value={confirm}
-                onChange={(event) => setConfirm(event.target.value)}
-                className="focus-ring rounded-lg border border-line bg-canvas px-3 py-2 text-sm"
+                onChange={setConfirm}
               />
             </>
           ) : useRecovery ? (
@@ -157,8 +162,12 @@ export function VaultGate() {
               </label>
               <input
                 id={recoveryId}
+                name="vault-recovery-key"
                 type="text"
                 autoComplete="off"
+                autoCapitalize="characters"
+                autoCorrect="off"
+                spellCheck={false}
                 value={recoveryInput}
                 onChange={(event) => setRecoveryInput(event.target.value)}
                 className="focus-ring rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-sm"
@@ -169,13 +178,11 @@ export function VaultGate() {
               <label className="text-sm font-medium" htmlFor={passphraseId}>
                 {t("vaultPassphrase")}
               </label>
-              <input
+              <VaultSecretInput
                 id={passphraseId}
-                type="password"
-                autoComplete="current-password"
+                name="vault-passphrase"
                 value={passphrase}
-                onChange={(event) => setPassphrase(event.target.value)}
-                className="focus-ring rounded-lg border border-line bg-canvas px-3 py-2 text-sm"
+                onChange={setPassphrase}
               />
             </>
           )}
@@ -221,5 +228,31 @@ export function VaultGate() {
         </button>
       </div>
     </div>
+  );
+}
+
+function VaultSecretInput({
+  id,
+  name,
+  value,
+  onChange,
+}: {
+  id: string;
+  name: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <input
+      id={id}
+      name={name}
+      {...VAULT_SECRET_FIELD}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      className={cn(
+        VAULT_SECRET_FIELD_CLASS,
+        "focus-ring rounded-lg border border-line bg-canvas px-3 py-2 text-sm",
+      )}
+    />
   );
 }

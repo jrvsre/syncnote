@@ -20,7 +20,7 @@ If something does not fit the table, you are probably mixing layers: see
 | Reusable components without business logic | `src/components/ui/` | `Modal.tsx`, `ConfirmDialog.tsx`, `AppLogo.tsx`, `InfoHint.tsx` |
 | PWA registration and service worker | `src/components/pwa/` and `public/` | `ServiceWorkerRegister.tsx`, `public/sw.js`, `public/icons/` |
 | Apply the initial language in the layout | `src/components/i18n/` | `LanguageBootstrap.tsx` |
-| Generic utilities | `src/lib/` | `src/lib/cn.ts`, `src/lib/clipboard-formatting.ts`, `src/lib/speech-dictation.ts`, `src/lib/dictation-cues.ts` |
+| Generic utilities | `src/lib/` | `src/lib/cn.ts`, `src/lib/clipboard-formatting.ts`, `src/lib/speech-dictation.ts`, `src/lib/dictation-cues.ts`, `src/lib/vault-secret-field.ts` |
 | Routes, layout, metadata, global styles | `src/app/` | `layout.tsx`, `page.tsx`, `globals.css`, `manifest.ts` |
 | Unit tests | Next to the source file | `src/domain/notes.test.ts` |
 | Integration tests | Next to the module or in `src/data/` / `src/store/` | `src/store/notes-store.test.ts` |

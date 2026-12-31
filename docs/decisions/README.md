@@ -43,6 +43,7 @@ previous one (history is not rewritten).
 - [0035 — Paragraph checklists with a clickable box](0035-paragraph-checklists.md)
 - [0036 — Start and cancel cues for desktop dictation](0036-dictation-start-and-cancel-cues.md)
 - [0037 — Paint cached account notes before the server refresh](0037-cache-first-account-load.md)
+- [0038 — Keep the vault passphrase out of the browser password manager](0038-vault-passphrase-not-account-password.md)
 
 > Note: ADR 0005 refines the “no rich HTML” rule from earlier ADRs:
 > the body stays plain text and formatting is stored as `marks` ranges,

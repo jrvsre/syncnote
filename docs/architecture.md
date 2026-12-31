@@ -178,6 +178,9 @@ verified email; the rules use `exists()` only for that check. The
   key is shown once. The unwrapped vault key may stay on this device in
   IndexedDB so a returning session on the same browser does not ask again.
   Guest notes stay in the browser and are not encrypted in the cloud.
+  Vault passphrase fields are masked text inputs with `autocomplete="off"`,
+  so the browser password manager does not treat them as the sign-in
+  password (ADR 0038).
 - On `syncnote-live.vercel.app`, Firebase uses that host as `authDomain` so
   Google shows that domain when choosing the account. `/__/auth/*` is forwarded
   to `syncnote-c4ae5.firebaseapp.com` (ADR 0029). The service worker does not
