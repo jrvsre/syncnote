@@ -108,7 +108,9 @@ Firebase; local guest mode still works.
   user; signing out asks for confirmation in the settings menu.
 - **Light/dark theme** persisted and applied before paint (no flash).
 - **Drag & drop** with `@dnd-kit/core`: drag notes onto a folder, onto the
-  “Outside folders” zone, or onto another note to reorder. Optimistic update with
+  “Outside folders” zone, or onto another note to reorder. Drag a folder onto
+  another folder to nest it, or onto the line between folders to keep it at
+  that level, including last among the root folders. Optimistic update with
   rollback if the repository rejects the move.
 - **Folders**: create, rename inline, and delete. When deleting a folder,
   its notes stay in “Outside folders”; in Firestore this happens in an atomic

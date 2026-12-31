@@ -92,7 +92,7 @@ Notes:
 
 | Layer | What to cover |
 | --- | --- |
-| `src/domain/notes.ts` | Limits (`NOTE_LIMITS`), validators (`validateCreateFolder`, `validateNewNote`, `validateMoveNote`, `validateMoveFolder`, `validateFolderName`), transitions (`moveNoteInList`, `applyFolderDeletion`, `applyFolderMove`), trash (`isTrashExpired`), and queries (`getFolderPath`, `deriveNoteTitle`, etc.) including edge cases and invalid inputs, and `planGuestMerge`. |
+| `src/domain/notes.ts` | Limits (`NOTE_LIMITS`), validators (`validateCreateFolder`, `validateNewNote`, `validateMoveNote`, `validateMoveFolder`, `validateFolderName`), transitions (`moveNoteInList`, `applyFolderDeletion`, `applyFolderMove`, including placing a root folder last), trash (`isTrashExpired`), and queries (`getFolderPath`, `deriveNoteTitle`, etc.) including edge cases and invalid inputs, and `planGuestMerge`. |
 | `src/domain/formatting.ts` | `normalizeMarks`, `parseStoredMarks`, `toggleMark`, `clearMarksInRange`, `getActiveMarkTypes`, `getMarkTypesAtOffset`, `applyMarksForEdit` (including explicit caret inheritance), `reconcileMarksAfterTextChange`, `diffTextEdit`, `buildTextSegments`, `sliceMarks`, paragraph indentation (`indentParagraphs`, `outdentParagraphs`), bulleted lists (`toggleParagraphBullets`, continue/remove the bullet), checklists (`toggleParagraphChecklists`, `toggleParagraphChecklistChecked`, continue/remove the box), and `marks` limits, including out-of-range ranges, overlaps, splits, and paste without inheritance. |
 | `src/lib/clipboard-formatting.ts` | Serialize marks to semantic HTML, read code/bold/italic/underline/highlight from Slack HTML (including `c-mrkdwn__code` and `data-stringify-type`), clipboard markdown, code backticks in plain text, line breaks, and the plain-text fallback. |
 | `src/lib/account-avatar.ts` | Single initial from the name or the email. |
@@ -112,7 +112,7 @@ Notes:
 | `src/lib/speech-dictation.ts` | Browser language for dictation, English/Spanish override, transcript spacing, recognition errors, start/stop, restart after silence, and the Ctrl+Alt+X shortcut |
 | `src/lib/dictation-cues.ts` | Start and cancel dictation cues, including a single cancel per session and a silent fallback without audio |
 | `src/data/MemoryFirestoreDriver.ts` | Test infrastructure: not tested in isolation; it mirrors `list`/`listFromCache`/`set`/`delete`/atomic `commit` and simulated failures. |
-| `src/store/notes-store.ts` | Hydration, ephemeral draft (empty drafts are not persisted), optimistic CRUD with rollback, `marks` when materializing/editing/clearing, persisted editor text size, DnD and reorder, persisted theme/sidebar, guest quotas, login/logout, password recovery, email verification (no migration or cloud load until confirmed), vault setup/unlock before cloud notes load, first-visit privacy notice, account note load (cached paint before the server refresh, empty cache waits, deferred inactivity and admin checks), realtime remote changes, batched saves, local→cloud migration (success, failure, cloud with data, and partial upload), auth errors, and opening the auth dialog from limits. |
+| `src/store/notes-store.ts` | Hydration, ephemeral draft (empty drafts are not persisted), optimistic CRUD with rollback, `marks` when materializing/editing/clearing, persisted editor text size, DnD and reorder (including moving a root folder to the end), persisted theme/sidebar, guest quotas, login/logout, password recovery, email verification (no migration or cloud load until confirmed), vault setup/unlock before cloud notes load, first-visit privacy notice, account note load (cached paint before the server refresh, empty cache waits, deferred inactivity and admin checks), realtime remote changes, batched saves, local→cloud migration (success, failure, cloud with data, and partial upload), auth errors, and opening the auth dialog from limits. |
 | `src/data/firebase-app-check.ts` | Without a site key there is no App Check; in production the debug token is ignored; on localhost it is enabled. |
 | `src/app/**` | Route handlers, server actions, or metadata with their own logic (`manifest.ts`). Note rules still live in `domain`. |
 
@@ -148,6 +148,7 @@ Current scenarios:
 - Create a note and keep it after reload.
 - Create a folder and keep the “Outside folders” section visible.
 - Move a note into a folder and move it back out.
+- Move a root folder below the other folders and keep it outside them.
 - Send a note to the trash and restore it.
 - Choose a dictation language in Settings and keep it after reload.
 - Show the welcome notice once, then open Policies from Settings.

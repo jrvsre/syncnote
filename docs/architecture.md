@@ -107,7 +107,7 @@ Implementations:
   - Per-user data in `users/{uid}/folders/{folderId}` and
     `users/{uid}/notes/{noteId}`; the document id is the entity id and
     is not duplicated in the fields.
-  - `folders`: `enc`, `ciphertext` (encrypted name), `parentId`, `depth`, `createdAt`, and, if in the trash, `deletedAt`.
+  - `folders`: `enc`, `ciphertext` (encrypted name), `parentId`, `depth`, optional `position` among siblings, `createdAt`, and, if in the trash, `deletedAt`.
   - `notes`: `folderId`, `enc`, `ciphertext` (encrypted body and marks), `position`, `pinned`, `createdAt`, `updatedAt`, and, if in the trash, `deletedAt`.
     After decryption, `content` is plain text capped at 20,000 characters; `marks` is a bounded list (≤ 2000) of ranges
     `{ type, start, end }` over `content`, never HTML. Older notes without
@@ -291,8 +291,10 @@ Local storage keys (do not break without a migration):
 3. **Drag & drop:** notes and folders can be dragged from anywhere on
    the row. `validateMoveNote` → `moveNoteInList` (pure transition that
    recalculates positions) → save only the notes that changed. Folders
-   use `validateMoveFolder` → `applyFolderMove`. If the repository rejects,
-   rollback to the previous state and toast.
+   use `validateMoveFolder` → `applyFolderMove`, including a sibling
+   `position` when the drop is an insertion line rather than a nest
+   (ADR 0039). If the repository rejects, rollback to the previous state
+   and toast.
 4. **Delete a folder:** if the subtree has no notes, `applyFolderDeletion`
    deletes it permanently. If it has notes, the folder and those notes go to
    the trash. If the notes do not fit in the trash quota, nothing is deleted and

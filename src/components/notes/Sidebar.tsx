@@ -44,6 +44,7 @@ import type { DictationLanguagePreference } from "@/lib/speech-dictation";
 import { useI18n } from "@/lib/use-i18n";
 import { useNotesStore } from "@/store/notes-store";
 
+import { FolderInsertSlot } from "./FolderInsertSlot";
 import { FolderNode } from "./FolderNode";
 import { LanguageDialog } from "./LanguageDialog";
 import { NoteRow } from "./NoteRow";
@@ -974,6 +975,15 @@ export function Sidebar() {
               notes={notes}
             />
           ))}
+
+          {rootFolders.length > 0 && (
+            <FolderInsertSlot
+              parentId={null}
+              beforeFolderId={null}
+              indent={8}
+              atEnd
+            />
+          )}
 
           <TrashSection />
 

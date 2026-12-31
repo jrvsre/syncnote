@@ -23,15 +23,17 @@ interface DragProviderProps {
 }
 
 interface DragData {
-  kind?: "note" | "folder" | "root";
+  kind?: "note" | "folder" | "root" | "folder-insert";
   noteId?: string;
   folderId?: string | null;
+  parentId?: string | null;
+  beforeFolderId?: string | null;
 }
 
 /**
  * Drag & drop for notes and folders. Rows can be grabbed from anywhere;
  * notes drop on a folder, another note or the root, and folders drop on
- * another folder or the root.
+ * another folder, the root, or a sibling insertion line.
  */
 export function DragProvider({ children }: DragProviderProps) {
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
@@ -100,6 +102,18 @@ export function DragProvider({ children }: DragProviderProps) {
 
     if (activeData.kind === "folder" && activeData.folderId) {
       const folderId = activeData.folderId;
+      if (overData.kind === "folder-insert") {
+        const parentId = overData.parentId ?? null;
+        if (
+          parentId === folderId ||
+          (parentId !== null &&
+            getDescendantFolderIds(folders, folderId).includes(parentId))
+        ) {
+          return;
+        }
+        void moveFolder(folderId, parentId, overData.beforeFolderId ?? null);
+        return;
+      }
       if (overData.kind === "root") {
         void moveFolder(folderId, null);
         return;

@@ -81,6 +81,23 @@ describe("FirebaseRepository cloud limits and storage shape", () => {
     });
   });
 
+  it("reorders a root folder to the end and keeps it outside other folders", async () => {
+    const repo = createRepo();
+    const home = await repo.createFolder("Home");
+    const work = await repo.createFolder("Work");
+    const projects = await repo.createFolder("Projects");
+
+    await repo.moveFolder(home.id, null, null);
+    const listed = await repo.getFolders();
+    expect(
+      listed
+        .filter((folder) => folder.parentId === null)
+        .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+        .map((folder) => folder.id),
+    ).toEqual([work.id, projects.id, home.id]);
+    expect(listed.find((folder) => folder.id === home.id)?.parentId).toBeNull();
+  });
+
   it("allows multiple folders and more than two notes for authenticated users", async () => {
     const repo = createRepo();
     await repo.createFolder("One");

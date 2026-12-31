@@ -46,6 +46,8 @@ export interface Folder {
   parentId: string | null;
   /** 1-based depth. Root folders have depth 1; the hard limit is 5. */
   depth: number;
+  /** Manual ordering among folders with the same parent. Older folders may omit it. */
+  position?: number;
   createdAt: string;
   /** ISO timestamp when the folder was moved to the trash; null while active. */
   deletedAt?: string | null;
@@ -233,11 +235,39 @@ export function searchNotes(
     );
 }
 
+function folderSortPosition(folder: Folder, index: number): number {
+  return typeof folder.position === "number" && Number.isInteger(folder.position)
+    ? folder.position
+    : index;
+}
+
 export function getChildFolders(
   folders: readonly Folder[],
   parentId: string | null,
 ): Folder[] {
-  return folders.filter((folder) => folder.parentId === parentId);
+  return folders
+    .map((folder, index) => ({ folder, index }))
+    .filter(({ folder }) => folder.parentId === parentId)
+    .sort(
+      (a, b) =>
+        folderSortPosition(a.folder, a.index) -
+          folderSortPosition(b.folder, b.index) || a.index - b.index,
+    )
+    .map(({ folder }) => folder);
+}
+
+/** Next sibling position, after every folder that already shares this parent. */
+export function nextFolderPosition(
+  folders: readonly Folder[],
+  parentId: string | null,
+): number {
+  const siblings = getChildFolders(folders, parentId);
+  if (siblings.length === 0) return 0;
+  return (
+    Math.max(
+      ...siblings.map((folder, index) => folderSortPosition(folder, index)),
+    ) + 1
+  );
 }
 
 export function nextNotePosition(
@@ -931,6 +961,8 @@ export interface MoveFolderInput {
   folders: readonly Folder[];
   folderId: string;
   parentId: string | null;
+  /** Insert before this sibling. `null` places the folder last. */
+  beforeFolderId?: string | null;
 }
 
 export function validateMoveFolder({
@@ -986,11 +1018,17 @@ export function validateMoveFolder({
   return ruleOk();
 }
 
-/** Moves a folder and keeps descendant depths aligned with the new parent. */
+/**
+ * Moves a folder, keeps descendant depths aligned with the new parent, and
+ * optionally places it among the destination siblings.
+ * `beforeFolderId === undefined` appends when the parent changes and leaves
+ * sibling order alone when the parent stays the same.
+ */
 export function applyFolderMove(
   folders: readonly Folder[],
   folderId: string,
   parentId: string | null,
+  beforeFolderId?: string | null,
 ): Folder[] {
   const folder = folders.find((item) => item.id === folderId);
   if (!folder) return folders.map((item) => ({ ...item }));
@@ -1005,13 +1043,38 @@ export function applyFolderMove(
     ...getDescendantFolderIds(folders, folderId),
   ]);
 
-  return folders.map((item) => {
+  const moved = folders.map((item) => {
     if (!movedIds.has(item.id)) return { ...item };
     return {
       ...item,
       parentId: item.id === folderId ? parentId : item.parentId,
       depth: item.depth + depthDelta,
     };
+  });
+
+  if (beforeFolderId === undefined && folder.parentId === parentId) {
+    return moved;
+  }
+
+  const siblings = getChildFolders(moved, parentId).filter(
+    (item) => item.id !== folderId,
+  );
+  let insertAt = siblings.length;
+  if (typeof beforeFolderId === "string" && beforeFolderId !== folderId) {
+    const index = siblings.findIndex((item) => item.id === beforeFolderId);
+    if (index >= 0) insertAt = index;
+  }
+
+  const ordered = [...siblings];
+  const movedFolder = moved.find((item) => item.id === folderId);
+  if (!movedFolder) return moved;
+  ordered.splice(insertAt, 0, movedFolder);
+  const positions = new Map(ordered.map((item, index) => [item.id, index]));
+
+  return moved.map((item) => {
+    const position = positions.get(item.id);
+    if (position === undefined || item.position === position) return item;
+    return { ...item, position };
   });
 }
 

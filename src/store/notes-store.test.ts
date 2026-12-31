@@ -25,7 +25,7 @@ import {
 } from "@/data/LocalGuestRepository";
 import { MemoryFirestoreDriver } from "@/data/MemoryFirestoreDriver";
 import { LocalPendingEditJournal } from "@/data/pending-edit-journal";
-import { getNotesInFolder, NOTE_LIMITS } from "@/domain/notes";
+import { getChildFolders, getNotesInFolder, NOTE_LIMITS } from "@/domain/notes";
 import type { Folder, Note } from "@/domain/notes";
 import {
   configureNotesBackend,
@@ -509,6 +509,38 @@ describe("folders and drag & drop moves", () => {
     const emptyResult = await useNotesStore.getState().renameFolder(id, "   ");
     expect(emptyResult).toBe(false);
     expect(useNotesStore.getState().folders[0].name).toBe("New");
+  });
+
+  it("moves a root folder to the end without nesting it", async () => {
+    await freshStore({
+      uid: "user-folder-order",
+      email: "order@example.com",
+      displayName: null,
+    });
+    const home = (await useNotesStore
+      .getState()
+      .createFolder(null, "Home")) as string;
+    const work = (await useNotesStore
+      .getState()
+      .createFolder(null, "Work")) as string;
+    const projects = (await useNotesStore
+      .getState()
+      .createFolder(null, "Projects")) as string;
+
+    await useNotesStore.getState().moveFolder(home, null, null);
+
+    const state = useNotesStore.getState();
+    expect(getChildFolders(state.folders, null).map((folder) => folder.id)).toEqual(
+      [work, projects, home],
+    );
+    expect(state.folders.find((folder) => folder.id === home)?.parentId).toBeNull();
+
+    await vi.waitFor(async () => {
+      const stored = await ctx.cloudFor("user-folder-order").getFolders();
+      expect(
+        getChildFolders(stored, null).map((folder) => folder.id),
+      ).toEqual([work, projects, home]);
+    });
   });
 
   it("moves notes between root and folders, reorders them and persists", async () => {

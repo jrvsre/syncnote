@@ -29,7 +29,11 @@ export interface NotesRepository {
   deleteFolderForever(id: string): Promise<void>;
   emptyTrash(): Promise<void>;
   purgeExpiredTrash(now?: string): Promise<void>;
-  moveFolder(id: string, parentId: string | null): Promise<Folder[]>;
+  moveFolder(
+    id: string,
+    parentId: string | null,
+    beforeFolderId?: string | null,
+  ): Promise<Folder[]>;
 }
 
 export interface GuestSnapshot {

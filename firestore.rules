@@ -37,7 +37,7 @@ service cloud.firestore {
 
     // Folder names are encrypted on the client. Rules only see ciphertext.
     function isValidFolder(data) {
-      return data.keys().hasOnly(['enc', 'ciphertext', 'parentId', 'depth', 'createdAt', 'deletedAt'])
+      return data.keys().hasOnly(['enc', 'ciphertext', 'parentId', 'depth', 'position', 'createdAt', 'deletedAt'])
         && data.keys().hasAll(['enc', 'ciphertext', 'parentId', 'depth', 'createdAt'])
         && data.enc == 1
         && isValidCiphertext(data.ciphertext, 4000)
@@ -46,6 +46,8 @@ service cloud.firestore {
         && data.depth is int
         && data.depth >= 1
         && data.depth <= 5
+        && (!data.keys().hasAny(['position'])
+          || (data.position is int && data.position >= 0))
         && isValidTimestamp(data.createdAt)
         && (!data.keys().hasAny(['deletedAt'])
           || data.deletedAt == null

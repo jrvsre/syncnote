@@ -103,6 +103,106 @@ test("creates a folder and keeps the outside-folders section visible", async ({
   await expect(folderButton(page, "Work")).toBeVisible();
 });
 
+test("moves a root folder below the others without nesting it", async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    window.localStorage.setItem(
+      "mynotes:guest:v1",
+      JSON.stringify({
+        version: 1,
+        folders: [
+          {
+            id: "home",
+            name: "Home",
+            parentId: null,
+            depth: 1,
+            position: 0,
+            createdAt: "2026-01-01T10:00:01.000Z",
+          },
+          {
+            id: "work",
+            name: "Work",
+            parentId: null,
+            depth: 1,
+            position: 1,
+            createdAt: "2026-01-01T10:00:02.000Z",
+          },
+          {
+            id: "projects",
+            name: "Projects",
+            parentId: null,
+            depth: 1,
+            position: 2,
+            createdAt: "2026-01-01T10:00:03.000Z",
+          },
+        ],
+        notes: [],
+      }),
+    );
+    window.localStorage.setItem("mynotes:privacy-notice-seen", "true");
+  });
+  await page.reload();
+  await dismissPrivacyNotice(page);
+  await expect(folderButton(page, "Home")).toBeVisible();
+  await expect(folderButton(page, "Projects")).toBeVisible();
+
+  const home = folderButton(page, "Home");
+  const from = await home.boundingBox();
+  if (!from) {
+    throw new Error("Could not measure the folder to drag.");
+  }
+
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2 + 12, from.y + from.height / 2, {
+    steps: 4,
+  });
+
+  const endSlot = page.locator(
+    '[data-folder-insert="end"][data-folder-insert-parent="root"]',
+  );
+  await expect(endSlot).toBeVisible();
+  const slot = await endSlot.boundingBox();
+  if (!slot) {
+    throw new Error("Could not measure the folder insertion line.");
+  }
+  await page.mouse.move(slot.x + slot.width / 2, slot.y + slot.height / 2, {
+    steps: 12,
+  });
+  await expect(page.locator('[data-folder-insert-line="active"]')).toBeVisible();
+  await page.mouse.up();
+
+  await expect
+    .poll(async () =>
+      page
+        .locator(
+          'nav[aria-label="Folders and notes"] button[title="Home"], nav[aria-label="Folders and notes"] button[title="Work"], nav[aria-label="Folders and notes"] button[title="Projects"]',
+        )
+        .evaluateAll((buttons) =>
+          buttons.map((button) => button.getAttribute("title")),
+        ),
+    )
+    .toEqual(["Work", "Projects", "Home"]);
+
+  const stored = await page.evaluate(() => {
+    const raw = window.localStorage.getItem("mynotes:guest:v1");
+    return raw
+      ? (JSON.parse(raw) as {
+          folders: {
+            id: string;
+            parentId: string | null;
+            position?: number;
+          }[];
+        })
+      : null;
+  });
+  expect(stored?.folders.find((folder) => folder.id === "home")).toMatchObject({
+    parentId: null,
+    position: 2,
+  });
+});
+
 test("moves a note into a folder and back out", async ({ page }) => {
   await createNote(page, "Move me");
   await createFolder(page, "Work");

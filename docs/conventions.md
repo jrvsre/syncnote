@@ -13,7 +13,7 @@ If something does not fit the table, you are probably mixing layers: see
 | Persistence implementation | `src/data/` | `LocalGuestRepository.ts`, `FirebaseRepository.ts`, `firestore-web-driver.ts` |
 | Integration with external SDKs (Firebase) | `src/data/` | `firebase-client.ts`, `firebase-auth.ts`, `firebase-app-check.ts`, `firebase-auth-domain.ts`, `backend.ts` |
 | Global state, session, hydration, actions, optimistic DnD, theme, toasts | `src/store/` | `src/store/notes-store.ts` |
-| Notes feature components | `src/components/notes/` | `NotesApp.tsx`, `Sidebar.tsx`, `Editor.tsx`, `FormattingToolbar.tsx`, `DragProvider.tsx`, `PoliciesPage.tsx` |
+| Notes feature components | `src/components/notes/` | `NotesApp.tsx`, `Sidebar.tsx`, `Editor.tsx`, `FormattingToolbar.tsx`, `DragProvider.tsx`, `FolderInsertSlot.tsx`, `PoliciesPage.tsx` |
 | Authentication components | `src/components/auth/` | `AuthDialog.tsx`, `EmailVerificationGate.tsx`, `VaultGate.tsx` |
 | Suggestion inbox | `src/components/suggestions/` | `SuggestionFab.tsx` |
 | Administration | `src/components/admin/` | `AdminSuggestionsPage.tsx`, `AdminUsersPage.tsx` |

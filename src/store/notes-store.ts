@@ -191,7 +191,11 @@ export interface NotesState {
     targetFolderId: string | null,
     targetNoteId?: string | null,
   ) => Promise<void>;
-  moveFolder: (folderId: string, parentId: string | null) => Promise<void>;
+  moveFolder: (
+    folderId: string,
+    parentId: string | null,
+    beforeFolderId?: string | null,
+  ) => Promise<void>;
 
   archiveEmptyDraft: () => void;
   openUpgradeModal: (reason?: UpgradeReason) => void;
@@ -239,6 +243,28 @@ let currentLoadPromise: Promise<void> | null = null;
 const pendingNoteSaves = new Map<string, number>();
 const seenRemoteFolderIds = new Set<string>();
 let connectivityBound = false;
+/**
+ * A folder reorder is optimistic. An older realtime snapshot can finish
+ * decrypting after that update and would otherwise put the folders back.
+ * Keep the local folder list until the remote snapshot matches it.
+ */
+let holdLocalFoldersUntilRemoteMatch = false;
+
+function folderLibrarySignature(folders: readonly Folder[]): string {
+  return folders
+    .map((folder) =>
+      [
+        folder.id,
+        folder.parentId ?? "",
+        String(folder.depth),
+        folder.position === undefined ? "" : String(folder.position),
+        folder.deletedAt ?? "",
+        folder.name,
+      ].join("\u0001"),
+    )
+    .sort()
+    .join("\u0002");
+}
 
 interface PendingEdit {
   repo: NotesRepository;
@@ -299,6 +325,7 @@ export function configureNotesBackend(nextBackend: NotesBackend): void {
   pendingEdits.clear();
   pendingNoteSaves.clear();
   seenRemoteFolderIds.clear();
+  holdLocalFoldersUntilRemoteMatch = false;
   backend = nextBackend;
   backend.vault?.lock();
   retention = createRetentionTracker(nextBackend);
@@ -308,6 +335,7 @@ function stopCloudSync(): void {
   cloudUnsubscribe?.();
   cloudUnsubscribe = null;
   seenRemoteFolderIds.clear();
+  holdLocalFoldersUntilRemoteMatch = false;
 }
 
 function isBrowserOnline(): boolean {
@@ -1125,6 +1153,28 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         if (epoch !== sessionEpoch) return;
         if (get().authStatus !== "authenticated") return;
         const state = get();
+        const localFolders = [...state.folders, ...state.trashedFolders];
+        if (
+          holdLocalFoldersUntilRemoteMatch &&
+          folderLibrarySignature(localFolders) !==
+            folderLibrarySignature(snapshot.folders)
+        ) {
+          const mergedNotes = mergeRemoteLibrary(
+            state.folders,
+            state.notes,
+            state.trashedFolders,
+            state.trashedNotes,
+            snapshot,
+          ).notes;
+          const liveNotes = activeNotes(mergedNotes);
+          set({
+            notes: liveNotes,
+            trashedNotes: trashedNotes(mergedNotes),
+            syncStatus: currentSyncStatus("authenticated"),
+          });
+          return;
+        }
+        holdLocalFoldersUntilRemoteMatch = false;
         const merged = mergeRemoteLibrary(
           state.folders,
           state.notes,
@@ -2327,18 +2377,20 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       }
     },
 
-    moveFolder: async (folderId, parentId) => {
+    moveFolder: async (folderId, parentId, beforeFolderId) => {
       const state = get();
       void pendingEdits.flushAll();
       const folder = state.folders.find((item) => item.id === folderId);
       if (!folder) return;
-      if (folder.parentId === parentId) return;
+      if (folder.parentId === parentId && beforeFolderId === undefined) return;
+      if (beforeFolderId === folderId) return;
       const repo = requireRepository();
 
       const rule = validateMoveFolder({
         folders: state.folders,
         folderId,
         parentId,
+        beforeFolderId,
       });
       if (!rule.ok) {
         const ui = ruleFailureToUi(rule.code, state.language);
@@ -2350,13 +2402,19 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         return;
       }
 
-      const nextFolders = applyFolderMove(state.folders, folderId, parentId);
+      const nextFolders = applyFolderMove(
+        state.folders,
+        folderId,
+        parentId,
+        beforeFolderId,
+      );
       const previous = {
         folders: state.folders,
         expandedFolderIds: state.expandedFolderIds,
         selectedFolderId: state.selectedFolderId,
       };
 
+      holdLocalFoldersUntilRemoteMatch = true;
       set({
         folders: nextFolders,
         expandedFolderIds:
@@ -2366,8 +2424,13 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       });
 
       try {
-        await repo.moveFolder(folderId, parentId);
+        await repo.moveFolder(folderId, parentId, beforeFolderId);
+        const cloudRepo = repo as CloudNotesRepository;
+        if (!cloudRepo.subscribeLibrary) {
+          holdLocalFoldersUntilRemoteMatch = false;
+        }
       } catch (error: unknown) {
+        holdLocalFoldersUntilRemoteMatch = false;
         set(previous);
         toast.error(
           isDomainRuleError(error)
