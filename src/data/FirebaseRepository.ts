@@ -16,6 +16,7 @@ import {
   isNotePinned,
   isNoteTrashed,
   NOTE_LIMITS,
+  nextFolderPosition,
   nextNotePosition,
   noteLimitFailure,
   purgeTrashSnapshot,
@@ -72,6 +73,7 @@ function encryptedFolderRecord(
     depth: folder.depth,
     createdAt: folder.createdAt,
   };
+  if (typeof folder.position === "number") data.position = folder.position;
   if (folder.deletedAt) data.deletedAt = folder.deletedAt;
   return data;
 }
@@ -167,6 +169,14 @@ export class FirebaseRepository implements CloudNotesRepository {
     if (data.deletedAt != null && !isTimestamp(data.deletedAt)) {
       throw new Error(`Invalid folder document: ${doc.id}`);
     }
+    if (
+      data.position != null &&
+      (typeof data.position !== "number" ||
+        !Number.isInteger(data.position) ||
+        data.position < 0)
+    ) {
+      throw new Error(`Invalid folder document: ${doc.id}`);
+    }
 
     let name: string;
     if (isEncryptedFolderRecord(data)) {
@@ -183,6 +193,7 @@ export class FirebaseRepository implements CloudNotesRepository {
       parentId: data.parentId as string | null,
       depth: data.depth,
       createdAt: data.createdAt,
+      ...(typeof data.position === "number" ? { position: data.position } : {}),
       ...(typeof data.deletedAt === "string" ? { deletedAt: data.deletedAt } : {}),
     };
   }
@@ -267,6 +278,24 @@ export class FirebaseRepository implements CloudNotesRepository {
 
   async loadLibrary(): Promise<GuestSnapshot> {
     return this.readLibrary();
+  }
+
+  /**
+   * Returns the cached library when both collections can be read locally.
+   * Does not purge trash or rewrite legacy documents.
+   */
+  async loadLibraryFromCache(): Promise<GuestSnapshot | null> {
+    if (!this.driver.listFromCache) return null;
+    const [folderDocs, noteDocs] = await Promise.all([
+      this.driver.listFromCache(this.foldersPath),
+      this.driver.listFromCache(this.notesPath),
+    ]);
+    if (!folderDocs || !noteDocs) return null;
+    const folders = await this.parseDocs(folderDocs, (doc) =>
+      this.parseFolder(doc),
+    );
+    const notes = await this.parseDocs(noteDocs, (doc) => this.parseNote(doc));
+    return { folders, notes };
   }
 
   /** Reads both collections once and drops expired trash. */
@@ -439,6 +468,7 @@ export class FirebaseRepository implements CloudNotesRepository {
         name: name.trim(),
         parentId: parent,
         depth: parentFolder ? parentFolder.depth + 1 : 1,
+        position: nextFolderPosition(folders, parent),
         createdAt: this.now(),
       };
 
@@ -590,7 +620,11 @@ export class FirebaseRepository implements CloudNotesRepository {
     });
   }
 
-  async moveFolder(id: string, parentId: string | null): Promise<Folder[]> {
+  async moveFolder(
+    id: string,
+    parentId: string | null,
+    beforeFolderId?: string | null,
+  ): Promise<Folder[]> {
     return this.enqueue(async () => {
       const folders = await this.listAllFolders();
       const rule = validateMoveFolder({
@@ -600,7 +634,7 @@ export class FirebaseRepository implements CloudNotesRepository {
       });
       if (!rule.ok) throw new DomainRuleError(rule.code, rule.message);
 
-      const next = applyFolderMove(folders, id, parentId);
+      const next = applyFolderMove(folders, id, parentId, beforeFolderId);
       const before = new Map(folders.map((folder) => [folder.id, folder]));
       const writes: FirestoreWrite[] = [];
       for (const folder of next) {
@@ -608,7 +642,8 @@ export class FirebaseRepository implements CloudNotesRepository {
         if (
           old &&
           old.parentId === folder.parentId &&
-          old.depth === folder.depth
+          old.depth === folder.depth &&
+          old.position === folder.position
         ) {
           continue;
         }
@@ -901,6 +936,15 @@ export class FirebaseRepository implements CloudNotesRepository {
           throw new DomainRuleError(
             "INVALID_SAVE",
             "The snapshot contains a folder with an invalid date.",
+          );
+        }
+        if (
+          folder.position != null &&
+          (!Number.isInteger(folder.position) || folder.position < 0)
+        ) {
+          throw new DomainRuleError(
+            "INVALID_SAVE",
+            "The snapshot contains a folder with an invalid position.",
           );
         }
         if (folder.deletedAt != null && !isTimestamp(folder.deletedAt)) {

@@ -107,7 +107,7 @@ Implementations:
   - Per-user data in `users/{uid}/folders/{folderId}` and
     `users/{uid}/notes/{noteId}`; the document id is the entity id and
     is not duplicated in the fields.
-  - `folders`: `enc`, `ciphertext` (encrypted name), `parentId`, `depth`, `createdAt`, and, if in the trash, `deletedAt`.
+  - `folders`: `enc`, `ciphertext` (encrypted name), `parentId`, `depth`, optional `position` among siblings, `createdAt`, and, if in the trash, `deletedAt`.
   - `notes`: `folderId`, `enc`, `ciphertext` (encrypted body and marks), `position`, `pinned`, `createdAt`, `updatedAt`, and, if in the trash, `deletedAt`.
     After decryption, `content` is plain text capped at 20,000 characters; `marks` is a bounded list (≤ 2000) of ranges
     `{ type, start, end }` over `content`, never HTML. Older notes without
@@ -131,6 +131,9 @@ Implementations:
   - `loadLibrary` reads each collection once when the session starts. While
     `subscribeLibrary` is active, `LiveCollectionDriver` serves reads
     from the latest snapshot; without a subscription it uses `getDocs`.
+  - `loadLibraryFromCache` decrypts the last cached library with
+    `getDocsFromCache` and does not purge trash or rewrite legacy
+    documents. An empty cache is not treated as an empty account.
   - `saveNotePlacements` saves several note moves in one batch.
   - With a session, `subscribeLibrary` listens to the user’s collections. The
     store applies remote changes without a reload. If this tab has a
@@ -175,6 +178,9 @@ verified email; the rules use `exists()` only for that check. The
   key is shown once. The unwrapped vault key may stay on this device in
   IndexedDB so a returning session on the same browser does not ask again.
   Guest notes stay in the browser and are not encrypted in the cloud.
+  Vault passphrase fields are masked text inputs with `autocomplete="off"`,
+  so the browser password manager does not treat them as the sign-in
+  password (ADR 0038).
 - On `syncnote-live.vercel.app`, Firebase uses that host as `authDomain` so
   Google shows that domain when choosing the account. `/__/auth/*` is forwarded
   to `syncnote-c4ae5.firebaseapp.com` (ADR 0029). The service worker does not
@@ -205,6 +211,13 @@ verified email; the rules use `exists()` only for that check. The
   notes/folders are reloaded from the matching repository. A token refresh for
   the same user and the same verification state is ignored.
   `configureNotesBackend()` lets tests inject a fake backend.
+- After the vault is open, a signed-in load paints cached folders and
+  notes when the local Firestore cache has data, then refreshes from
+  the server and starts realtime sync. If the cache is empty, the
+  first paint waits for the server so guest auto-import can still run.
+  The inactivity check, legacy activity cleanup, and the admin flag
+  run after that paint (ADR 0037). Admin pages wait until the admin
+  check finishes.
 - With an unverified email, `EmailVerificationGate` asks to confirm the
   link, lets the user resend it, or sign out. Guest notes
   stay in the browser.
@@ -213,7 +226,9 @@ verified email; the rules use `exists()` only for that check. The
 
 When the account email is already verified:
 
-1. Its folders and notes are loaded from Firestore.
+1. Its folders and notes are loaded from Firestore. If the local cache
+   already has data, those notes can appear first; an empty cache still
+   waits for the server before migration.
 2. If the cloud is empty and local data exists (`dump()`), it calls
    `importGuestSnapshot()` (atomic batch) keeping the original ids.
 3. Only if the batch succeeded does it run `clear()` on local storage.
@@ -267,14 +282,19 @@ Local storage keys (do not break without a migration):
    persisted in `mynotes:editor-text-size`.
    On a computer, Dictate uses the browser speech API and inserts text at
    the caret. Ctrl+Alt+X starts or stops it. The microphone shows a
-   listening state as soon as it starts. The recognition language
-   defaults to the browser language, not the interface language, and
-   Settings can set it to English or Spanish (ADR 0033).
+   listening state as soon as it starts. A rising cue plays when
+   recording starts, and a falling cue plays when dictation stops,
+   including when the person types in the note (ADR 0036). The
+   recognition language defaults to the browser language, not the
+   interface language, and Settings can set it to English or Spanish
+   (ADR 0033).
 3. **Drag & drop:** notes and folders can be dragged from anywhere on
    the row. `validateMoveNote` → `moveNoteInList` (pure transition that
    recalculates positions) → save only the notes that changed. Folders
-   use `validateMoveFolder` → `applyFolderMove`. If the repository rejects,
-   rollback to the previous state and toast.
+   use `validateMoveFolder` → `applyFolderMove`, including a sibling
+   `position` when the drop is an insertion line rather than a nest
+   (ADR 0039). If the repository rejects, rollback to the previous state
+   and toast.
 4. **Delete a folder:** if the subtree has no notes, `applyFolderDeletion`
    deletes it permanently. If it has notes, the folder and those notes go to
    the trash. If the notes do not fit in the trash quota, nothing is deleted and

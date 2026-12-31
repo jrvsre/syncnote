@@ -94,13 +94,18 @@ Real accounts, sync, and migration of local data:
 - Accounts: realtime listeners and Firestore offline cache (ADR 0016).
   A change on one device appears on the others without a reload. Without a network, the
   account saves on the device and syncs when the connection returns.
+  A returning signed-in visit paints cached notes first, then refreshes
+  from the server; inactivity and admin checks run after that paint
+  (ADR 0037).
 - Batched edit saves and validations from realtime
   sync (ADR 0024).
 - Retention measurement with Firebase Analytics (ADR 0026).
 - Desktop dictation in the note editor, using the browser speech
   language by default. Settings can choose English or Spanish.
   Ctrl+Alt+X starts or stops it, and the microphone shows a listening
-  state while it is on (ADR 0033).
+  state while it is on (ADR 0033). A short sound plays when recording
+  starts and another when dictation stops, including when the person
+  types in the note (ADR 0036).
 - Client-side encryption for account notes, marks, and folder names.
   Opening the cloud library requires a vault passphrase or recovery key
   (ADR 0034).

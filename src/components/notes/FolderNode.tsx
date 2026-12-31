@@ -24,6 +24,7 @@ import { cn } from "@/lib/cn";
 import { useI18n } from "@/lib/use-i18n";
 import { useNotesStore } from "@/store/notes-store";
 
+import { FolderInsertSlot } from "./FolderInsertSlot";
 import { FolderRenameInput } from "./FolderRenameInput";
 import { NoteRow } from "./NoteRow";
 
@@ -96,6 +97,11 @@ export function FolderNode({ folder, folders, notes }: FolderNodeProps) {
 
   return (
     <div className="relative">
+      <FolderInsertSlot
+        parentId={folder.parentId}
+        beforeFolderId={folder.id}
+        indent={indent}
+      />
       <div
         ref={(node) => {
           setDropRef(node);
@@ -233,6 +239,14 @@ export function FolderNode({ folder, folders, notes }: FolderNodeProps) {
               notes={notes}
             />
           ))}
+          {childFolders.length > 0 && (
+            <FolderInsertSlot
+              parentId={folder.id}
+              beforeFolderId={null}
+              indent={indent + 14}
+              atEnd
+            />
+          )}
           {childNotes.length === 0 && childFolders.length === 0 && (
             <p
               style={{ paddingLeft: indent + 26 }}

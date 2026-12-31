@@ -16,13 +16,18 @@ export function AdminGate({ children }: { children: ReactNode }) {
   const hydrated = useNotesStore((state) => state.hydrated);
   const hydrate = useNotesStore((state) => state.hydrate);
   const isAdmin = useNotesStore((state) => state.isAdmin);
+  const adminReady = useNotesStore((state) => state.adminReady);
   const authStatus = useNotesStore((state) => state.authStatus);
 
   useEffect(() => {
     void hydrate();
   }, [hydrate]);
 
-  if (!hydrated || authStatus === "initializing") {
+  if (
+    !hydrated ||
+    authStatus === "initializing" ||
+    (authStatus === "authenticated" && !adminReady)
+  ) {
     return (
       <div className="flex h-dvh items-center justify-center bg-canvas text-ink">
         <AppLogo className="animate-soft-pulse size-11" />

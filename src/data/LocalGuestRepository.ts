@@ -10,6 +10,7 @@ import {
   isFolderTrashed,
   isNotePinned,
   isNoteTrashed,
+  nextFolderPosition,
   nextNotePosition,
   NOTE_LIMITS,
   purgeTrashSnapshot,
@@ -215,6 +216,7 @@ export class LocalGuestRepository implements GuestRepository {
       name: name.trim(),
       parentId: parent,
       depth: parentFolder ? parentFolder.depth + 1 : 1,
+      position: nextFolderPosition(snapshot.folders, parent),
       createdAt: this.now(),
     };
 
@@ -297,7 +299,11 @@ export class LocalGuestRepository implements GuestRepository {
     });
   }
 
-  async moveFolder(id: string, parentId: string | null): Promise<Folder[]> {
+  async moveFolder(
+    id: string,
+    parentId: string | null,
+    beforeFolderId?: string | null,
+  ): Promise<Folder[]> {
     const snapshot = this.liveSnapshot();
     const rule = validateMoveFolder({
       folders: snapshot.folders,
@@ -306,7 +312,12 @@ export class LocalGuestRepository implements GuestRepository {
     });
     if (!rule.ok) throw new DomainRuleError(rule.code, rule.message);
 
-    const folders = applyFolderMove(snapshot.folders, id, parentId);
+    const folders = applyFolderMove(
+      snapshot.folders,
+      id,
+      parentId,
+      beforeFolderId,
+    );
     this.write({ ...snapshot, folders });
     return cloneFolders(activeFolders(folders));
   }

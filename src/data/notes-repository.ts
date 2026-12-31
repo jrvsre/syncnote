@@ -29,7 +29,11 @@ export interface NotesRepository {
   deleteFolderForever(id: string): Promise<void>;
   emptyTrash(): Promise<void>;
   purgeExpiredTrash(now?: string): Promise<void>;
-  moveFolder(id: string, parentId: string | null): Promise<Folder[]>;
+  moveFolder(
+    id: string,
+    parentId: string | null,
+    beforeFolderId?: string | null,
+  ): Promise<Folder[]>;
 }
 
 export interface GuestSnapshot {
@@ -70,6 +74,11 @@ export interface CloudNotesRepository extends NotesRepository {
    * removing expired trash.
    */
   loadLibrary?(): Promise<GuestSnapshot>;
+  /**
+   * Decrypts the last cached library without waiting for the server.
+   * Returns null when the cache cannot be read.
+   */
+  loadLibraryFromCache?(): Promise<GuestSnapshot | null>;
   /** Saves folder and position changes of several notes in one atomic write. */
   saveNotePlacements?(
     placements: readonly Pick<Note, "id" | "folderId" | "position">[],

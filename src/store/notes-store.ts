@@ -21,7 +21,6 @@ import {
 } from "@/domain/formatting";
 import type { EditorTextSize } from "@/domain/formatting";
 import {
-  activeFolders,
   activeNotes,
   applyFolderDeletion,
   applyFolderMove,
@@ -140,6 +139,8 @@ export interface NotesState {
   guestMergePromptOpen: boolean;
   /** True when the signed-in user has an `admins/{uid}` document. */
   isAdmin: boolean;
+  /** False while the signed-in admin check is still in flight. */
+  adminReady: boolean;
   /** First-visit privacy notice, also reopenable from Settings. */
   privacyNoticeOpen: boolean;
   /** Whether the encrypted library needs first-time setup or an unlock. */
@@ -190,7 +191,11 @@ export interface NotesState {
     targetFolderId: string | null,
     targetNoteId?: string | null,
   ) => Promise<void>;
-  moveFolder: (folderId: string, parentId: string | null) => Promise<void>;
+  moveFolder: (
+    folderId: string,
+    parentId: string | null,
+    beforeFolderId?: string | null,
+  ) => Promise<void>;
 
   archiveEmptyDraft: () => void;
   openUpgradeModal: (reason?: UpgradeReason) => void;
@@ -238,6 +243,28 @@ let currentLoadPromise: Promise<void> | null = null;
 const pendingNoteSaves = new Map<string, number>();
 const seenRemoteFolderIds = new Set<string>();
 let connectivityBound = false;
+/**
+ * A folder reorder is optimistic. An older realtime snapshot can finish
+ * decrypting after that update and would otherwise put the folders back.
+ * Keep the local folder list until the remote snapshot matches it.
+ */
+let holdLocalFoldersUntilRemoteMatch = false;
+
+function folderLibrarySignature(folders: readonly Folder[]): string {
+  return folders
+    .map((folder) =>
+      [
+        folder.id,
+        folder.parentId ?? "",
+        String(folder.depth),
+        folder.position === undefined ? "" : String(folder.position),
+        folder.deletedAt ?? "",
+        folder.name,
+      ].join("\u0001"),
+    )
+    .sort()
+    .join("\u0002");
+}
 
 interface PendingEdit {
   repo: NotesRepository;
@@ -298,6 +325,7 @@ export function configureNotesBackend(nextBackend: NotesBackend): void {
   pendingEdits.clear();
   pendingNoteSaves.clear();
   seenRemoteFolderIds.clear();
+  holdLocalFoldersUntilRemoteMatch = false;
   backend = nextBackend;
   backend.vault?.lock();
   retention = createRetentionTracker(nextBackend);
@@ -307,6 +335,7 @@ function stopCloudSync(): void {
   cloudUnsubscribe?.();
   cloudUnsubscribe = null;
   seenRemoteFolderIds.clear();
+  holdLocalFoldersUntilRemoteMatch = false;
 }
 
 function isBrowserOnline(): boolean {
@@ -652,6 +681,7 @@ function loadedState(
     user: auth.user,
     authStatus: auth.authStatus,
     isAdmin: false,
+    adminReady: auth.authStatus !== "authenticated",
     vaultMode: null,
     vaultBusy: false,
     vaultError: null,
@@ -840,77 +870,84 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     const cloudRepo = backend.createCloudRepository(authUser.uid);
     activeRepository = cloudRepo;
 
-    if (backend.accountActivity) {
-      try {
-        const wiped = await backend.accountActivity.enforceAndRecord(
-          authUser.uid,
-          undefined,
-          authUser.email,
-        );
-        if (wiped) {
-          if (epoch !== sessionEpoch) return;
-          toast.info(t(readLanguagePreference(), "toastAccountInactive"));
-          try {
-            await backend.auth.deleteCurrentUser?.();
-          } catch (error) {
-            console.error("Could not delete the inactive account.", error);
-          }
-          await backend.auth.signOut();
-          return;
-        }
-      } catch (error) {
-        console.error("Could not check account activity.", error);
-      }
-    }
-
-    let cloudFolders: Folder[];
-    let cloudTrashedFolders: Folder[];
-    let cloudNotes: Note[];
-    let cloudTrash: Note[];
-    try {
-      if (cloudRepo.loadLibrary) {
-        const library = await cloudRepo.loadLibrary();
-        cloudFolders = activeFolders(library.folders);
-        cloudTrashedFolders = trashedFolders(library.folders);
-        cloudNotes = activeNotes(library.notes);
-        cloudTrash = trashedNotes(library.notes);
-      } else {
-        await cloudRepo.purgeExpiredTrash();
-        [cloudFolders, cloudTrashedFolders, cloudNotes, cloudTrash] = await Promise.all([
-          cloudRepo.getFolders(),
-          cloudRepo.getTrashedFolders(),
-          cloudRepo.getNotes(),
-          cloudRepo.getTrashedNotes(),
-        ]);
-      }
-    } catch (error) {
+    const cachedLibrary = await readCachedLibrary(cloudRepo);
+    if (epoch !== sessionEpoch) return;
+    if (cachedLibrary && libraryHasData(cachedLibrary)) {
+      await paintAccountLibrary({
+        authUser,
+        epoch,
+        cloudRepo,
+        library: cachedLibrary,
+        signedInNow,
+        migrateGuest: false,
+      });
       if (epoch !== sessionEpoch) return;
-      console.error("Could not load the account notes.", error);
-      toast.error(t(readLanguagePreference(), "toastLoadCloud"));
-      let failedAdmin = false;
-      if (backend.adminAccounts) {
-        try {
-          failedAdmin = await backend.adminAccounts.isAdmin(authUser.uid);
-        } catch {
-          failedAdmin = false;
-        }
-      }
-      if (epoch !== sessionEpoch) return;
-      set({
-        ...loadedState(
-          [],
-          [],
-          { user: authUser, authStatus: "authenticated" },
-          get().authStatus === "initializing",
-        ),
-        isAdmin: failedAdmin,
-        trashedNotes: [],
-        trashedFolders: [],
+      void refreshAccountSession({
+        authUser,
+        epoch,
+        cloudRepo,
+        signedInNow,
+        paintedFromCache: true,
       });
       return;
     }
-    if (epoch !== sessionEpoch) return;
 
+    await refreshAccountSession({
+      authUser,
+      epoch,
+      cloudRepo,
+      signedInNow,
+      paintedFromCache: false,
+    });
+  }
+
+  function libraryHasData(library: GuestSnapshot): boolean {
+    return library.folders.length > 0 || library.notes.length > 0;
+  }
+
+  async function readCachedLibrary(
+    cloudRepo: CloudNotesRepository,
+  ): Promise<GuestSnapshot | null> {
+    if (!cloudRepo.loadLibraryFromCache) return null;
+    try {
+      return await cloudRepo.loadLibraryFromCache();
+    } catch (error) {
+      console.error("Could not read the cached account notes.", error);
+      return null;
+    }
+  }
+
+  async function readServerLibrary(cloudRepo: CloudNotesRepository): Promise<{
+    folders: Folder[];
+    notes: Note[];
+  }> {
+    if (cloudRepo.loadLibrary) {
+      return cloudRepo.loadLibrary();
+    }
+    await cloudRepo.purgeExpiredTrash();
+    const [folders, trashedFolderList, notes, trash] = await Promise.all([
+      cloudRepo.getFolders(),
+      cloudRepo.getTrashedFolders(),
+      cloudRepo.getNotes(),
+      cloudRepo.getTrashedNotes(),
+    ]);
+    return {
+      folders: [...folders, ...trashedFolderList],
+      notes: [...notes, ...trash],
+    };
+  }
+
+  async function paintAccountLibrary(options: {
+    authUser: AuthUser;
+    epoch: number;
+    cloudRepo: CloudNotesRepository;
+    library: GuestSnapshot;
+    signedInNow: boolean;
+    migrateGuest: boolean;
+  }): Promise<void> {
+    const { authUser, epoch, cloudRepo, signedInNow, migrateGuest } = options;
+    let folders = options.library.folders;
+    let notes = options.library.notes;
     const guestRepo = backend.getGuestRepository();
     let guestSnapshot: GuestSnapshot | null = null;
     try {
@@ -923,39 +960,32 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     const hasGuestData =
       guestSnapshot !== null &&
       (guestSnapshot.folders.length > 0 || guestSnapshot.notes.length > 0);
-    const cloudEmpty =
-      cloudFolders.length === 0 &&
-      cloudTrashedFolders.length === 0 &&
-      cloudNotes.length === 0 &&
-      cloudTrash.length === 0;
+    const cloudEmpty = !libraryHasData({ folders, notes });
 
-    if (hasGuestData && guestSnapshot) {
-      if (cloudEmpty) {
-        let migrated = false;
-        try {
-          await cloudRepo.importGuestSnapshot(guestSnapshot);
-          migrated = true;
-        } catch (error) {
-          console.error("Could not migrate the local notes.", error);
-          if (epoch === sessionEpoch) {
-            toast.error(t(readLanguagePreference(), "toastMigrateFail"));
-          }
+    if (migrateGuest && hasGuestData && guestSnapshot && cloudEmpty) {
+      let migrated = false;
+      try {
+        await cloudRepo.importGuestSnapshot(guestSnapshot);
+        migrated = true;
+      } catch (error) {
+        console.error("Could not migrate the local notes.", error);
+        if (epoch === sessionEpoch) {
+          toast.error(t(readLanguagePreference(), "toastMigrateFail"));
         }
+      }
 
-        if (migrated) {
-          if (epoch !== sessionEpoch) return;
-          try {
-            await guestRepo.clear();
-          } catch (error) {
-            console.error("Could not clear local storage.", error);
-          }
-          cloudFolders = guestSnapshot.folders.map((folder) => ({ ...folder }));
-          cloudTrashedFolders = [];
-          cloudNotes = guestSnapshot.notes.map((note) => ({ ...note }));
-          cloudTrash = [];
-          if (epoch === sessionEpoch) {
-            toast.success(t(readLanguagePreference(), "toastMigrated"));
-          }
+      if (migrated) {
+        if (epoch !== sessionEpoch) return;
+        try {
+          await guestRepo.clear();
+        } catch (error) {
+          console.error("Could not clear local storage.", error);
+        }
+        folders = guestSnapshot.folders.map((folder) => ({ ...folder }));
+        notes = guestSnapshot.notes.map((note) => ({ ...note }));
+        guestSnapshot = { folders: [], notes: [] };
+        if (epoch === sessionEpoch) {
+          toast.success(t(readLanguagePreference(), "toastMigrated"));
         }
       }
     }
@@ -964,30 +994,138 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     const guestStillLocal =
       guestSnapshot !== null &&
       (guestSnapshot.folders.length > 0 || guestSnapshot.notes.length > 0) &&
-      !cloudEmpty;
+      libraryHasData({ folders, notes });
+    set({
+      ...loadedState(
+        folders,
+        notes,
+        { user: authUser, authStatus: "authenticated" },
+        get().authStatus === "initializing",
+      ),
+      guestNotesPending: guestStillLocal,
+      guestMergePromptOpen: guestStillLocal,
+    });
+    retention?.accountSession(authUser, {
+      hadCloudData: libraryHasData({ folders, notes }),
+      signedInNow,
+    });
+    startCloudSync(cloudRepo, epoch);
+    replayPendingEdits(authUser.uid);
+    void resolveAdmin(authUser.uid, epoch);
+  }
+
+  async function refreshAccountSession(options: {
+    authUser: AuthUser;
+    epoch: number;
+    cloudRepo: CloudNotesRepository;
+    signedInNow: boolean;
+    paintedFromCache: boolean;
+  }): Promise<void> {
+    const { authUser, epoch, cloudRepo, signedInNow, paintedFromCache } =
+      options;
+    if (paintedFromCache) {
+      await enforceAccountActivity(authUser, epoch);
+      if (epoch !== sessionEpoch) return;
+      if (get().authStatus !== "authenticated") return;
+    }
+
+    let library: GuestSnapshot;
+    try {
+      library = await readServerLibrary(cloudRepo);
+    } catch (error) {
+      if (epoch !== sessionEpoch) return;
+      if (paintedFromCache) {
+        console.error("Could not refresh the account notes.", error);
+        return;
+      }
+      console.error("Could not load the account notes.", error);
+      toast.error(t(readLanguagePreference(), "toastLoadCloud"));
+      set({
+        ...loadedState(
+          [],
+          [],
+          { user: authUser, authStatus: "authenticated" },
+          get().authStatus === "initializing",
+        ),
+        trashedNotes: [],
+        trashedFolders: [],
+      });
+      void resolveAdmin(authUser.uid, epoch);
+      void enforceAccountActivity(authUser, epoch);
+      return;
+    }
+    if (epoch !== sessionEpoch) return;
+
+    if (paintedFromCache) {
+      const guestRepo = backend.getGuestRepository();
+      let guestSnapshot: GuestSnapshot | null = null;
+      try {
+        guestSnapshot = await guestRepo.dump();
+      } catch {
+        guestSnapshot = null;
+      }
+      if (epoch !== sessionEpoch) return;
+      const guestStillLocal =
+        guestSnapshot !== null &&
+        libraryHasData(guestSnapshot) &&
+        libraryHasData(library);
+      if (guestStillLocal) {
+        set({
+          guestNotesPending: true,
+          guestMergePromptOpen: true,
+        });
+      }
+      return;
+    }
+
+    await paintAccountLibrary({
+      authUser,
+      epoch,
+      cloudRepo,
+      library,
+      signedInNow,
+      migrateGuest: true,
+    });
+    if (epoch !== sessionEpoch) return;
+    void enforceAccountActivity(authUser, epoch);
+  }
+
+  async function resolveAdmin(uid: string, epoch: number): Promise<void> {
     let isAdmin = false;
     if (backend.adminAccounts) {
       try {
-        isAdmin = await backend.adminAccounts.isAdmin(authUser.uid);
+        isAdmin = await backend.adminAccounts.isAdmin(uid);
       } catch {
         isAdmin = false;
       }
     }
     if (epoch !== sessionEpoch) return;
-    set({
-      ...loadedState(
-        [...cloudFolders, ...cloudTrashedFolders],
-        [...cloudNotes, ...cloudTrash],
-        { user: authUser, authStatus: "authenticated" },
-        get().authStatus === "initializing",
-      ),
-      isAdmin,
-      guestNotesPending: guestStillLocal,
-      guestMergePromptOpen: guestStillLocal,
-    });
-    retention?.accountSession(authUser, { hadCloudData: !cloudEmpty, signedInNow });
-    startCloudSync(cloudRepo, epoch);
-    replayPendingEdits(authUser.uid);
+    if (get().authStatus !== "authenticated") return;
+    set({ isAdmin, adminReady: true });
+  }
+
+  async function enforceAccountActivity(
+    authUser: AuthUser,
+    epoch: number,
+  ): Promise<void> {
+    if (!backend.accountActivity) return;
+    try {
+      const wiped = await backend.accountActivity.enforceAndRecord(
+        authUser.uid,
+        undefined,
+        authUser.email,
+      );
+      if (!wiped || epoch !== sessionEpoch) return;
+      toast.info(t(readLanguagePreference(), "toastAccountInactive"));
+      try {
+        await backend.auth.deleteCurrentUser?.();
+      } catch (error) {
+        console.error("Could not delete the inactive account.", error);
+      }
+      await backend.auth.signOut();
+    } catch (error) {
+      console.error("Could not check account activity.", error);
+    }
   }
 
   function replayPendingEdits(userId: string): void {
@@ -1015,6 +1153,28 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         if (epoch !== sessionEpoch) return;
         if (get().authStatus !== "authenticated") return;
         const state = get();
+        const localFolders = [...state.folders, ...state.trashedFolders];
+        if (
+          holdLocalFoldersUntilRemoteMatch &&
+          folderLibrarySignature(localFolders) !==
+            folderLibrarySignature(snapshot.folders)
+        ) {
+          const mergedNotes = mergeRemoteLibrary(
+            state.folders,
+            state.notes,
+            state.trashedFolders,
+            state.trashedNotes,
+            snapshot,
+          ).notes;
+          const liveNotes = activeNotes(mergedNotes);
+          set({
+            notes: liveNotes,
+            trashedNotes: trashedNotes(mergedNotes),
+            syncStatus: currentSyncStatus("authenticated"),
+          });
+          return;
+        }
+        holdLocalFoldersUntilRemoteMatch = false;
         const merged = mergeRemoteLibrary(
           state.folders,
           state.notes,
@@ -1102,6 +1262,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     guestNotesPending: false,
     guestMergePromptOpen: false,
     isAdmin: false,
+    adminReady: true,
     vaultMode: null,
     vaultBusy: false,
     vaultError: null,
@@ -2216,18 +2377,20 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       }
     },
 
-    moveFolder: async (folderId, parentId) => {
+    moveFolder: async (folderId, parentId, beforeFolderId) => {
       const state = get();
       void pendingEdits.flushAll();
       const folder = state.folders.find((item) => item.id === folderId);
       if (!folder) return;
-      if (folder.parentId === parentId) return;
+      if (folder.parentId === parentId && beforeFolderId === undefined) return;
+      if (beforeFolderId === folderId) return;
       const repo = requireRepository();
 
       const rule = validateMoveFolder({
         folders: state.folders,
         folderId,
         parentId,
+        beforeFolderId,
       });
       if (!rule.ok) {
         const ui = ruleFailureToUi(rule.code, state.language);
@@ -2239,13 +2402,19 @@ export const useNotesStore = create<NotesState>()((set, get) => {
         return;
       }
 
-      const nextFolders = applyFolderMove(state.folders, folderId, parentId);
+      const nextFolders = applyFolderMove(
+        state.folders,
+        folderId,
+        parentId,
+        beforeFolderId,
+      );
       const previous = {
         folders: state.folders,
         expandedFolderIds: state.expandedFolderIds,
         selectedFolderId: state.selectedFolderId,
       };
 
+      holdLocalFoldersUntilRemoteMatch = true;
       set({
         folders: nextFolders,
         expandedFolderIds:
@@ -2255,8 +2424,13 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       });
 
       try {
-        await repo.moveFolder(folderId, parentId);
+        await repo.moveFolder(folderId, parentId, beforeFolderId);
+        const cloudRepo = repo as CloudNotesRepository;
+        if (!cloudRepo.subscribeLibrary) {
+          holdLocalFoldersUntilRemoteMatch = false;
+        }
       } catch (error: unknown) {
+        holdLocalFoldersUntilRemoteMatch = false;
         set(previous);
         toast.error(
           isDomainRuleError(error)

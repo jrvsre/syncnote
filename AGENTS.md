@@ -80,6 +80,10 @@ Turbopack), React 19, strict TypeScript, Zustand, Tailwind CSS 4,
   client before they are written to Firestore. The vault key is wrapped with
   a vault passphrase and a recovery key; Firestore stores only ciphertext
   and wrapped keys. Do not persist plaintext account note content.
+  Vault passphrase fields must not use `type="password"` or the login
+  autocomplete tokens `current-password` / `new-password`, so the browser
+  password manager does not offer to replace the sign-in password
+  (ADR 0038).
 - The `firebase` SDK is imported only inside `src/data/`
  (`firebase-client.ts`, `firebase-auth.ts`, `firebase-analytics.ts`,
  `firebase-app-check.ts`, `firestore-web-driver.ts`). On `syncnote-live.vercel.app` the `authDomain`

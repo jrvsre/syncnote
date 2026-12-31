@@ -25,7 +25,7 @@ import {
 } from "@/data/LocalGuestRepository";
 import { MemoryFirestoreDriver } from "@/data/MemoryFirestoreDriver";
 import { LocalPendingEditJournal } from "@/data/pending-edit-journal";
-import { getNotesInFolder, NOTE_LIMITS } from "@/domain/notes";
+import { getChildFolders, getNotesInFolder, NOTE_LIMITS } from "@/domain/notes";
 import type { Folder, Note } from "@/domain/notes";
 import {
   configureNotesBackend,
@@ -286,6 +286,8 @@ function resetStoreState() {
     authBusy: false,
     guestNotesPending: false,
     guestMergePromptOpen: false,
+    isAdmin: false,
+    adminReady: true,
     privacyNoticeOpen: false,
     vaultMode: null,
     vaultBusy: false,
@@ -507,6 +509,38 @@ describe("folders and drag & drop moves", () => {
     const emptyResult = await useNotesStore.getState().renameFolder(id, "   ");
     expect(emptyResult).toBe(false);
     expect(useNotesStore.getState().folders[0].name).toBe("New");
+  });
+
+  it("moves a root folder to the end without nesting it", async () => {
+    await freshStore({
+      uid: "user-folder-order",
+      email: "order@example.com",
+      displayName: null,
+    });
+    const home = (await useNotesStore
+      .getState()
+      .createFolder(null, "Home")) as string;
+    const work = (await useNotesStore
+      .getState()
+      .createFolder(null, "Work")) as string;
+    const projects = (await useNotesStore
+      .getState()
+      .createFolder(null, "Projects")) as string;
+
+    await useNotesStore.getState().moveFolder(home, null, null);
+
+    const state = useNotesStore.getState();
+    expect(getChildFolders(state.folders, null).map((folder) => folder.id)).toEqual(
+      [work, projects, home],
+    );
+    expect(state.folders.find((folder) => folder.id === home)?.parentId).toBeNull();
+
+    await vi.waitFor(async () => {
+      const stored = await ctx.cloudFor("user-folder-order").getFolders();
+      expect(
+        getChildFolders(stored, null).map((folder) => folder.id),
+      ).toEqual([work, projects, home]);
+    });
   });
 
   it("moves notes between root and folders, reorders them and persists", async () => {
@@ -1172,6 +1206,134 @@ describe("cloud accounts and guest migration", () => {
     expect(useNotesStore.getState().authError).toBe(
       "Use at least 8 characters, including a letter and a number.",
     );
+  });
+
+  it("paints cached account notes before the server library returns", async () => {
+    await freshStore();
+    const cloud = ctx.cloudFor("email-uid");
+    await cloud.saveNote({ content: "Cached note" });
+
+    let releaseList: () => void = () => undefined;
+    const listGate = new Promise<void>((resolve) => {
+      releaseList = resolve;
+    });
+    const originalList = ctx.driver.list.bind(ctx.driver);
+    ctx.driver.list = async (path) => {
+      await listGate;
+      return originalList(path);
+    };
+
+    void useNotesStore.getState().signInWithEmail("ana@example.com", "secret1");
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().hydrated).toBe(true);
+      expect(useNotesStore.getState().authStatus).toBe("authenticated");
+      expect(useNotesStore.getState().notes.map((note) => note.content)).toEqual([
+        "Cached note",
+      ]);
+    });
+
+    releaseList();
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().notes.map((note) => note.content)).toEqual([
+        "Cached note",
+      ]);
+    });
+  });
+
+  it("waits for the server when the account cache is empty", async () => {
+    await freshStore();
+
+    let releaseList: () => void = () => undefined;
+    const listGate = new Promise<void>((resolve) => {
+      releaseList = resolve;
+    });
+    const originalList = ctx.driver.list.bind(ctx.driver);
+    ctx.driver.list = async (path) => {
+      await listGate;
+      return originalList(path);
+    };
+
+    void useNotesStore.getState().signInWithEmail("ana@example.com", "secret1");
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().hydrated).toBe(false);
+    });
+    expect(useNotesStore.getState().authStatus).not.toBe("authenticated");
+
+    releaseList();
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().hydrated).toBe(true);
+      expect(useNotesStore.getState().authStatus).toBe("authenticated");
+    });
+  });
+
+  it("shows cached notes before the inactivity check finishes", async () => {
+    await freshStore();
+    const cloud = ctx.cloudFor("email-uid");
+    await cloud.saveNote({ content: "Still here" });
+
+    const activity = ctx.backend.accountActivity;
+    if (!activity) throw new Error("Expected account activity");
+    let releaseActivity: () => void = () => undefined;
+    const activityGate = new Promise<void>((resolve) => {
+      releaseActivity = resolve;
+    });
+    const originalEnforce = activity.enforceAndRecord.bind(activity);
+    let activityStarted = false;
+    activity.enforceAndRecord = async (userId, now, email) => {
+      activityStarted = true;
+      await activityGate;
+      return originalEnforce(userId, now, email);
+    };
+
+    void useNotesStore.getState().signInWithEmail("ana@example.com", "secret1");
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().hydrated).toBe(true);
+      expect(useNotesStore.getState().notes.map((note) => note.content)).toEqual([
+        "Still here",
+      ]);
+      expect(activityStarted).toBe(true);
+    });
+    expect(useNotesStore.getState().authStatus).toBe("authenticated");
+
+    releaseActivity();
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().authStatus).toBe("authenticated");
+    });
+  });
+
+  it("keeps the admin check off the first paint", async () => {
+    await freshStore();
+    const cloud = ctx.cloudFor("email-uid");
+    await cloud.saveNote({ content: "Admin note" });
+
+    let releaseAdmin: () => void = () => undefined;
+    const adminGate = new Promise<void>((resolve) => {
+      releaseAdmin = resolve;
+    });
+    ctx.backend.adminAccounts = {
+      isAdmin: async () => {
+        await adminGate;
+        return true;
+      },
+      listInactive: async () => [],
+      deleteAccountData: async () => undefined,
+    };
+
+    void useNotesStore.getState().signInWithEmail("ana@example.com", "secret1");
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().hydrated).toBe(true);
+      expect(useNotesStore.getState().notes.map((note) => note.content)).toEqual([
+        "Admin note",
+      ]);
+    });
+    expect(useNotesStore.getState().adminReady).toBe(false);
+    expect(useNotesStore.getState().isAdmin).toBe(false);
+
+    releaseAdmin();
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().adminReady).toBe(true);
+      expect(useNotesStore.getState().isAdmin).toBe(true);
+    });
   });
 
   it("deletes cloud notes when the account has been inactive for 12 months", async () => {

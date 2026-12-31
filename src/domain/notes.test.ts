@@ -9,6 +9,7 @@ import {
   validateRestoreNote,
   deriveNoteTitle,
   planGuestMerge,
+  getChildFolders,
   getDescendantFolderIds,
   getFolderPath,
   getNotesInFolder,
@@ -454,6 +455,25 @@ describe("trash and folder move", () => {
     expect(moved.find((folder) => folder.id === "b")).toMatchObject({
       parentId: "a",
       depth: 3,
+    });
+  });
+
+  it("places a root folder last without nesting it", () => {
+    const folders = [
+      makeFolder("home", null, 1),
+      makeFolder("work", null, 1),
+      makeFolder("projects", null, 1),
+    ];
+    const moved = applyFolderMove(folders, "home", null, null);
+    expect(getChildFolders(moved, null).map((folder) => folder.id)).toEqual([
+      "work",
+      "projects",
+      "home",
+    ]);
+    expect(moved.find((folder) => folder.id === "home")).toMatchObject({
+      parentId: null,
+      depth: 1,
+      position: 2,
     });
   });
 });

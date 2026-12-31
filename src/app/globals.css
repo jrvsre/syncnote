@@ -156,6 +156,12 @@ button:disabled {
   border-radius: 999px;
 }
 
+/* Mask vault passphrases without using type=password, so the browser
+   password manager does not treat them as the account sign-in password. */
+.vault-secret-input {
+  -webkit-text-security: disc;
+}
+
 .note-editor {
   caret-color: var(--accent-solid);
   white-space: pre-wrap;
