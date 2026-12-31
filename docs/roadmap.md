@@ -100,7 +100,9 @@ Real accounts, sync, and migration of local data:
 - Desktop dictation in the note editor, using the browser speech
   language by default. Settings can choose English or Spanish.
   Ctrl+Alt+X starts or stops it, and the microphone shows a listening
-  state while it is on (ADR 0033).
+  state while it is on (ADR 0033). A short sound plays when recording
+  starts and another when dictation stops, including when the person
+  types in the note (ADR 0036).
 - Client-side encryption for account notes, marks, and folder names.
   Opening the cloud library requires a vault passphrase or recovery key
   (ADR 0034).

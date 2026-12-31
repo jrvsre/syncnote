@@ -409,7 +409,7 @@ const en = {
     "Open /new, or press Ctrl+Alt+N. Chrome and other browsers reserve Ctrl+N for a new window.",
   faqDictateQ: "How do I dictate a note on a computer?",
   faqDictateA:
-    "Open a note and press the microphone, or press Ctrl+Alt+X. The microphone turns red and shows Listening while it is on. Press it again to stop. Dictation follows the browser language unless you choose English or Spanish in Settings. Phones already offer dictation on the keyboard.",
+    "Open a note and press the microphone, or press Ctrl+Alt+X. A short sound plays when recording starts, and another plays when it stops. The microphone turns red and shows Listening while it is on. Press it again to stop, or start typing in the note. Dictation follows the browser language unless you choose English or Spanish in Settings. Phones already offer dictation on the keyboard.",
   faqLengthQ: "Is there a length limit for a note?",
   faqLengthA:
     "Yes. A note can hold up to {max} characters. The editor stops accepting more text at that point.",
@@ -903,7 +903,7 @@ const es: Record<MessageKey, string> = {
     "Abre /new, o pulsa Ctrl+Alt+N. Chrome y otros navegadores reservan Ctrl+N para una ventana nueva.",
   faqDictateQ: "¿Cómo dicto una nota en el computador?",
   faqDictateA:
-    "Abre una nota y pulsa el micrófono, o pulsa Ctrl+Alt+X. El micrófono se pone rojo y muestra Escuchando mientras está activo. Púlsalo otra vez para detener. El dictado usa el idioma del navegador, salvo que elijas inglés o español en Configuración. En el celular el teclado ya trae dictado.",
+    "Abre una nota y pulsa el micrófono, o pulsa Ctrl+Alt+X. Suena un tono corto al empezar a grabar y otro al detener. El micrófono se pone rojo y muestra Escuchando mientras está activo. Púlsalo otra vez para detener, o empieza a escribir en la nota. El dictado usa el idioma del navegador, salvo que elijas inglés o español en Configuración. En el celular el teclado ya trae dictado.",
   faqLengthQ: "¿Hay un límite de largo para una nota?",
   faqLengthA:
     "Sí. Una nota puede tener hasta {max} caracteres. El editor deja de aceptar más texto en ese punto.",

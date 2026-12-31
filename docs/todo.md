@@ -56,4 +56,5 @@ Closed on **2026-12-29**.
     browser language, not the interface language, unless Settings
     chooses English or Spanish. The microphone shows a listening state
     while dictation is on. Ctrl+Alt+X starts or stops dictation
-    (ADR 0033).
+    (ADR 0033). A short sound plays when recording starts and another
+    when dictation stops (ADR 0036).

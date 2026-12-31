@@ -80,6 +80,10 @@ import {
 import { cn } from "@/lib/cn";
 import { isMobilePhone } from "@/lib/device";
 import {
+  playDictationCancelCue,
+  playDictationStartCue,
+} from "@/lib/dictation-cues";
+import {
   bindSpeechDictationHandlers,
   DICTATION_SHORTCUT_EVENT,
   isDictationShortcut,
@@ -1477,6 +1481,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
       return;
     }
     stopSpeechDictation();
+    playDictationCancelCue();
     dictationRangeRef.current = null;
     dictationPreviewLength = 0;
     setDictating(false);
@@ -1579,7 +1584,9 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
       bindSpeechDictationHandlers(null);
       setDictating(false);
       toastDictationError("failed");
+      return;
     }
+    playDictationStartCue();
   }
 
   toggleDictationRef.current = toggleDictation;
@@ -1849,6 +1856,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
       onInterim: (text) => applyDictationTranscript(text, false),
       onError: (code) => toastDictationError(code),
       onEnd: () => {
+        playDictationCancelCue();
         dictationRangeRef.current = null;
         dictationPreviewLength = 0;
         setDictating(false);
@@ -2362,6 +2370,7 @@ export function Editor() {
     if (materialized) return;
     if (!draftOpen && !selectedNoteId) {
       stopSpeechDictation();
+      playDictationCancelCue();
       return;
     }
     if (
@@ -2370,6 +2379,7 @@ export function Editor() {
       previous.noteId !== selectedNoteId
     ) {
       stopSpeechDictation();
+      playDictationCancelCue();
     }
   }, [draftOpen, selectedNoteId]);
 

@@ -41,6 +41,7 @@ previous one (history is not rewritten).
 - [0033 — Desktop dictation in the note editor](0033-desktop-dictation.md)
 - [0034 — Client-side encryption for account notes](0034-client-side-note-encryption.md)
 - [0035 — Paragraph checklists with a clickable box](0035-paragraph-checklists.md)
+- [0036 — Start and cancel cues for desktop dictation](0036-dictation-start-and-cancel-cues.md)
 
 > Note: ADR 0005 refines the “no rich HTML” rule from earlier ADRs:
 > the body stays plain text and formatting is stored as `marks` ranges,
