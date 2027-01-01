@@ -64,6 +64,7 @@ Turbopack), React 19, strict TypeScript, Zustand, Tailwind CSS 4,
 | Learn why a decision was made | `docs/decisions/` |
 | Open or update a pull request | the “Branches and pull requests” section of this file |
 | Say what will deploy when merging `release` | `.agents/skills/release-deploy-notes/SKILL.md` |
+| Write a social post for SyncNote | `.agents/skills/marketing/SKILL.md` |
 
 ## Hard rules
 
@@ -183,3 +184,6 @@ each piece of work separately. The full rule is at the start of this file.
 - Create a different branch only if it is explicitly requested.
 - If asked what will deploy, what this release includes, or what to validate
   on deploy, follow `.agents/skills/release-deploy-notes/SKILL.md`.
+- If asked to use the marketing skill, promote the last merge, announce
+  product changes, or draft a new social post, follow
+  `.agents/skills/marketing/SKILL.md`.

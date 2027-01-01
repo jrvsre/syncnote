@@ -201,6 +201,9 @@ with the quota that was reached.
 - [`.agents/skills/release-deploy-notes/SKILL.md`](.agents/skills/release-deploy-notes/SKILL.md):
   short summary of what will deploy when merging `release`, and how
   to validate it.
+- [`.agents/skills/marketing/SKILL.md`](.agents/skills/marketing/SKILL.md):
+  ready-to-paste social post for a merge, named features, or a new
+  promotional post.
 
 ## Tests and quality
 
