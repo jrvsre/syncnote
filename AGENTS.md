@@ -87,8 +87,9 @@ Turbopack), React 19, strict TypeScript, Zustand, Tailwind CSS 4,
   (ADR 0038).
 - The `firebase` SDK is imported only inside `src/data/`
  (`firebase-client.ts`, `firebase-auth.ts`, `firebase-analytics.ts`,
- `firebase-app-check.ts`, `firestore-web-driver.ts`). On `syncnote-live.vercel.app` the `authDomain`
- is that host and `/__/auth/*` is forwarded to Firebase (ADR 0029).
+ `firebase-app-check.ts`, `firestore-web-driver.ts`). On production hosts
+ (`syncnote.click`, `www.syncnote.click`, and the legacy Vercel host)
+ the `authDomain` is that host and `/__/auth/*` is forwarded to Firebase (ADR 0040).
  Components, store, and domain never import it. With a session, Firestore
  listens for realtime changes and keeps a local cache so writing can
  continue without a network. App Check starts in `firebase-client.ts` if
@@ -119,6 +120,9 @@ Turbopack), React 19, strict TypeScript, Zustand, Tailwind CSS 4,
   Suggestions are created in `suggestions/{id}` (also without a session) and only
   an administrator can read them. The administrator is the uid with a document in
   `admins/{uid}`. The account directory lives in `accountProfiles/{uid}`.
+  Read-only note copies live in `shares/{shareId}`: anyone can `get` a
+  document, listing is closed, and only a verified owner can create or
+  delete one. The decryption key stays in the URL hash.
 - Business rules (limits, validations, transitions) live in
   `src/domain/notes.ts` and are revalidated in the repository. Do not duplicate them in
   components.

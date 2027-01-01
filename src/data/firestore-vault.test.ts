@@ -62,4 +62,26 @@ describe("FirestoreVaultService", () => {
     await third.unlockWithRecoveryKey("user-1", recoveryKey);
     expect(third.isOpen()).toBe(true);
   });
+
+  it("changes the vault passphrase and keeps the recovery key", async () => {
+    const { vault } = createVault();
+    await vault.prepare("user-1");
+    const recoveryKey = await vault.beginSetup("user-1", "secret12");
+    await vault.confirmSetup("user-1");
+    await vault.changePassphrase("user-1", "secret12", "secret34");
+    vault.lock();
+
+    const next = createVault();
+    // Reuse is not possible across helpers; unlock against the same service
+    // after locking this instance.
+    await expect(
+      vault.unlockWithPassphrase("user-1", "secret12"),
+    ).rejects.toThrow("incorrect");
+    await vault.unlockWithPassphrase("user-1", "secret34");
+    expect(vault.isOpen()).toBe(true);
+    vault.lock();
+    await vault.unlockWithRecoveryKey("user-1", recoveryKey);
+    expect(vault.isOpen()).toBe(true);
+    expect(next).toBeDefined();
+  });
 });

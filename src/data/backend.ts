@@ -14,6 +14,8 @@ import { getLocalGuestRepository } from "./LocalGuestRepository";
 import type { CloudNotesRepository, GuestRepository } from "./notes-repository";
 import { LocalPendingEditJournal } from "./pending-edit-journal";
 import type { PendingEditJournal } from "./pending-edit-journal";
+import { FirestoreShareStore } from "./share-repository";
+import type { ShareStore } from "./share-repository";
 import { FirestoreSuggestionStore } from "./suggestions-repository";
 import type { SuggestionStore } from "./suggestions-repository";
 import type { VaultService } from "./vault-service";
@@ -32,6 +34,7 @@ export interface NotesBackend {
   createCloudRepository(userId: string): CloudNotesRepository;
   accountActivity?: AccountActivityStore;
   suggestions?: SuggestionStore;
+  shares?: ShareStore;
   adminAccounts?: AdminAccountStore;
   analytics?: AnalyticsService;
   pendingEdits?: PendingEditJournal;
@@ -52,6 +55,7 @@ export function createFirebaseBackend(): NotesBackend {
     auth: new FirebaseAuthService(),
     accountActivity,
     suggestions: new FirestoreSuggestionStore(driver),
+    shares: new FirestoreShareStore(driver),
     adminAccounts: new FirestoreAdminAccounts(driver, accountActivity),
     analytics: new FirebaseAnalyticsService(),
     vault,

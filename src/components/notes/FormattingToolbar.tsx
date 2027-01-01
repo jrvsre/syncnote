@@ -84,7 +84,8 @@ export function FormattingToolbar({
       data-format-toolbar
       className="shrink-0 border-b border-line/80 bg-canvas px-3 py-1.5 sm:px-5"
     >
-      <div className="mx-auto flex w-full max-w-3xl items-center gap-1.5">
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-1">
+        <div className="flex items-center gap-1.5">
         <div
           role="toolbar"
           aria-label={t("formatToolbar")}
@@ -105,7 +106,7 @@ export function FormattingToolbar({
                 aria-pressed={active}
                 title={title}
                 className={cn(
-                  "focus-ring flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors",
+                  "focus-ring flex size-9 shrink-0 items-center justify-center rounded-lg transition-colors sm:size-8",
                   active
                     ? "bg-accent-soft text-accent"
                     : "text-ink-soft hover:bg-hover hover:text-ink",
@@ -129,7 +130,7 @@ export function FormattingToolbar({
             aria-pressed={paragraphBulletsActive}
             title={t("bulletParagraphs")}
             className={cn(
-              "focus-ring flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors",
+              "focus-ring flex size-9 shrink-0 items-center justify-center rounded-lg transition-colors sm:size-8",
               paragraphBulletsActive
                 ? "bg-accent-soft text-accent"
                 : "text-ink-soft hover:bg-hover hover:text-ink",
@@ -146,7 +147,7 @@ export function FormattingToolbar({
             aria-pressed={paragraphChecklistsActive}
             title={t("checklistParagraphs")}
             className={cn(
-              "focus-ring flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors",
+              "focus-ring flex size-9 shrink-0 items-center justify-center rounded-lg transition-colors sm:size-8",
               paragraphChecklistsActive
                 ? "bg-accent-soft text-accent"
                 : "text-ink-soft hover:bg-hover hover:text-ink",
@@ -161,7 +162,7 @@ export function FormattingToolbar({
             onClick={onIndentParagraphs}
             aria-label={t("indentParagraphs")}
             title={t("indentParagraphsShortcut")}
-            className="focus-ring flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-soft transition-colors hover:bg-hover hover:text-ink"
+            className="focus-ring flex size-9 shrink-0 items-center justify-center rounded-lg text-ink-soft transition-colors hover:bg-hover hover:text-ink sm:size-8"
           >
             <IndentIncrease
               className="size-4"
@@ -185,7 +186,7 @@ export function FormattingToolbar({
                 ? t("clearSelectionFormatting")
                 : t("clearNoteFormatting")
             }
-            className="focus-ring flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 text-[12px] font-medium text-ink-soft transition-colors hover:bg-hover hover:text-ink"
+            className="focus-ring flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 text-[12px] font-medium text-ink-soft transition-colors hover:bg-hover hover:text-ink sm:h-8"
           >
             <RemoveFormatting
               className="size-4"
@@ -207,7 +208,7 @@ export function FormattingToolbar({
             disabled={!canDecrease}
             aria-label={t("decreaseTextSize")}
             title={t("decreaseTextSize")}
-            className="focus-ring flex h-7 items-center justify-center gap-0.5 rounded-lg px-1.5 text-muted transition-colors hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-35"
+            className="focus-ring flex h-8 items-center justify-center gap-0.5 rounded-lg px-1.5 text-muted transition-colors hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-35 sm:h-7"
           >
             <span className="text-[10.5px] font-semibold leading-none" aria-hidden="true">
               A
@@ -226,7 +227,7 @@ export function FormattingToolbar({
             disabled={!canIncrease}
             aria-label={t("increaseTextSize")}
             title={t("increaseTextSize")}
-            className="focus-ring flex h-7 items-center justify-center gap-0.5 rounded-lg px-1.5 text-muted transition-colors hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-35"
+            className="focus-ring flex h-8 items-center justify-center gap-0.5 rounded-lg px-1.5 text-muted transition-colors hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-35 sm:h-7"
           >
             <span className="text-[14px] font-semibold leading-none" aria-hidden="true">
               A
@@ -234,6 +235,10 @@ export function FormattingToolbar({
             <Plus className="size-2.5" strokeWidth={2.4} aria-hidden="true" />
           </button>
         </div>
+        </div>
+        <p className="px-0.5 text-[10.5px] text-muted sm:hidden">
+          {t("toolbarScrollHint")}
+        </p>
       </div>
     </div>
   );

@@ -96,10 +96,10 @@ export function NoteRow({ note, indent, instance = "tree" }: NoteRowProps) {
           title={t(pinned ? "unpinNote" : "pinNote")}
           aria-pressed={pinned}
           className={cn(
-            "focus-ring flex size-6 shrink-0 items-center justify-center rounded-md transition-colors",
+            "focus-ring flex size-8 shrink-0 items-center justify-center rounded-md transition-colors sm:size-7",
             pinned
               ? "text-accent"
-              : "text-muted opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 hover:text-ink",
+              : "text-muted hover:text-ink",
           )}
         >
           <Pin

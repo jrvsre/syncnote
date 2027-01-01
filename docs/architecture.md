@@ -50,8 +50,11 @@ src/domain/formatting.ts         Inline marks (ranges), reconciliation, and segm
 
 - **Routes, layout, metadata, global styles, flicker-free theme script** →
   `src/app/`. Today that includes `layout.tsx`, `page.tsx`, `globals.css`, `icon.svg`,
-  `apple-icon.png`, `manifest.ts`, and `opengraph-image.tsx`. Title, description,
-  and `applicationName` come from `src/lib/site-metadata.ts`. Install PNG icons
+  `apple-icon.png`, `manifest.ts`, `opengraph-image.tsx`, `robots.ts`,
+  `sitemap.ts`, `not-found.tsx`, `/faq`, `/policies`, `/new`,
+  `/online-notepad`, `/online-notepad-no-sign-up`, and `/s/[shareId]`.
+  Title, description, canonical URL, and `applicationName` come from
+  `src/lib/site-metadata.ts` (`https://syncnote.click`). Install PNG icons
   live in `public/icons/`; the service worker lives in `public/sw.js`.
 - **Server Components / Route Handlers / Server Actions** (if added in
   later phases) → inside `src/app/`, for example `src/app/api/.../route.ts` or
@@ -159,6 +162,9 @@ the owner.
 Depth and capacity limits are validated in `FirebaseRepository`
 (and in the domain) as an application layer, with no counts in the rules.
 Inactivity is measured with `accountProfiles/{uid}.lastActiveAt`. The old `meta` and `activity` subcollections can only be read and deleted, so they can be cleaned up.
+Read-only shared notes live in `shares/{shareId}`: anyone can fetch one
+document, listing is closed, and a verified owner can create or delete it.
+The decryption key is in the URL hash, not in the request path.
 Suggestions live in `suggestions/{id}`: without a session one can be created
 with an empty sender; with a session, the email must be verified.
 Only an administrator can read or move them. The administrator is recognized
@@ -181,9 +187,10 @@ verified email; the rules use `exists()` only for that check. The
   Vault passphrase fields are masked text inputs with `autocomplete="off"`,
   so the browser password manager does not treat them as the sign-in
   password (ADR 0038).
-- On `syncnote-live.vercel.app`, Firebase uses that host as `authDomain` so
-  Google shows that domain when choosing the account. `/__/auth/*` is forwarded
-  to `syncnote-c4ae5.firebaseapp.com` (ADR 0029). The service worker does not
+- On a production host (`syncnote.click`, `www.syncnote.click`, or the
+  legacy Vercel host), Firebase uses that host as `authDomain` so Google
+  shows the address the person opened. `/__/auth/*` is forwarded to
+  `syncnote-c4ae5.firebaseapp.com` (ADR 0040). The service worker does not
   intercept `/__/`.
 - `AuthService` (`src/data/auth-service.ts`) abstracts `subscribe`,
   `signInWithGoogle`, `signInWithEmail`, `signUpWithEmail`,

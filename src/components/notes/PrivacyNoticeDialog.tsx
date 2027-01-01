@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  Cloud,
-  FolderOpen,
-  KeyRound,
-  MessageSquare,
-  ShieldCheck,
-} from "lucide-react";
+import { Cloud, FolderOpen, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 
@@ -21,10 +15,8 @@ const TITLE_ID = "privacy-notice-title";
 
 const WELCOME_POINTS: { icon: LucideIcon; key: MessageKey }[] = [
   { icon: ShieldCheck, key: "welcomeGuest" },
-  { icon: FolderOpen, key: "welcomeLimits" },
+  { icon: FolderOpen, key: "welcomeGuestLimits" },
   { icon: Cloud, key: "welcomeAccount" },
-  { icon: KeyRound, key: "welcomeVault" },
-  { icon: MessageSquare, key: "welcomeSuggestions" },
 ];
 
 export function PrivacyNoticeDialog() {

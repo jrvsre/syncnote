@@ -281,14 +281,14 @@ const en = {
   welcomeTitle: "A quiet place for your notes",
   welcomeGuest:
     "As a guest, your notes stay in this browser. They are not sent to a database.",
+  welcomeGuestLimits:
+    "Guest mode keeps 1 folder and 2 notes in this browser. Clearing site data removes them.",
   welcomeAccount:
-    "With an account, notes are encrypted before they are saved. Only you can open them with your vault passphrase.",
-  welcomeVault:
-    "If you lose that passphrase and the recovery key, the notes cannot be recovered.",
+    "A free account keeps up to {notes} notes and {folders} folders, and syncs them across your devices.",
   welcomeLimits:
     "An account can keep up to {notes} notes and {folders} folders, and they sync across your devices.",
   welcomeSuggestions:
-    "The suggestion box is always open if you want to write to the developers.",
+    "If you want to write to the developers, the suggestion box stays available.",
   welcomeOpenSource:
     "The project is open source. Anyone can check these points in the code. See",
   welcomeStart: "Start writing",
@@ -320,8 +320,7 @@ const en = {
   privacyNoticeCannotVerifyTitle: "What opening the source code alone does not prove",
   privacyNoticeCannotVerifyIntro:
     "Public code shows how the published app should work. Whoever operates the hosting and cloud services could still deploy different code that steals the key when the vault is unlocked. Serious products combine open source with more signals, such as version tags and sometimes build hashes.",
-  privacyNoticeStillVisibleIntro:
-    "The interface also needs to say, precisely, what remains visible:",
+  privacyNoticeStillVisibleIntro: "What remains visible",
   privacyNoticeVisibleMeta:
     "The account email, dates, pins, and folder structure (identifiers, not names).",
   privacyNoticeVisibleSuggestions:
@@ -382,13 +381,13 @@ const en = {
     "If the account is empty, the guest notes are uploaded. If the account already has notes, you can upload the ones that fit. Anything that does not fit stays in this browser. Sign out to see those guest notes again.",
   faqInactiveQ: "If I leave my account inactive, when is it deleted?",
   faqInactiveA:
-    "An account is inactive when it has not been opened or edited while signed in for 12 months. After that, its cloud notes are deleted the next time someone tries to use it. Guest notes are not stored on our servers; they live only on the device where they were written.",
+    "An account is inactive when it has not been opened or edited while signed in for 12 months. After 10 months the app shows a warning. After 12 months, the next visit asks whether to keep the notes or delete them. Guest notes are not stored on our servers; they live only on the device where they were written.",
   faqSyncQ: "How do I see my computer notes on my phone?",
   faqSyncA:
     "Sign in with the same account on both devices. Changes usually appear in less than a second, without refreshing.",
   faqUndoQ: "How can I undo on a phone?",
   faqUndoA:
-    "On a phone, the editor shows Undo and Redo buttons. Ctrl+Z works on a computer.",
+    "The editor shows Undo and Redo buttons. Ctrl+Z also works on a computer.",
   faqMoneyQ: "How does this app make money?",
   faqMoneyA:
     "SyncNote is free to use today. It does not charge for an account and it does not show ads.",
@@ -400,13 +399,13 @@ const en = {
     "On the sign-in screen, choose Forgot password and enter your email. If that account uses a password, you will receive a reset link. Google accounts keep using Google to sign in.",
   faqInstallQ: "Can I install SyncNote on my phone or computer?",
   faqInstallA:
-    "Yes. In the browser menu, choose Install app or Add to Home Screen. The installed app opens SyncNote from its own icon.",
+    "Yes. Use Install app in Settings when the browser offers it, or choose Install app or Add to Home Screen in the browser menu.",
   faqFindQ: "How do I find a note or keep one handy?",
   faqFindA:
     "Use the search box in the sidebar, or press Ctrl+K. Pin a note to keep it at the top of the list.",
   faqQuickQ: "How do I start a blank note quickly?",
   faqQuickA:
-    "Open /new, or press Ctrl+Alt+N. Chrome and other browsers reserve Ctrl+N for a new window.",
+    "Open the new-note page, or press Ctrl+Alt+N. Chrome and other browsers reserve Ctrl+N for a new window.",
   faqDictateQ: "How do I dictate a note on a computer?",
   faqDictateA:
     "Open a note and press the microphone, or press Ctrl+Alt+X. A short sound plays when recording starts, and another plays when it stops. The microphone turns red and shows Listening while it is on. Press it again to stop, or start typing in the note. Dictation follows the browser language unless you choose English or Spanish in Settings. Phones already offer dictation on the keyboard.",
@@ -473,9 +472,89 @@ const en = {
   authMissingEmail: "Enter your email address.",
   authResetLinkInvalid: "This reset link is invalid or has expired.",
   authEmailDomain:
-    "Use a popular email provider such as Gmail, Hotmail, Outlook, Yahoo or iCloud.",
+    "Enter a valid email address. University, work, and personal addresses are accepted.",
   toastAccountInactive:
     "This account had no activity for 12 months, so its notes were deleted.",
+  faqGroupGuest: "Guest mode",
+  faqGroupAccount: "Account and sync",
+  faqGroupPrivacy: "Privacy",
+  faqGroupEditor: "Writing and shortcuts",
+  faqTrashQ: "How long do deleted notes stay in the trash?",
+  faqTrashA:
+    "Deleted notes and folders stay in the trash for 10 days. You can restore them or empty the trash sooner.",
+  faqExportQ: "Can I export my notes?",
+  faqExportA:
+    "Yes. Settings can export the library as text or Markdown. An open note can also be exported on its own.",
+  faqShareQ: "Can I share a note?",
+  faqShareA:
+    "With an account, Share creates a read-only link. Anyone with the link can read that copy. The key stays in the link, not in the address sent to the server.",
+  documentTitleHome: "SyncNote — Free Online Notes Taker — Notepad Online",
+  documentTitleFaq: "Questions — SyncNote",
+  documentTitlePolicies: "Policies — SyncNote",
+  documentTitleNew: "New note — SyncNote",
+  documentTitleShare: "Shared note — SyncNote",
+  documentTitleNotFound: "Page not found — SyncNote",
+  documentTitleNotepad: "Online notepad — SyncNote",
+  documentTitleNotepadNoSignup: "Online notepad no sign up — SyncNote",
+  notFoundTitle: "This page is not here",
+  notFoundBody: "The address may be mistyped. You can go back to your notes.",
+  notFoundHome: "Back to notes",
+  exportNotes: "Export notes",
+  exportLibraryText: "Export library as text",
+  exportLibraryMarkdown: "Export library as Markdown",
+  exportNoteText: "Export note as text",
+  exportNoteMarkdown: "Export note as Markdown",
+  toastExported: "Download started.",
+  shareNote: "Share note",
+  toastShareCopied: "Read-only link copied.",
+  toastShareFail: "Could not create a share link.",
+  toastShareUnavailable: "Sign in to share a note.",
+  sharePageTitle: "Shared note",
+  sharePageMissing: "This shared note is not available. The link may be incomplete or expired.",
+  shareCreateMine: "Create my note",
+  shareReadOnly: "Read-only copy",
+  installApp: "Install app",
+  installAppHint: "Add SyncNote to this device and open it from its own icon.",
+  vaultChangeTitle: "Change vault passphrase",
+  vaultCurrentPassphrase: "Current vault passphrase",
+  vaultNewPassphrase: "New vault passphrase",
+  toastVaultPassphraseChanged: "Vault passphrase updated.",
+  inactivityWarningTitle: "This account has been quiet for a while",
+  inactivityWarningBody:
+    "If nobody opens or edits notes while signed in for 12 months, SyncNote asks whether to keep or delete the cloud notes. Export a copy if you want a backup.",
+  inactivityExpiredTitle: "This account was inactive for 12 months",
+  inactivityExpiredBody:
+    "You can keep these notes, export a copy, or delete the cloud notes now.",
+  inactivityKeep: "Keep my notes",
+  inactivityDelete: "Delete these notes",
+  inactivityDismiss: "Got it",
+  seoNotepadTitle: "Online notepad",
+  seoNotepadBody:
+    "SyncNote is a quiet online notepad. Write in the browser, organize notes in folders, and keep going without a crowded workspace.",
+  seoNotepadCta: "Open the notepad",
+  seoNoSignupTitle: "Online notepad, no sign up",
+  seoNoSignupBody:
+    "Start writing without an account. Guest notes stay in this browser. Create an account later if you want sync across devices.",
+  seoNoSignupCta: "Write without signing up",
+  policiesOperatorTitle: "Who operates SyncNote",
+  policiesOperatorBody:
+    "SyncNote is an open-source notes app. Questions about this page can be sent through the public repository issues.",
+  policiesAnalyticsTitle: "Analytics",
+  policiesAnalyticsBody:
+    "When usage measurement is enabled, SyncNote records events such as writing a first note or reaching a limit. Those events never include note text, folder names, or email addresses.",
+  policiesRetentionTitle: "Retention and deletion",
+  policiesRetentionBody:
+    "Deleted notes stay in the trash for 10 days. An account unused for 12 months is warned, then asked on the next visit whether to keep or delete its cloud notes.",
+  policiesHostingTitle: "Where data is hosted",
+  policiesHostingBody:
+    "The website is served by the hosting provider. Account sign-in and encrypted notes use a hosted authentication and database service.",
+  policiesGuestStorageTitle: "Guest notes on this device",
+  policiesGuestStorageBody:
+    "Guest notes stay in this browser as ordinary local data. They are not encrypted with a vault, and clearing site data removes them.",
+  policiesContactTitle: "Contact",
+  policiesContactBody: "Write through the public repository:",
+  toolbarScrollHint: "Swipe for more formatting",
+  suggestionsFab: "Suggestions",
   suggestions: "Suggestions",
   suggestionIntro:
     "This mailbox is for the development of this app. Any suggestion is appreciated. The development team keeps watching both the app and the suggestions it receives.",
@@ -773,14 +852,14 @@ const es: Record<MessageKey, string> = {
   welcomeTitle: "Un lugar tranquilo para tus notas",
   welcomeGuest:
     "Como invitado, tus notas se quedan en este navegador. No se envían a ninguna base de datos.",
+  welcomeGuestLimits:
+    "El modo invitado guarda 1 carpeta y 2 notas en este navegador. Si borras los datos del sitio, se pierden.",
   welcomeAccount:
-    "Con una cuenta, las notas se cifran antes de guardarse. Solo tú puedes abrirlas con tu frase de la bóveda.",
-  welcomeVault:
-    "Si pierdes esa frase y la clave de recuperación, las notas no se pueden recuperar.",
+    "Una cuenta gratuita guarda hasta {notes} notas y {folders} carpetas, y las sincroniza entre tus dispositivos.",
   welcomeLimits:
     "Una cuenta puede guardar hasta {notes} notas y {folders} carpetas, y se sincronizan entre tus dispositivos.",
   welcomeSuggestions:
-    "El buzón de sugerencias siempre está abierto si quieres escribir a los desarrolladores.",
+    "Si quieres escribir a los desarrolladores, el buzón de sugerencias sigue disponible.",
   welcomeOpenSource:
     "El proyecto es de código abierto. Cualquiera puede comprobar estos puntos en el código. Consulta",
   welcomeStart: "Empezar a escribir",
@@ -812,8 +891,7 @@ const es: Record<MessageKey, string> = {
   privacyNoticeCannotVerifyTitle: "Qué no demuestra solo con abrir el código fuente",
   privacyNoticeCannotVerifyIntro:
     "El código público muestra cómo debería funcionar la app publicada. Quien opera el alojamiento y los servicios en la nube todavía podría desplegar un código distinto, que robe la clave al desbloquear. Por eso las empresas serias combinan código abierto con más señales: versiones etiquetadas, y a veces huellas del paquete publicado.",
-  privacyNoticeStillVisibleIntro:
-    "También hay que decir en la interfaz, con precisión, lo que sigue visible:",
+  privacyNoticeStillVisibleIntro: "Qué sigue visible",
   privacyNoticeVisibleMeta:
     "El correo de la cuenta, fechas, pins y la estructura de carpetas (identificadores, no nombres).",
   privacyNoticeVisibleSuggestions:
@@ -876,13 +954,13 @@ const es: Record<MessageKey, string> = {
     "Si la cuenta está vacía, las notas de invitado se suben. Si la cuenta ya tiene notas, puedes subir las que quepan. Lo que no quepa se queda en este navegador. Cierra sesión para volver a ver esas notas de invitado.",
   faqInactiveQ: "Si dejo mi cuenta inactiva, ¿cuándo se borra?",
   faqInactiveA:
-    "Una cuenta está inactiva cuando no se ha abierto ni editado con la sesión iniciada durante 12 meses. Después de eso, sus notas en la nube se borran la próxima vez que alguien intente usarla. Las notas de invitado no se guardan en nuestros servidores: viven solo en el dispositivo donde se escribieron.",
+    "Una cuenta está inactiva cuando no se ha abierto ni editado con la sesión iniciada durante 12 meses. Después de 10 meses la app muestra un aviso. Después de 12 meses, la siguiente visita pregunta si conservar o borrar las notas. Las notas de invitado no se guardan en nuestros servidores: viven solo en el dispositivo donde se escribieron.",
   faqSyncQ: "¿Cómo veo en el celular las notas del computador?",
   faqSyncA:
     "Inicia sesión con la misma cuenta en los dos dispositivos. Los cambios suelen aparecer en menos de un segundo, sin recargar.",
   faqUndoQ: "¿Cómo puedo deshacer en el celular?",
   faqUndoA:
-    "En el celular, el editor muestra botones de deshacer y rehacer. Ctrl+Z funciona en el computador.",
+    "El editor muestra botones de deshacer y rehacer. Ctrl+Z también funciona en el computador.",
   faqMoneyQ: "¿Cómo se monetiza esta aplicación?",
   faqMoneyA:
     "SyncNote es gratis hoy. No cobra por una cuenta y no muestra anuncios.",
@@ -894,13 +972,13 @@ const es: Record<MessageKey, string> = {
     "En la pantalla de inicio de sesión, elige ¿Olvidaste la contraseña? y escribe tu correo. Si esa cuenta usa contraseña, recibirás un enlace para restablecerla. Las cuentas de Google siguen entrando con Google.",
   faqInstallQ: "¿Puedo instalar SyncNote en el teléfono o el computador?",
   faqInstallA:
-    "Sí. En el menú del navegador, elige Instalar aplicación o Añadir a la pantalla de inicio. La app instalada abre SyncNote desde su propio icono.",
+    "Sí. Usa Instalar app en Configuración cuando el navegador lo ofrezca, o elige Instalar aplicación o Añadir a la pantalla de inicio en el menú del navegador.",
   faqFindQ: "¿Cómo encuentro una nota o dejo una a mano?",
   faqFindA:
     "Usa el buscador de la barra lateral, o pulsa Ctrl+K. Fija una nota para dejarla arriba de la lista.",
   faqQuickQ: "¿Cómo empiezo una nota en blanco rápido?",
   faqQuickA:
-    "Abre /new, o pulsa Ctrl+Alt+N. Chrome y otros navegadores reservan Ctrl+N para una ventana nueva.",
+    "Abre la página de nota nueva, o pulsa Ctrl+Alt+N. Chrome y otros navegadores reservan Ctrl+N para una ventana nueva.",
   faqDictateQ: "¿Cómo dicto una nota en el computador?",
   faqDictateA:
     "Abre una nota y pulsa el micrófono, o pulsa Ctrl+Alt+X. Suena un tono corto al empezar a grabar y otro al detener. El micrófono se pone rojo y muestra Escuchando mientras está activo. Púlsalo otra vez para detener, o empieza a escribir en la nota. El dictado usa el idioma del navegador, salvo que elijas inglés o español en Configuración. En el celular el teclado ya trae dictado.",
@@ -969,7 +1047,7 @@ const es: Record<MessageKey, string> = {
   authMissingEmail: "Escribe tu correo electrónico.",
   authResetLinkInvalid: "Este enlace de restablecimiento no es válido o ya caducó.",
   authEmailDomain:
-    "Usa un proveedor de correo conocido, como Gmail, Hotmail, Outlook, Yahoo o iCloud.",
+    "Escribe un correo válido. Se aceptan direcciones universitarias, de trabajo y personales.",
   toastAccountInactive:
     "Esta cuenta no tuvo actividad durante 12 meses, así que se borraron sus notas.",
   suggestions: "Sugerencias",
@@ -1005,6 +1083,87 @@ const es: Record<MessageKey, string> = {
   adminDeleteUserTitle: "¿Borrar los datos de esta cuenta inactiva?",
   adminDeleteUserBody:
     "Se eliminarán de la base de datos las notas, las carpetas y el perfil de la cuenta.",
+  faqGroupGuest: "Modo invitado",
+  faqGroupAccount: "Cuenta y sincronización",
+  faqGroupPrivacy: "Privacidad",
+  faqGroupEditor: "Escritura y atajos",
+  faqTrashQ: "¿Cuánto tiempo permanecen las notas borradas en la papelera?",
+  faqTrashA:
+    "Las notas y carpetas borradas permanecen en la papelera 10 días. Puedes restaurarlas o vaciar la papelera antes.",
+  faqExportQ: "¿Puedo exportar mis notas?",
+  faqExportA:
+    "Sí. Configuración puede exportar la biblioteca como texto o Markdown. Una nota abierta también se puede exportar sola.",
+  faqShareQ: "¿Puedo compartir una nota?",
+  faqShareA:
+    "Con una cuenta, Compartir crea un enlace de solo lectura. Quien tenga el enlace puede leer esa copia. La clave vive en el enlace, no en la dirección que llega al servidor.",
+  documentTitleHome: "SyncNote — Bloc de notas online gratis",
+  documentTitleFaq: "Preguntas — SyncNote",
+  documentTitlePolicies: "Políticas — SyncNote",
+  documentTitleNew: "Nota nueva — SyncNote",
+  documentTitleShare: "Nota compartida — SyncNote",
+  documentTitleNotFound: "Página no encontrada — SyncNote",
+  documentTitleNotepad: "Bloc de notas online — SyncNote",
+  documentTitleNotepadNoSignup: "Bloc de notas online sin registro — SyncNote",
+  notFoundTitle: "Esta página no está aquí",
+  notFoundBody: "Puede que la dirección esté mal escrita. Puedes volver a tus notas.",
+  notFoundHome: "Volver a las notas",
+  exportNotes: "Exportar notas",
+  exportLibraryText: "Exportar biblioteca como texto",
+  exportLibraryMarkdown: "Exportar biblioteca como Markdown",
+  exportNoteText: "Exportar nota como texto",
+  exportNoteMarkdown: "Exportar nota como Markdown",
+  toastExported: "Descarga iniciada.",
+  shareNote: "Compartir nota",
+  toastShareCopied: "Enlace de solo lectura copiado.",
+  toastShareFail: "No se pudo crear el enlace para compartir.",
+  toastShareUnavailable: "Inicia sesión para compartir una nota.",
+  sharePageTitle: "Nota compartida",
+  sharePageMissing:
+    "Esta nota compartida no está disponible. El enlace puede estar incompleto o haber caducado.",
+  shareCreateMine: "Crear mi nota",
+  shareReadOnly: "Copia de solo lectura",
+  installApp: "Instalar app",
+  installAppHint: "Añade SyncNote a este dispositivo y ábrelo desde su propio icono.",
+  vaultChangeTitle: "Cambiar la frase de la bóveda",
+  vaultCurrentPassphrase: "Frase actual de la bóveda",
+  vaultNewPassphrase: "Nueva frase de la bóveda",
+  toastVaultPassphraseChanged: "Frase de la bóveda actualizada.",
+  inactivityWarningTitle: "Esta cuenta lleva tiempo sin usarse",
+  inactivityWarningBody:
+    "Si nadie abre ni edita notas con la sesión iniciada durante 12 meses, SyncNote pregunta si conservar o borrar las notas en la nube. Exporta una copia si quieres un respaldo.",
+  inactivityExpiredTitle: "Esta cuenta estuvo inactiva 12 meses",
+  inactivityExpiredBody:
+    "Puedes conservar estas notas, exportar una copia o borrar ahora las notas en la nube.",
+  inactivityKeep: "Conservar mis notas",
+  inactivityDelete: "Borrar estas notas",
+  inactivityDismiss: "Entendido",
+  seoNotepadTitle: "Bloc de notas online",
+  seoNotepadBody:
+    "SyncNote es un bloc de notas online silencioso. Escribe en el navegador, organiza las notas en carpetas y sigue sin un espacio recargado.",
+  seoNotepadCta: "Abrir el bloc de notas",
+  seoNoSignupTitle: "Bloc de notas online, sin registro",
+  seoNoSignupBody:
+    "Empieza a escribir sin cuenta. Las notas de invitado se quedan en este navegador. Crea una cuenta después si quieres sincronizar entre dispositivos.",
+  seoNoSignupCta: "Escribir sin registrarte",
+  policiesOperatorTitle: "Quién opera SyncNote",
+  policiesOperatorBody:
+    "SyncNote es una app de notas de código abierto. Las preguntas sobre esta página pueden enviarse en los issues del repositorio público.",
+  policiesAnalyticsTitle: "Analítica",
+  policiesAnalyticsBody:
+    "Cuando la medición de uso está activa, SyncNote registra eventos como escribir la primera nota o llegar a un límite. Esos eventos nunca incluyen el texto de las notas, los nombres de carpeta ni los correos.",
+  policiesRetentionTitle: "Conservación y borrado",
+  policiesRetentionBody:
+    "Las notas borradas permanecen en la papelera 10 días. Una cuenta sin uso durante 12 meses recibe un aviso y, en la siguiente visita, pregunta si conservar o borrar sus notas en la nube.",
+  policiesHostingTitle: "Dónde se alojan los datos",
+  policiesHostingBody:
+    "El sitio lo sirve el proveedor de hosting. El inicio de sesión y las notas cifradas usan un servicio alojado de autenticación y base de datos.",
+  policiesGuestStorageTitle: "Notas de invitado en este dispositivo",
+  policiesGuestStorageBody:
+    "Las notas de invitado se quedan en este navegador como datos locales normales. No se cifran con una bóveda, y borrar los datos del sitio las elimina.",
+  policiesContactTitle: "Contacto",
+  policiesContactBody: "Escribe a través del repositorio público:",
+  toolbarScrollHint: "Desliza para ver más formato",
+  suggestionsFab: "Sugerencias",
 };
 
 const dictionaries: Record<Locale, Record<MessageKey, string>> = { en, es };

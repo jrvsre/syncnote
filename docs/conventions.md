@@ -8,9 +8,9 @@ If something does not fit the table, you are probably mixing layers: see
 
 | Kind of code | Location | Current examples |
 | --- | --- | --- |
-| Business rules, model types, limits, validators, state transitions | `src/domain/` | `src/domain/notes.ts`, `src/domain/formatting.ts` |
+| Business rules, model types, limits, validators, state transitions | `src/domain/` | `src/domain/notes.ts`, `src/domain/formatting.ts`, `src/domain/export-notes.ts`, `src/domain/share-link.ts` |
 | Persistence contract | `src/data/` | `src/data/notes-repository.ts`, `firestore-driver.ts`, `auth-service.ts` |
-| Persistence implementation | `src/data/` | `LocalGuestRepository.ts`, `FirebaseRepository.ts`, `firestore-web-driver.ts` |
+| Persistence implementation | `src/data/` | `LocalGuestRepository.ts`, `FirebaseRepository.ts`, `firestore-web-driver.ts`, `share-repository.ts` |
 | Integration with external SDKs (Firebase) | `src/data/` | `firebase-client.ts`, `firebase-auth.ts`, `firebase-app-check.ts`, `firebase-auth-domain.ts`, `backend.ts` |
 | Global state, session, hydration, actions, optimistic DnD, theme, toasts | `src/store/` | `src/store/notes-store.ts` |
 | Notes feature components | `src/components/notes/` | `NotesApp.tsx`, `Sidebar.tsx`, `Editor.tsx`, `FormattingToolbar.tsx`, `DragProvider.tsx`, `FolderInsertSlot.tsx`, `PoliciesPage.tsx` |

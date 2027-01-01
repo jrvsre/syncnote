@@ -8,23 +8,49 @@ import { SOURCE_REPO_URL } from "@/lib/site-metadata";
 import { useI18n } from "@/lib/use-i18n";
 import type { MessageKey } from "@/lib/i18n";
 
-const FAQ_ITEMS: { question: MessageKey; answer: MessageKey }[] = [
-  { question: "faqGuestLimitQ", answer: "faqGuestLimitA" },
-  { question: "faqAccountLimitQ", answer: "faqAccountLimitA" },
-  { question: "faqGuestAfterSignInQ", answer: "faqGuestAfterSignInA" },
-  { question: "faqInactiveQ", answer: "faqInactiveA" },
-  { question: "faqSyncQ", answer: "faqSyncA" },
-  { question: "faqUndoQ", answer: "faqUndoA" },
-  { question: "faqMoneyQ", answer: "faqMoneyA" },
-  { question: "faqMoreSpaceQ", answer: "faqMoreSpaceA" },
-  { question: "faqPasswordQ", answer: "faqPasswordA" },
-  { question: "faqInstallQ", answer: "faqInstallA" },
-  { question: "faqFindQ", answer: "faqFindA" },
-  { question: "faqQuickQ", answer: "faqQuickA" },
-  { question: "faqDictateQ", answer: "faqDictateA" },
-  { question: "faqLengthQ", answer: "faqLengthA" },
-  { question: "faqVaultQ", answer: "faqVaultA" },
-  { question: "faqSourceQ", answer: "faqSourceA" },
+const FAQ_GROUPS: {
+  title: MessageKey;
+  items: { question: MessageKey; answer: MessageKey }[];
+}[] = [
+  {
+    title: "faqGroupGuest",
+    items: [
+      { question: "faqGuestLimitQ", answer: "faqGuestLimitA" },
+      { question: "faqMoreSpaceQ", answer: "faqMoreSpaceA" },
+      { question: "faqGuestAfterSignInQ", answer: "faqGuestAfterSignInA" },
+    ],
+  },
+  {
+    title: "faqGroupAccount",
+    items: [
+      { question: "faqAccountLimitQ", answer: "faqAccountLimitA" },
+      { question: "faqSyncQ", answer: "faqSyncA" },
+      { question: "faqPasswordQ", answer: "faqPasswordA" },
+      { question: "faqInactiveQ", answer: "faqInactiveA" },
+      { question: "faqMoneyQ", answer: "faqMoneyA" },
+      { question: "faqInstallQ", answer: "faqInstallA" },
+    ],
+  },
+  {
+    title: "faqGroupPrivacy",
+    items: [
+      { question: "faqVaultQ", answer: "faqVaultA" },
+      { question: "faqExportQ", answer: "faqExportA" },
+      { question: "faqShareQ", answer: "faqShareA" },
+      { question: "faqSourceQ", answer: "faqSourceA" },
+    ],
+  },
+  {
+    title: "faqGroupEditor",
+    items: [
+      { question: "faqFindQ", answer: "faqFindA" },
+      { question: "faqQuickQ", answer: "faqQuickA" },
+      { question: "faqUndoQ", answer: "faqUndoA" },
+      { question: "faqDictateQ", answer: "faqDictateA" },
+      { question: "faqLengthQ", answer: "faqLengthA" },
+      { question: "faqTrashQ", answer: "faqTrashA" },
+    ],
+  },
 ];
 
 const FAQ_LIMITS = {
@@ -54,27 +80,48 @@ export function FaqPage() {
           </Link>
         </div>
       </header>
-      <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-5 py-6 pb-10">
-        {FAQ_ITEMS.map((item) => (
-          <section key={item.question}>
-            <h2 className="text-sm font-semibold text-ink">{t(item.question)}</h2>
-            <p className="mt-1.5 text-sm leading-relaxed text-muted">
-              {item.question === "faqSourceQ" ? (
-                <>
-                  {t("faqSourceA")}{" "}
-                  <a
-                    href={SOURCE_REPO_URL}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="focus-ring rounded-sm font-medium text-accent hover:underline"
-                  >
-                    {SOURCE_REPO_URL}
-                  </a>
-                </>
-              ) : (
-                t(item.answer, FAQ_LIMITS)
-              )}
-            </p>
+      <main className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-5 py-6 pb-10">
+        {FAQ_GROUPS.map((group) => (
+          <section key={group.title}>
+            <h2 className="text-base font-semibold tracking-tight">
+              {t(group.title)}
+            </h2>
+            <div className="mt-4 flex flex-col gap-5">
+              {group.items.map((item) => (
+                <section key={item.question}>
+                  <h3 className="text-sm font-semibold text-ink">
+                    {t(item.question)}
+                  </h3>
+                  <p className="mt-1.5 text-sm leading-relaxed text-muted">
+                    {item.question === "faqSourceQ" ? (
+                      <>
+                        {t("faqSourceA")}{" "}
+                        <a
+                          href={SOURCE_REPO_URL}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="focus-ring rounded-sm font-medium text-accent hover:underline"
+                        >
+                          {SOURCE_REPO_URL}
+                        </a>
+                      </>
+                    ) : item.question === "faqQuickQ" ? (
+                      <>
+                        {t(item.answer, FAQ_LIMITS)}{" "}
+                        <Link
+                          href="/new"
+                          className="focus-ring rounded-sm font-medium text-accent hover:underline"
+                        >
+                          /new
+                        </Link>
+                      </>
+                    ) : (
+                      t(item.answer, FAQ_LIMITS)
+                    )}
+                  </p>
+                </section>
+              ))}
+            </div>
           </section>
         ))}
       </main>

@@ -3,7 +3,7 @@
 import Link from "next/link";
 
 import { AppLogo } from "@/components/ui/AppLogo";
-import { SOURCE_REPO_URL } from "@/lib/site-metadata";
+import { SOURCE_ISSUES_URL, SOURCE_REPO_URL } from "@/lib/site-metadata";
 import { useI18n } from "@/lib/use-i18n";
 
 export function PoliciesPage() {
@@ -30,23 +30,22 @@ export function PoliciesPage() {
       <main className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-5 py-8 pb-12">
         <p className="text-sm leading-relaxed text-muted">{t("policiesLead")}</p>
 
-        <section>
-          <h2 className="text-base font-semibold tracking-tight">
-            {t("policiesPurposeTitle")}
-          </h2>
-          <p className="mt-2 text-sm leading-7 text-muted">
-            {t("policiesPurposeBody")}
-          </p>
-        </section>
-
-        <section>
-          <h2 className="text-base font-semibold tracking-tight">
-            {t("policiesSecurityTitle")}
-          </h2>
-          <p className="mt-2 text-sm leading-7 text-muted">
-            {t("policiesSecurityBody")}
-          </p>
-        </section>
+        <PolicySection title={t("policiesPurposeTitle")} body={t("policiesPurposeBody")} />
+        <PolicySection title={t("policiesOperatorTitle")} body={t("policiesOperatorBody")} />
+        <PolicySection title={t("policiesSecurityTitle")} body={t("policiesSecurityBody")} />
+        <PolicySection
+          title={t("policiesGuestStorageTitle")}
+          body={t("policiesGuestStorageBody")}
+        />
+        <PolicySection
+          title={t("policiesRetentionTitle")}
+          body={t("policiesRetentionBody")}
+        />
+        <PolicySection
+          title={t("policiesAnalyticsTitle")}
+          body={t("policiesAnalyticsBody")}
+        />
+        <PolicySection title={t("policiesHostingTitle")} body={t("policiesHostingBody")} />
 
         <section>
           <h2 className="text-base font-semibold tracking-tight">
@@ -61,29 +60,34 @@ export function PoliciesPage() {
             <li>{t("privacyNoticeCanVerifyPassword")}</li>
             <li>{t("privacyNoticeCanVerifyRules")}</li>
           </ul>
-          <p className="mt-3 text-sm leading-7 text-muted">
-            {t("privacyNoticeCanVerifyClose")}
-          </p>
         </section>
 
         <section>
           <h2 className="text-base font-semibold tracking-tight">
-            {t("privacyNoticeCannotVerifyTitle")}
-          </h2>
-          <p className="mt-2 text-sm leading-7 text-muted">
-            {t("privacyNoticeCannotVerifyIntro")}
-          </p>
-          <p className="mt-3 text-sm leading-7 text-muted">
             {t("privacyNoticeStillVisibleIntro")}
-          </p>
+          </h2>
           <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-7 text-muted">
             <li>{t("privacyNoticeVisibleMeta")}</li>
             <li>{t("privacyNoticeVisibleSuggestions")}</li>
             <li>{t("privacyNoticeVisibleGuest")}</li>
             <li>{t("privacyNoticeVisibleUnlocked")}</li>
           </ul>
-          <p className="mt-3 text-sm leading-7 text-muted">
-            {t("privacyNoticeCannotVerifyClose")}
+        </section>
+
+        <section>
+          <h2 className="text-base font-semibold tracking-tight">
+            {t("policiesContactTitle")}
+          </h2>
+          <p className="mt-2 text-sm leading-7 text-muted">
+            {t("policiesContactBody")}{" "}
+            <a
+              href={SOURCE_ISSUES_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="focus-ring rounded-sm font-medium text-accent hover:underline"
+            >
+              {SOURCE_ISSUES_URL}
+            </a>
           </p>
         </section>
 
@@ -105,5 +109,14 @@ export function PoliciesPage() {
         </section>
       </main>
     </div>
+  );
+}
+
+function PolicySection({ title, body }: { title: string; body: string }) {
+  return (
+    <section>
+      <h2 className="text-base font-semibold tracking-tight">{title}</h2>
+      <p className="mt-2 text-sm leading-7 text-muted">{body}</p>
+    </section>
   );
 }

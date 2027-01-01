@@ -12,6 +12,7 @@ import {
   generateRecoveryKey,
   generateVaultKey,
   parseWrappedVaultRecord,
+  rewrapVaultPassphrase,
   unwrapVaultKeyWithPassphrase,
   unwrapVaultKeyWithRecovery,
   wrapVaultKey,
@@ -127,6 +128,33 @@ export class FirestoreVaultService implements VaultService {
     }
     await this.device.save(userId, vaultKey);
     await this.open(vaultKey);
+  }
+
+  async changePassphrase(
+    userId: string,
+    currentPassphrase: string,
+    nextPassphrase: string,
+  ): Promise<void> {
+    if (!this.cipher) {
+      throw new Error("The note vault is locked.");
+    }
+    if (!isAcceptableVaultPassphrase(nextPassphrase)) {
+      throw new Error("The vault passphrase is not valid.");
+    }
+    const record = await this.requireRecord(userId);
+    let vaultKey: Uint8Array;
+    try {
+      vaultKey = await unwrapVaultKeyWithPassphrase(record, currentPassphrase);
+    } catch {
+      throw new Error("The vault passphrase is incorrect.");
+    }
+    const next = await rewrapVaultPassphrase({
+      record,
+      vaultKey,
+      passphrase: nextPassphrase,
+    });
+    await this.driver.set(vaultPath(userId), "main", { ...next });
+    await this.device.save(userId, vaultKey);
   }
 
   async unlockWithRecoveryKey(userId: string, recoveryKey: string): Promise<void> {

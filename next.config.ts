@@ -5,6 +5,16 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   devIndicators: false,
+  async redirects() {
+    return [
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "syncnote-live.vercel.app" }],
+        destination: "https://syncnote.click/:path*",
+        permanent: true,
+      },
+    ];
+  },
   async rewrites() {
     return [
       {
