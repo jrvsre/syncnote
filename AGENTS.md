@@ -121,8 +121,10 @@ Turbopack), React 19, strict TypeScript, Zustand, Tailwind CSS 4,
   an administrator can read them. The administrator is the uid with a document in
   `admins/{uid}`. The account directory lives in `accountProfiles/{uid}`.
   Read-only note copies live in `shares/{shareId}`: anyone can `get` a
-  document, listing is closed, and only a verified owner can create or
-  delete one. The decryption key stays in the URL hash.
+  document while `expiresAtMs` is still in the future, listing is closed,
+  a verified owner can create one with a three-day expiry, and the owner
+  or anyone after expiry can delete it. The decryption key stays in the
+  URL hash.
 - Business rules (limits, validations, transitions) live in
   `src/domain/notes.ts` and are revalidated in the repository. Do not duplicate them in
   components.

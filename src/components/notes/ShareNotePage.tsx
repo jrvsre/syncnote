@@ -113,6 +113,7 @@ export function ShareNotePage({ shareId }: { shareId: string }) {
             <p className="text-xs font-medium uppercase tracking-[0.12em] text-muted">
               {t("shareReadOnly")}
             </p>
+            <p className="mt-2 text-sm text-muted">{t("shareExpiresHint")}</p>
             <SharedNoteBody content={content} marks={marks} />
             <button
               type="button"

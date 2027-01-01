@@ -163,8 +163,9 @@ Depth and capacity limits are validated in `FirebaseRepository`
 (and in the domain) as an application layer, with no counts in the rules.
 Inactivity is measured with `accountProfiles/{uid}.lastActiveAt`. The old `meta` and `activity` subcollections can only be read and deleted, so they can be cleaned up.
 Read-only shared notes live in `shares/{shareId}`: anyone can fetch one
-document, listing is closed, and a verified owner can create or delete it.
-The decryption key is in the URL hash, not in the request path.
+document while it is still inside its three-day lifetime, listing is closed,
+a verified owner can create it, and the owner or anyone after expiry can
+delete it. The decryption key is in the URL hash, not in the request path.
 Suggestions live in `suggestions/{id}`: without a session one can be created
 with an empty sender; with a session, the email must be verified.
 Only an administrator can read or move them. The administrator is recognized

@@ -48,9 +48,10 @@ previous one (history is not rewritten).
 - [0040 — Canonical public host syncnote.click](0040-canonical-public-host.md)
 - [0041 — Export notes as text or Markdown](0041-export-notes.md)
 - [0042 — Warn before deleting an inactive account](0042-inactivity-warning.md)
-- [0043 — Read-only share links](0043-share-links.md)
+- [0043 — Read-only share links](0043-share-links.md) (replaced by 0046)
 - [0044 — Accept university and company emails](0044-any-valid-signup-email.md)
 - [0045 — Remember the last note by default](0045-remember-last-note-default.md)
+- [0046 — Read-only share copies expire after three days](0046-share-link-expiry.md)
 
 > Note: ADR 0005 refines the “no rich HTML” rule from earlier ADRs:
 > the body stays plain text and formatting is stored as `marks` ranges,

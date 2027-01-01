@@ -1,6 +1,6 @@
 # 0043 — Read-only share links
 
-- **Status:** accepted
+- **Status:** replaced by 0046
 - **Date:** 2027-01-01
 
 ## Context
