@@ -196,28 +196,61 @@ service cloud.firestore {
       allow read, delete: if isVerifiedOwner(userId) || isAdmin();
     }
 
+    function shareTtlMs() {
+      return 3 * 24 * 60 * 60 * 1000;
+    }
+
+    function shareClockSkewMs() {
+      return 15 * 60 * 1000;
+    }
+
+    function isValidShareExpiry(data) {
+      return data.expiresAtMs is int
+        && data.expiresAtMs > request.time.toMillis()
+        && data.expiresAtMs <= request.time.toMillis() + shareTtlMs() + shareClockSkewMs();
+    }
+
     function isValidShare(data) {
-      return data.keys().hasOnly(['ownerId', 'enc', 'ciphertext', 'createdAt'])
-        && data.keys().hasAll(['ownerId', 'enc', 'ciphertext', 'createdAt'])
-        && data.ownerId is string
+      return data.ownerId is string
         && data.ownerId.size() > 0
         && data.ownerId.size() <= 128
         && data.enc == 1
         && isValidCiphertext(data.ciphertext, 300000)
-        && isValidTimestamp(data.createdAt);
+        && isValidTimestamp(data.createdAt)
+        && (
+          (
+            data.keys().hasOnly(['ownerId', 'enc', 'ciphertext', 'createdAt'])
+            && data.keys().hasAll(['ownerId', 'enc', 'ciphertext', 'createdAt'])
+          )
+          || (
+            data.keys().hasOnly(['ownerId', 'enc', 'ciphertext', 'createdAt', 'expiresAtMs'])
+            && data.keys().hasAll(['ownerId', 'enc', 'ciphertext', 'createdAt', 'expiresAtMs'])
+            && isValidShareExpiry(data)
+          )
+        );
     }
 
-    // Read-only shared notes. Anyone with the link can fetch the ciphertext;
-    // the decryption key lives only in the URL hash. Listing is closed.
+    function shareIsReadable(data) {
+      return !(data.expiresAtMs is int) || request.time.toMillis() < data.expiresAtMs;
+    }
+
+    function shareIsExpired(data) {
+      return data.expiresAtMs is int && request.time.toMillis() >= data.expiresAtMs;
+    }
+
+    // Read-only shared notes. Anyone with the link can fetch the ciphertext
+    // while it is still valid. The decryption key lives only in the URL hash.
+    // Listing is closed. Copies expire after three days and may then be deleted.
     match /shares/{shareId} {
-      allow get: if true;
+      allow get: if shareIsReadable(resource.data);
       allow list: if false;
       allow create: if hasVerifiedEmail()
         && request.resource.data.ownerId == request.auth.uid
         && isValidShare(request.resource.data);
       allow update: if false;
-      allow delete: if hasVerifiedEmail()
-        && resource.data.ownerId == request.auth.uid;
+      allow delete: if (hasVerifiedEmail()
+          && resource.data.ownerId == request.auth.uid)
+        || shareIsExpired(resource.data);
     }
 
     match /users/{userId}/notes/{noteId} {

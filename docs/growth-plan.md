@@ -141,9 +141,10 @@ point there.
 `/online-notepad-no-sign-up` lead to the editor. `robots.txt` and
 `sitemap.xml` list the public pages.
 
-**G18. Share a note with a read-only link.** Done on 2027-01-01 (ADR 0043).
-An account can copy a read-only link. The visitor can read the note and
-create their own copy.
+**G18. Share a note with a read-only link.** Done on 2027-01-01 (ADR 0043, ADR 0046).
+An account can copy a read-only link to the note as it is at that moment.
+The visitor can read the copy and create their own note. The copy lasts
+three days and is then deleted. Sharing again creates a new link.
 
 ## Discarded
 

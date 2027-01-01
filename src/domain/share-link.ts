@@ -1,5 +1,31 @@
 export const SHARE_KEY_BYTES = 32;
 
+/** Read-only copies last three days, then they are deleted. */
+export const SHARE_TTL_MS = 3 * 24 * 60 * 60 * 1000;
+
+export function shareExpiresAtMs(createdAtMs: number): number {
+  return createdAtMs + SHARE_TTL_MS;
+}
+
+export function isShareExpired(expiresAtMs: number, nowMs: number): boolean {
+  return nowMs >= expiresAtMs;
+}
+
+/** Prefer the stored expiry. Older copies without it expire three days after creation. */
+export function resolveShareExpiresAtMs(
+  expiresAtMs: unknown,
+  createdAt: unknown,
+): number | null {
+  if (typeof expiresAtMs === "number" && Number.isFinite(expiresAtMs)) {
+    return expiresAtMs;
+  }
+  if (typeof createdAt === "string") {
+    const createdAtMs = Date.parse(createdAt);
+    if (Number.isFinite(createdAtMs)) return shareExpiresAtMs(createdAtMs);
+  }
+  return null;
+}
+
 function bytesToBase64Url(bytes: Uint8Array): string {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);

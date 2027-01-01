@@ -487,7 +487,7 @@ const en = {
     "Yes. Settings can export the library as text or Markdown. An open note can also be exported on its own.",
   faqShareQ: "Can I share a note?",
   faqShareA:
-    "With an account, Share creates a read-only link. Anyone with the link can read that copy. The key stays in the link, not in the address sent to the server.",
+    "With an account, Share creates a read-only link to the note as it is at that moment. Anyone with the link can read that copy for three days. After that the copy is deleted. Sharing again makes a new link. The key stays in the link, not in the address sent to the server.",
   documentTitleHome: "SyncNote — Free Online Notes Taker — Notepad Online",
   documentTitleFaq: "Questions — SyncNote",
   documentTitlePolicies: "Policies — SyncNote",
@@ -506,13 +506,14 @@ const en = {
   exportNoteMarkdown: "Export note as Markdown",
   toastExported: "Download started.",
   shareNote: "Share note",
-  toastShareCopied: "Read-only link copied.",
+  toastShareCopied: "Read-only link copied. It works for 3 days.",
   toastShareFail: "Could not create a share link.",
   toastShareUnavailable: "Sign in to share a note.",
   sharePageTitle: "Shared note",
   sharePageMissing: "This shared note is not available. The link may be incomplete or expired.",
   shareCreateMine: "Create my note",
   shareReadOnly: "Read-only copy",
+  shareExpiresHint: "This copy lasts 3 days.",
   installApp: "Install app",
   installAppHint: "Add SyncNote to this device and open it from its own icon.",
   vaultChangeTitle: "Change vault passphrase",
@@ -544,7 +545,7 @@ const en = {
     "When usage measurement is enabled, SyncNote records events such as writing a first note or reaching a limit. Those events never include note text, folder names, or email addresses.",
   policiesRetentionTitle: "Retention and deletion",
   policiesRetentionBody:
-    "Deleted notes stay in the trash for 10 days. An account unused for 12 months is warned, then asked on the next visit whether to keep or delete its cloud notes.",
+    "Deleted notes stay in the trash for 10 days. A read-only share copy lasts 3 days and is then deleted. An account unused for 12 months is warned, then asked on the next visit whether to keep or delete its cloud notes.",
   policiesHostingTitle: "Where data is hosted",
   policiesHostingBody:
     "The website is served by the hosting provider. Account sign-in and encrypted notes use a hosted authentication and database service.",
@@ -1095,7 +1096,7 @@ const es: Record<MessageKey, string> = {
     "Sí. Configuración puede exportar la biblioteca como texto o Markdown. Una nota abierta también se puede exportar sola.",
   faqShareQ: "¿Puedo compartir una nota?",
   faqShareA:
-    "Con una cuenta, Compartir crea un enlace de solo lectura. Quien tenga el enlace puede leer esa copia. La clave vive en el enlace, no en la dirección que llega al servidor.",
+    "Con una cuenta, Compartir crea un enlace de solo lectura a la nota tal como está en ese momento. Quien tenga el enlace puede leer esa copia durante tres días. Después la copia se borra. Compartir otra vez crea un enlace nuevo. La clave vive en el enlace, no en la dirección que llega al servidor.",
   documentTitleHome: "SyncNote — Bloc de notas online gratis",
   documentTitleFaq: "Preguntas — SyncNote",
   documentTitlePolicies: "Políticas — SyncNote",
@@ -1114,7 +1115,7 @@ const es: Record<MessageKey, string> = {
   exportNoteMarkdown: "Exportar nota como Markdown",
   toastExported: "Descarga iniciada.",
   shareNote: "Compartir nota",
-  toastShareCopied: "Enlace de solo lectura copiado.",
+  toastShareCopied: "Enlace de solo lectura copiado. Funciona durante 3 días.",
   toastShareFail: "No se pudo crear el enlace para compartir.",
   toastShareUnavailable: "Inicia sesión para compartir una nota.",
   sharePageTitle: "Nota compartida",
@@ -1122,6 +1123,7 @@ const es: Record<MessageKey, string> = {
     "Esta nota compartida no está disponible. El enlace puede estar incompleto o haber caducado.",
   shareCreateMine: "Crear mi nota",
   shareReadOnly: "Copia de solo lectura",
+  shareExpiresHint: "Esta copia dura 3 días.",
   installApp: "Instalar app",
   installAppHint: "Añade SyncNote a este dispositivo y ábrelo desde su propio icono.",
   vaultChangeTitle: "Cambiar la frase de la bóveda",
@@ -1153,7 +1155,7 @@ const es: Record<MessageKey, string> = {
     "Cuando la medición de uso está activa, SyncNote registra eventos como escribir la primera nota o llegar a un límite. Esos eventos nunca incluyen el texto de las notas, los nombres de carpeta ni los correos.",
   policiesRetentionTitle: "Conservación y borrado",
   policiesRetentionBody:
-    "Las notas borradas permanecen en la papelera 10 días. Una cuenta sin uso durante 12 meses recibe un aviso y, en la siguiente visita, pregunta si conservar o borrar sus notas en la nube.",
+    "Las notas borradas permanecen en la papelera 10 días. Una copia de solo lectura para compartir dura 3 días y después se borra. Una cuenta sin uso durante 12 meses recibe un aviso y, en la siguiente visita, pregunta si conservar o borrar sus notas en la nube.",
   policiesHostingTitle: "Dónde se alojan los datos",
   policiesHostingBody:
     "El sitio lo sirve el proveedor de hosting. El inicio de sesión y las notas cifradas usan un servicio alojado de autenticación y base de datos.",

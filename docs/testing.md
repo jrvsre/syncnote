@@ -47,8 +47,8 @@ src/data/MemoryFirestoreDriver.ts            In-memory Firestore driver for test
 src/data/notes-repository.contract.ts        Shared contract suite (not *.test.ts)
 src/store/notes-store.test.ts                Store: session, migration, DnD, draft, theme
 src/domain/export-notes.test.ts              Export one note or the library as text or Markdown
-src/domain/share-link.test.ts                Share URL and hash key round-trip
-src/data/share-repository.test.ts            Encrypted share documents in a fake Firestore
+src/domain/share-link.test.ts                Share URL, hash key, and three-day expiry
+src/data/share-repository.test.ts            Encrypted share documents, expiry, and deletion
 src/lib/document-title.test.ts               Localized tab titles for public and app routes
 ```
 
@@ -105,8 +105,8 @@ Notes:
 | `src/domain/account-activity.ts` | Warning after 10 months and a keep-or-delete choice after 12 months. |
 | `src/data/account-activity.ts` | `lastActiveAt` in `accountProfiles`; expired accounts keep their notes until the person decides. |
 | `src/domain/export-notes.ts` | Plain-text and Markdown export for one note or the library. |
-| `src/domain/share-link.ts` | Share path and key in the URL hash. |
-| `src/data/share-repository.ts` | Public ciphertext share documents and decryption with the hash key. |
+| `src/domain/share-link.ts` | Share path, key in the URL hash, and three-day expiry. |
+| `src/data/share-repository.ts` | Public ciphertext share documents, decryption with the hash key, and deletion after expiry. |
 | `src/lib/document-title.ts` | Tab titles for home, FAQ, policies, share, SEO pages, and 404. |
 | `src/data/LocalGuestRepository.ts` | Persistence across instances, duplicated rule validation with `DomainRuleError`, corrupt/missing storage, older notes without `marks`, `dump` / `bulkInsert` / `clear`. Shares the contract suite. |
 | `src/data/FirebaseRepository.ts` | Contract suite + account quota (20 folders, 100 notes in total, 100 in the trash), `loadLibrary`, `loadLibraryFromCache`, `saveNotePlacements`, write serialization, batch rollback when deleting a folder, encrypted document shape (no plaintext `content`, `marks`, or folder `name`), older notes without `marks`, corrupt `marks`, corrupt documents, `importGuestSnapshot` (atomic success with `marks`, failure with no effects, prior validation), and `subscribeLibrary`. |

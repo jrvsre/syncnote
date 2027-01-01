@@ -1,4 +1,9 @@
 import type { TextMark } from "@/domain/notes";
+import {
+  isShareExpired,
+  resolveShareExpiresAtMs,
+  shareExpiresAtMs,
+} from "@/domain/share-link";
 
 import type { FirestoreDriver } from "./firestore-driver";
 import {
@@ -24,11 +29,20 @@ export interface ShareStore {
     now?: string,
     newId?: () => string,
   ): Promise<CreatedShare>;
-  readShare(shareId: string, key: Uint8Array): Promise<SharedNote>;
+  readShare(
+    shareId: string,
+    key: Uint8Array,
+    nowMs?: number,
+  ): Promise<SharedNote>;
 }
 
 function defaultShareId(): string {
   return crypto.randomUUID();
+}
+
+function createdAtMs(now: string): number {
+  const parsed = Date.parse(now);
+  return Number.isFinite(parsed) ? parsed : Date.now();
 }
 
 /** Public read-only copies of one note. The decryption key stays in the URL hash. */
@@ -49,15 +63,42 @@ export class FirestoreShareStore implements ShareStore {
       enc: 1,
       ciphertext,
       createdAt: now,
+      expiresAtMs: shareExpiresAtMs(createdAtMs(now)),
     });
     return { id, key };
   }
 
-  async readShare(shareId: string, key: Uint8Array): Promise<SharedNote> {
-    const doc = await this.driver.get("shares", shareId);
+  async readShare(
+    shareId: string,
+    key: Uint8Array,
+    nowMs = Date.now(),
+  ): Promise<SharedNote> {
+    let doc;
+    try {
+      doc = await this.driver.get("shares", shareId);
+    } catch (error) {
+      await this.deleteExpiredShare(shareId);
+      throw error;
+    }
     if (!doc || typeof doc.data.ciphertext !== "string") {
       throw new Error("This shared note is not available.");
     }
+    const expiresAtMs = resolveShareExpiresAtMs(
+      doc.data.expiresAtMs,
+      doc.data.createdAt,
+    );
+    if (expiresAtMs === null || isShareExpired(expiresAtMs, nowMs)) {
+      await this.deleteExpiredShare(shareId);
+      throw new Error("This shared note is not available.");
+    }
     return decryptSharedNote(shareId, key, doc.data.ciphertext);
+  }
+
+  private async deleteExpiredShare(shareId: string): Promise<void> {
+    try {
+      await this.driver.delete("shares", shareId);
+    } catch {
+      // Live copies stay put: only the owner, or anyone after expiry, may delete.
+    }
   }
 }
