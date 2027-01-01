@@ -1,11 +1,11 @@
 ---
 name: marketing
-description: Write a ready-to-paste SyncNote social post in a professional marketing voice. Use when asked to use the marketing skill, promote the last merge, announce specific product changes, or draft a new post for today when no feature is named.
+description: Write a ready-to-paste SyncNote social post in a professional marketing voice, sized for X. Use when asked to use the marketing skill, promote the last merge, announce specific product changes, or draft a new post for today when no feature is named.
 ---
 
 # Marketing
 
-Write one social post that a professional product marketer would publish for SyncNote. The person asking will copy that post and paste it on social networks, so the copy itself is the deliverable.
+Write one social post that a professional product marketer would publish for SyncNote. The person asking will copy that post and paste it on social networks, including X, so the copy itself is the deliverable.
 
 ## When to use it
 
@@ -44,28 +44,44 @@ If `release` has commits that are not on `master` and the person asks for the la
 
 Write as an in-house product marketer for a small, honest notes app. The reader should feel invited to try the product, not shouted at.
 
-- Lead with the news or the benefit, then the proof in one or two concrete details.
+- Lead with the news or the benefit, then the proof in one concrete detail.
 - Use plain language. Prefer "write", "find a note", "open it on your phone" over internal names, stack, or architecture.
 - Sound confident and specific. Avoid hype, fake urgency, and empty superlatives ("revolutionary", "game-changing", "best notes app", "you won't believe").
 - Keep the product promise: a quiet place to write, with less clutter than a document suite.
 - Speak to the person using the app. Guest mode is a real invitation: they can try SyncNote without creating an account.
-- Mention the free account only when it helps the post (more room, sync). Do not pitch a paid plan. SyncNote is free to use today and shows no ads.
+- Mention the free account only when it helps the post and still fits the length limit. Do not pitch a paid plan. SyncNote is free to use today and shows no ads.
 - Privacy is a trust detail, not a slogan. If you mention it, stay accurate: guests keep notes in the browser; account notes are encrypted on the device before they sync, and the vault passphrase is separate from the sign-in password.
 - Dictation is a computer feature in the web app. Phones already offer dictation on the keyboard. Say that clearly when the post is about dictation.
 
+## Length: X is the default limit
+
+Every post must fit a standard X post. X allows 280 characters on a regular account. The composer blocks posting when the count goes over, which is what happened with a longer caption.
+
+Default to 280 unless the person asking names a different network or explicitly asks for a longer post.
+
+Count the paste-ready copy the way X counts it:
+
+- Count the full text, including spaces and line breaks.
+- Count each `http://` or `https://` URL as 23 characters, even when the URL itself is shorter or longer.
+- Count most letters, numbers, and punctuation as 1. Count many emoji and some non-Latin characters as 2.
+- Leave a small margin. Aim for 270 or fewer X-counted characters so a pasted post still fits.
+
+If a draft is over the limit, shorten it before answering. Cut extra sentences and extra hashtags first. Keep the hook, one concrete detail, the product URL, and two or three hashtags.
+
+Do not return a character count, a "fits in X" note, or a second longer version unless the person asked for that.
+
 ## Post shape
 
-One primary post, ready to paste. Length can be a short announcement or a slightly longer caption; choose what fits the news.
+One primary post, ready to paste.
 
 A typical post:
 
 1. A first line that can stand alone in a feed.
-2. One to three short lines with the benefit and one concrete detail.
-3. A clear invitation to try it.
-4. The product URL on its own line: `https://syncnote-live.vercel.app`
-5. Two to four relevant hashtags, such as `#SyncNote` `#notes` `#productivity` `#writing`.
+2. One short supporting line with the benefit or one concrete detail.
+3. The product URL on its own line: `https://syncnote.click`
+4. Two or three relevant hashtags, such as `#SyncNote` `#notes` `#productivity`.
 
-Light emoji is fine when it helps scanning. Do not stack emoji or write in all caps.
+Light emoji is fine when it helps scanning. Do not stack emoji or write in all caps. Remember that emoji can use two characters of the X limit.
 
 Do not include a headline like "Suggested post", a character count, a thread, or alternate versions unless the person asked for variants. Do not wrap the post in quotation marks.
 
@@ -74,7 +90,7 @@ Do not include a headline like "Suggested post", a character count, a thread, or
 Product facts to stay faithful to:
 
 - Name: SyncNote
-- URL: `https://syncnote-live.vercel.app`
+- URL: `https://syncnote.click`
 - Positioning: a fast, lightweight notepad without distractions. Capture ideas and organize them in folders.
 - Guests can start writing in the browser with no account. Guest notes stay in that browser.
 - An account syncs notes across devices after the email is confirmed.
@@ -91,16 +107,18 @@ Put the post in a single fenced text block so it can be copied as-is. Inside the
 
 Outside the fence, at most one short sentence in the language of the request. If the last merge had nothing user-visible, that sentence can say so. Otherwise the post can stand alone.
 
-Example of the kind of first line that fits a feature launch:
+Before answering, count the fenced copy with the X rules above and shorten it if it would not fit.
+
+Example of a post that fits X:
 
 ```text
-SyncNote now supports dictation in the desktop web app.
+Start writing in SyncNote with no account.
 
-Open a note, tap the microphone, and speak. Your words land in the editor so you can keep writing without breaking stride.
+Open the app and type. Folders, search, and a quiet editor are ready from the first line.
 
-Try it: https://syncnote-live.vercel.app
+https://syncnote.click
 
-#SyncNote #notes #productivity #dictation
+#SyncNote #notes #productivity
 ```
 
-The example is a tone sample, not a required template. Adapt the structure to the news, the evergreen angle, or the platform-neutral caption that will actually be pasted.
+The example is a tone and length sample, not a required template. Adapt the structure to the news or the evergreen angle, and keep the result inside the X limit.
