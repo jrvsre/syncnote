@@ -28,6 +28,7 @@ If something does not fit the table, you are probably mixing layers: see
 | GitHub Actions workflows | `.github/workflows/` | `smoke.yml`, `require-release.yml` |
 | Documentation for agents and humans | `docs/` and `AGENTS.md` | this file |
 | Skill for summarizing a `release` deploy | `.agents/skills/release-deploy-notes/` | `SKILL.md` |
+| Skill for writing a SyncNote social post | `.agents/skills/marketing/` | `SKILL.md` |
 | Pending items and backlog | `docs/todo.md` | living list of things to do |
 | Retention, acquisition, and monetization | `docs/growth-plan.md` | living plan with statuses |
 
@@ -234,4 +235,5 @@ For now, every piece of work that goes to a pull request joins the
 open, its description is updated with the new work. A different branch
 is created only when it is explicitly requested. The detail is in
 `AGENTS.md`. To summarize what will deploy on merge, use the skill
-`.agents/skills/release-deploy-notes/SKILL.md`.
+`.agents/skills/release-deploy-notes/SKILL.md`. To write a social post,
+use the skill `.agents/skills/marketing/SKILL.md`.
