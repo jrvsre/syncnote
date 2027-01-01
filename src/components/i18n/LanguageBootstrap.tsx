@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 
+import { applyDocumentTitle } from "@/lib/document-title";
 import { applyLanguageToDocument, readLanguagePreference } from "@/lib/i18n";
 import { useNotesStore } from "@/store/notes-store";
 
@@ -13,6 +14,7 @@ export function LanguageBootstrap() {
   useEffect(() => {
     const language = readLanguagePreference();
     applyLanguageToDocument(language);
+    applyDocumentTitle(language, window.location.pathname);
     useNotesStore.setState({ language });
   }, []);
 

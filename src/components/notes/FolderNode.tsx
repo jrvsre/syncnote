@@ -17,6 +17,7 @@ import {
   activeNotesInFolderSubtree,
   getChildFolders,
   getNotesInFolder,
+  isNotePinned,
   NOTE_LIMITS,
 } from "@/domain/notes";
 import type { Folder as FolderModel, Note } from "@/domain/notes";
@@ -82,7 +83,8 @@ export function FolderNode({ folder, folders, notes }: FolderNodeProps) {
     [folders, folder.id],
   );
   const childNotes = useMemo(
-    () => getNotesInFolder(notes, folder.id),
+    () =>
+      getNotesInFolder(notes, folder.id).filter((note) => !isNotePinned(note)),
     [notes, folder.id],
   );
 

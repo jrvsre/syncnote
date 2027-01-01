@@ -9,12 +9,12 @@ describe("FirestoreAccountActivity", () => {
     const activity = new FirestoreAccountActivity(driver);
 
     expect(
-      await activity.enforceAndRecord(
+      await activity.inspectAndRecord(
         "user-1",
         "2026-12-26T10:00:00.000Z",
         "ana@gmail.com",
       ),
-    ).toBe(false);
+    ).toBe("active");
     expect(driver.dump("accountProfiles")["user-1"]).toMatchObject({
       email: "ana@gmail.com",
       lastActiveAt: "2026-12-26T10:00:00.000Z",
@@ -45,7 +45,7 @@ describe("FirestoreAccountActivity", () => {
     expect(driver.dump("users/user-1/activity")).toEqual({});
   });
 
-  it("deletes notes after 12 months without activity", async () => {
+  it("keeps notes after 12 months until the person deletes them", async () => {
     const driver = new MemoryFirestoreDriver();
     await driver.set("accountProfiles", "user-1", {
       email: "ana@gmail.com",
@@ -55,9 +55,17 @@ describe("FirestoreAccountActivity", () => {
     await driver.set("users/user-1/notes", "n1", { content: "Old" });
     const activity = new FirestoreAccountActivity(driver);
 
-    expect(await activity.enforceAndRecord("user-1", "2026-12-26T00:00:00.000Z")).toBe(
-      true,
+    expect(await activity.inspectAndRecord("user-1", "2026-12-26T00:00:00.000Z")).toBe(
+      "expired",
     );
+    expect(driver.dump("users/user-1/notes")).toEqual({
+      n1: { content: "Old" },
+    });
+    expect(driver.dump("accountProfiles")["user-1"]).toMatchObject({
+      lastActiveAt: "2025-12-01T00:00:00.000Z",
+    });
+
+    await activity.deleteAccountData("user-1");
     expect(driver.dump("users/user-1/notes")).toEqual({});
     expect(driver.dump("accountProfiles")).toEqual({});
   });

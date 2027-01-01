@@ -11,6 +11,8 @@ vi.mock("sonner", () => ({
 import { toast } from "sonner";
 
 import { FirestoreAccountActivity } from "@/data/account-activity";
+import { FirestoreShareStore } from "@/data/share-repository";
+import { readShareKeyFromHash } from "@/domain/share-link";
 import type { AnalyticsEvent } from "@/data/analytics";
 import type { AuthService, AuthUser } from "@/data/auth-service";
 import type { NotesBackend } from "@/data/backend";
@@ -66,6 +68,7 @@ function installBrowserStubs() {
   vi.stubGlobal("window", {
     localStorage: storage,
     innerWidth: 1280,
+    location: { origin: "https://syncnote.click", pathname: "/" },
     matchMedia: () => ({
       matches: false,
       media: "",
@@ -254,6 +257,7 @@ async function createTestBackend(options?: {
     getGuestRepository: () => guestRepo,
     createCloudRepository: (userId) => cloudFor(userId),
     accountActivity: new FirestoreAccountActivity(driver),
+    shares: new FirestoreShareStore(driver),
     vault,
   };
 
@@ -273,7 +277,8 @@ function resetStoreState() {
     theme: "light",
     dictationLanguage: "browser",
     editorTextSize: "md",
-    rememberLastNote: false,
+    rememberLastNote: true,
+    inactivityStatus: null,
     upgradeModal: null,
     renamingFolderId: null,
     user: null,
@@ -1182,16 +1187,16 @@ describe("cloud accounts and guest migration", () => {
     expect(readSnapshot()).toBeNull();
   });
 
-  it("rejects sign-up emails outside the allowed providers", async () => {
+  it("rejects sign-up values that are not email addresses", async () => {
     await freshStore();
     useNotesStore.getState().openAuthModal("signup");
     await useNotesStore
       .getState()
-      .signUpWithEmail("ana@whatever.com", "secret12");
+      .signUpWithEmail("ana@localhost", "secret12");
 
     expect(useNotesStore.getState().authStatus).toBe("guest");
     expect(useNotesStore.getState().authError).toBe(
-      "Use a popular email provider such as Gmail, Hotmail, Outlook, Yahoo or iCloud.",
+      "Enter a valid email address. University, work, and personal addresses are accepted.",
     );
   });
 
@@ -1277,12 +1282,12 @@ describe("cloud accounts and guest migration", () => {
     const activityGate = new Promise<void>((resolve) => {
       releaseActivity = resolve;
     });
-    const originalEnforce = activity.enforceAndRecord.bind(activity);
+    const originalInspect = activity.inspectAndRecord.bind(activity);
     let activityStarted = false;
-    activity.enforceAndRecord = async (userId, now, email) => {
+    activity.inspectAndRecord = async (userId, now, email) => {
       activityStarted = true;
       await activityGate;
-      return originalEnforce(userId, now, email);
+      return originalInspect(userId, now, email);
     };
 
     void useNotesStore.getState().signInWithEmail("ana@example.com", "secret1");
@@ -1336,7 +1341,7 @@ describe("cloud accounts and guest migration", () => {
     });
   });
 
-  it("deletes cloud notes when the account has been inactive for 12 months", async () => {
+  it("asks before deleting an account that has been inactive for 12 months", async () => {
     await freshStore();
     await ctx.driver.set("accountProfiles", "email-uid", {
       email: "ana@example.com",
@@ -1354,16 +1359,14 @@ describe("cloud accounts and guest migration", () => {
 
     void useNotesStore.getState().signInWithEmail("ana@example.com", "secret1");
     await vi.waitFor(() => {
-      expect(toast.info).toHaveBeenCalledWith(
-        "This account had no activity for 12 months, so its notes were deleted.",
-      );
-      expect(useNotesStore.getState().authStatus).toBe("guest");
+      expect(useNotesStore.getState().inactivityStatus).toBe("expired");
+      expect(useNotesStore.getState().authStatus).toBe("authenticated");
     });
 
-    expect(ctx.driver.dump("users/email-uid/notes")).toEqual({});
-    expect(toast.info).toHaveBeenCalledWith(
-      "This account had no activity for 12 months, so its notes were deleted.",
-    );
+    expect(ctx.driver.dump("users/email-uid/notes").old).toBeDefined();
+
+    await useNotesStore.getState().keepInactiveAccount();
+    expect(useNotesStore.getState().inactivityStatus).toBeNull();
   });
 
   it("shows auth errors and keeps the modal open for retry", async () => {
@@ -1562,6 +1565,18 @@ describe("home, last note, pin, and content cap", () => {
     expect(useNotesStore.getState().selectedNoteId).toBeNull();
   });
 
+  it("remembers the last note by default when nothing is saved", async () => {
+    const note = typeNewNote("Default remember");
+    await Promise.resolve();
+    storage.removeItem(REMEMBER_LAST_NOTE_STORAGE_KEY);
+    expect(storage.getItem(LAST_NOTE_STORAGE_KEY)).toBe(note.id);
+
+    resetStoreState();
+    await useNotesStore.getState().hydrate();
+    expect(useNotesStore.getState().rememberLastNote).toBe(true);
+    expect(useNotesStore.getState().selectedNoteId).toBe(note.id);
+  });
+
   it("pins a note and truncates content past the cap", async () => {
     const note = typeNewNote("Pin me");
     await useNotesStore.getState().toggleNotePin(note.id);
@@ -1643,6 +1658,44 @@ describe("encrypted note vault", () => {
     });
     expect(useNotesStore.getState().notes.map((note) => note.content)).toEqual([
       "Keep me",
+    ]);
+  });
+});
+
+describe("share links", () => {
+  it("creates a read-only share and a note from that copy", async () => {
+    await freshStore({
+      uid: "email-uid",
+      email: "ana@example.com",
+      displayName: "Ana",
+    });
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().authStatus).toBe("authenticated");
+    });
+    const note = typeNewNote("Shared idea");
+    useNotesStore.getState().selectNote(note.id);
+
+    const url = await useNotesStore.getState().shareSelectedNote();
+    expect(url).toMatch(/^https?:\/\/.+\/s\/.+/);
+    const shareId = url?.split("/s/")[1]?.split("#")[0] ?? "";
+    const key = readShareKeyFromHash(url?.slice(url.indexOf("#")) ?? "");
+    expect(shareId).toBeTruthy();
+    expect(key).toBeTruthy();
+
+    const shared = await useNotesStore
+      .getState()
+      .loadSharedNote(shareId, key as Uint8Array);
+    expect(shared?.content).toBe("Shared idea");
+
+    await useNotesStore.getState().signOut();
+    await vi.waitFor(() => {
+      expect(useNotesStore.getState().authStatus).toBe("guest");
+    });
+    expect(
+      useNotesStore.getState().createNoteFromShared(shared?.content ?? "", shared?.marks ?? []),
+    ).toBe(true);
+    expect(useNotesStore.getState().notes.map((item) => item.content)).toEqual([
+      "Shared idea",
     ]);
   });
 });

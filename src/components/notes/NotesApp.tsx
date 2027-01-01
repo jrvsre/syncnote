@@ -20,6 +20,7 @@ import { DragProvider } from "./DragProvider";
 import { Editor } from "./Editor";
 import { GuestMergeDialog } from "./GuestMergeDialog";
 import { GuestNotesBanner } from "./GuestNotesBanner";
+import { InactivityNotice } from "./InactivityNotice";
 import { GuestUpgradeModal } from "./GuestUpgradeModal";
 import { NewNoteFab } from "./NewNoteFab";
 import { PrivacyNoticeDialog } from "./PrivacyNoticeDialog";
@@ -141,6 +142,7 @@ export function NotesApp({
 
         <main className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-canvas">
           <GuestNotesBanner />
+          <InactivityNotice />
           <Editor />
           <NewNoteFab />
           <SuggestionFab />

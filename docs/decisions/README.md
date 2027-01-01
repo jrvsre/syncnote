@@ -34,7 +34,7 @@ previous one (history is not rewritten).
 - [0026 — Retention measurement with Firebase Analytics](0026-retention-measurement-with-firebase-analytics.md)
 - [0027 — Installable PWA with manifest and service worker](0027-installable-pwa.md)
 - [0028 — Initial language from the browser](0028-initial-language-from-browser.md)
-- [0029 — Show the Vercel host during Google sign-in](0029-authdomain-on-vercel-host.md)
+- [0029 — Show the Vercel host during Google sign-in](0029-authdomain-on-vercel-host.md) (replaced by 0040)
 - [0030 — Verify the email before opening the cloud](0030-email-verification.md)
 - [0031 — App Check on the Firebase client](0031-app-check.md)
 - [0032 — Note length, pins, search, and quick capture](0032-note-length-pin-search-and-quick-capture.md)
@@ -45,6 +45,12 @@ previous one (history is not rewritten).
 - [0037 — Paint cached account notes before the server refresh](0037-cache-first-account-load.md)
 - [0038 — Keep the vault passphrase out of the browser password manager](0038-vault-passphrase-not-account-password.md)
 - [0039 — Reorder folders among siblings](0039-folder-sibling-order.md)
+- [0040 — Canonical public host syncnote.click](0040-canonical-public-host.md)
+- [0041 — Export notes as text or Markdown](0041-export-notes.md)
+- [0042 — Warn before deleting an inactive account](0042-inactivity-warning.md)
+- [0043 — Read-only share links](0043-share-links.md)
+- [0044 — Accept university and company emails](0044-any-valid-signup-email.md)
+- [0045 — Remember the last note by default](0045-remember-last-note-default.md)
 
 > Note: ADR 0005 refines the “no rich HTML” rule from earlier ADRs:
 > the body stays plain text and formatting is stored as `marks` ranges,

@@ -46,6 +46,10 @@ src/domain/suggestions.test.ts               Search, pagination, and inbox valid
 src/data/MemoryFirestoreDriver.ts            In-memory Firestore driver for tests
 src/data/notes-repository.contract.ts        Shared contract suite (not *.test.ts)
 src/store/notes-store.test.ts                Store: session, migration, DnD, draft, theme
+src/domain/export-notes.test.ts              Export one note or the library as text or Markdown
+src/domain/share-link.test.ts                Share URL and hash key round-trip
+src/data/share-repository.test.ts            Encrypted share documents in a fake Firestore
+src/lib/document-title.test.ts               Localized tab titles for public and app routes
 ```
 
 | Kind | File pattern | Location | Available today? |
@@ -97,16 +101,20 @@ Notes:
 | `src/lib/clipboard-formatting.ts` | Serialize marks to semantic HTML, read code/bold/italic/underline/highlight from Slack HTML (including `c-mrkdwn__code` and `data-stringify-type`), clipboard markdown, code backticks in plain text, line breaks, and the plain-text fallback. |
 | `src/lib/account-avatar.ts` | Single initial from the name or the email. |
 | `src/lib/vault-secret-field.ts` | Vault passphrase fields stay out of the browser login password manager. |
-| `src/domain/email-domain.ts` | Email domains allowed when creating an account. |
-| `src/domain/account-activity.ts` | 12-month inactivity from `lastActiveAt`. |
-| `src/data/account-activity.ts` | `lastActiveAt` in `accountProfiles` and note deletion after 12 months. |
+| `src/domain/email-domain.ts` | Any valid email domain is accepted when creating an account. |
+| `src/domain/account-activity.ts` | Warning after 10 months and a keep-or-delete choice after 12 months. |
+| `src/data/account-activity.ts` | `lastActiveAt` in `accountProfiles`; expired accounts keep their notes until the person decides. |
+| `src/domain/export-notes.ts` | Plain-text and Markdown export for one note or the library. |
+| `src/domain/share-link.ts` | Share path and key in the URL hash. |
+| `src/data/share-repository.ts` | Public ciphertext share documents and decryption with the hash key. |
+| `src/lib/document-title.ts` | Tab titles for home, FAQ, policies, share, SEO pages, and 404. |
 | `src/data/LocalGuestRepository.ts` | Persistence across instances, duplicated rule validation with `DomainRuleError`, corrupt/missing storage, older notes without `marks`, `dump` / `bulkInsert` / `clear`. Shares the contract suite. |
 | `src/data/FirebaseRepository.ts` | Contract suite + account quota (20 folders, 100 notes in total, 100 in the trash), `loadLibrary`, `loadLibraryFromCache`, `saveNotePlacements`, write serialization, batch rollback when deleting a folder, encrypted document shape (no plaintext `content`, `marks`, or folder `name`), older notes without `marks`, corrupt `marks`, corrupt documents, `importGuestSnapshot` (atomic success with `marks`, failure with no effects, prior validation), and `subscribeLibrary`. |
 | `src/domain/vault.ts` | Vault passphrase strength and recovery-key format/normalization. |
 | `src/data/vault-crypto.ts` | Note encrypt/decrypt round-trip, AAD binding, and wrapping the vault key with a passphrase or recovery key. |
-| `src/data/firestore-vault.ts` | Vault setup, device-key reopen, passphrase unlock, and recovery-key unlock. |
+| `src/data/firestore-vault.ts` | Vault setup, device-key reopen, passphrase unlock, recovery-key unlock, and passphrase change. |
 | `src/lib/i18n.ts` | English/Spanish dictionary, interpolation, and initial language from the saved preference or the browser |
-| `src/lib/site-metadata.ts` | Public site name, title, description, and URL |
+| `src/lib/site-metadata.ts` | Public site name, title, description, and `https://syncnote.click` |
 | `src/app/manifest.ts` | Installable manifest: name, `display`, and 192 and 512 icons |
 | `src/lib/device.ts` | Phone detection for the undo/redo buttons |
 | `src/lib/speech-dictation.ts` | Browser language for dictation, English/Spanish override, transcript spacing, recognition errors, start/stop, restart after silence, and the Ctrl+Alt+X shortcut |

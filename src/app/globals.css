@@ -162,6 +162,12 @@ button:disabled {
   -webkit-text-security: disc;
 }
 
+.note-editor .note-title {
+  font-weight: 650;
+  font-size: 1.12em;
+  letter-spacing: -0.02em;
+}
+
 .note-editor {
   caret-color: var(--accent-solid);
   white-space: pre-wrap;

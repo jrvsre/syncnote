@@ -5,7 +5,7 @@ one of these items moves forward, update its status here in the same
 change. Loose product pending items stay in `docs/todo.md` and technical
 phases in `docs/roadmap.md`.
 
-Created on **2026-12-27**. Last update: **2026-12-29**.
+Created on **2026-12-27**. Last update: **2027-01-01**.
 
 ## Core idea
 
@@ -33,22 +33,10 @@ Nothing for now.
 
 ## Next
 
-**G14. University or company emails.** Email and password sign-up
-only accepts personal providers such as Gmail or Outlook.
+Nothing queued in code for this list. Acquisition outreach and willingness to
+pay stay in Pending because they depend on business actions.
 
 ## Pending
-
-### Retention
-
-**G9. Task lists.** Checkable boxes that give a concrete reason to
-reopen a note the next day.
-
-**G10. Export.** Export to text or Markdown to give peace of mind and
-make the move to SyncNote easier.
-
-**G11. Review inactivity deletion.** Today, someone who returns after 12
-months loses their notes at that same moment. Warn earlier or leave deletion
-to the administrator.
 
 ### Acquisition
 
@@ -59,19 +47,9 @@ copy, organize, and paste formatted text again. Another option is
 students who move from a computer to a phone. Try one for a few
 weeks and talk to 10–15 of those users.
 
-**G15. Own domain.** *(business)* It conveys more trust than a Vercel
-subdomain when someone is going to store their notes.
-
 **G16. First 50–200 users.** *(business)* Post in communities of the
 chosen niche, r/SideProject, r/productivity, or Indie Hackers, with a short
 video of a note that appears instantly on the phone.
-
-**G17. Intent SEO.** Pages such as “online notepad no sign up” or “online
-notepad” that lead straight to the editor.
-
-**G18. Share a note with a read-only link.** Include a discreet
-“Create my note” button so each shared note brings new
-people.
 
 ### Monetization
 
@@ -140,6 +118,33 @@ browsers reserve Ctrl+N for a new window.
 search note titles and bodies, including with Ctrl+K. A pin keeps a note
 in a short list at the top of the sidebar.
 
+**G9. Task lists.** Done on 2026-12-30 (ADR 0035). The format menu can turn
+paragraphs into checklists. A click on the box checks the item and strikes
+through the rest of that paragraph.
+
+**G10. Export.** Done on 2027-01-01 (ADR 0041). Settings can download the
+library as text or Markdown, and an open note can be exported on its own.
+
+**G11. Review inactivity deletion.** Done on 2027-01-01 (ADR 0042). After 10
+months the app warns. After 12 months the next visit asks whether to keep,
+export, or delete the cloud notes. An administrator can still remove a
+long-inactive account.
+
+**G14. University or company emails.** Done on 2027-01-01 (ADR 0044). Email
+and password sign-up accepts any valid email domain.
+
+**G15. Own domain.** Done on 2027-01-01 (ADR 0040). The public site is
+`https://syncnote.click`. Metadata, sitemap, and the legacy Vercel host
+point there.
+
+**G17. Intent SEO.** Done on 2027-01-01. `/online-notepad` and
+`/online-notepad-no-sign-up` lead to the editor. `robots.txt` and
+`sitemap.xml` list the public pages.
+
+**G18. Share a note with a read-only link.** Done on 2027-01-01 (ADR 0043).
+An account can copy a read-only link. The visitor can read the note and
+create their own copy.
+
 ## Discarded
 
 - **Ads.** They contradict the promise of writing without distractions and
@@ -195,10 +200,7 @@ to register `user_type` and `limit_code` as custom dimensions,
 2. ~~Fix the metadata, add password recovery, and make the
    app installable.~~ (G4–G6)
 3. ~~Initial language from the browser.~~ Bring users from a single niche and
-   talk with the ones who return. (G12–G18). In code, the next step
-   is university or company emails (G14); G12 is a business
-   decision.
+   talk with the ones who return. (G12, G16). In code, G9–G11, G14, G15,
+   G17, and G18 are done.
 4. Offer Pro to that group with a founder offer and build only what
    they are willing to pay for. (G19–G22)
-
-G9–G11 can be interleaved depending on what returning users ask for.

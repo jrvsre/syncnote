@@ -122,7 +122,8 @@ Real accounts, sync, and migration of local data:
 - The deployed app needs the Vercel domain in Firebase Auth →
   Authorized domains and the Google/Email providers enabled.
   The web OAuth client also needs
-  `https://syncnote-live.vercel.app/__/auth/handler` (ADR 0029).
+  `https://syncnote.click/__/auth/handler` and
+  `https://www.syncnote.click/__/auth/handler` (ADR 0040).
 
 ## Phase 3 — Advanced themes and offline (next)
 

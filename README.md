@@ -4,8 +4,7 @@ A minimalist notes app for writing without distractions. Accounts
 sync across devices with **Firebase Auth + Cloud Firestore** and, without
 a session, **guest mode** stays 100% local in the browser.
 
-Production: [https://syncnote-live.vercel.app](https://syncnote-live.vercel.app)
-(Vercel).
+Production: [https://syncnote.click](https://syncnote.click).
 
 ## Run locally
 
@@ -35,11 +34,12 @@ Requirements: Node.js 20.9 or newer and npm.
 2. In Firebase Console → **Authentication** → Sign-in method, enable
    **Google** and **Email/Password**.
 3. In **Authentication** → Settings → Authorized domains, add the
-   production domain (`syncnote-live.vercel.app`; `localhost` is already there by default).
-4. In the Google Cloud web OAuth client, add the redirect URI
-   `https://syncnote-live.vercel.app/__/auth/handler` and keep
+   production domains (`syncnote.click` and `www.syncnote.click`; `localhost` is already there by default). Keep the legacy Vercel host while old links still redirect.
+4. In the Google Cloud web OAuth client, add the redirect URIs
+   `https://syncnote.click/__/auth/handler` and
+   `https://www.syncnote.click/__/auth/handler`, and keep
    `https://<project-id>.firebaseapp.com/__/auth/handler`. In production the
-   app uses `syncnote-live.vercel.app` as `authDomain` and forwards
+   app uses the host the person opened as `authDomain` and forwards
    `/__/auth/*` to Firebase, so Google shows that domain.
 5. In **Firestore Database**, create the database and publish the rules from
    `firestore.rules` (console or `firebase deploy --only firestore:rules` with

@@ -182,6 +182,29 @@ export async function wrapVaultKey(options: {
   };
 }
 
+/** Re-wraps an unlocked vault key with a new passphrase. Recovery stays the same. */
+export async function rewrapVaultPassphrase(options: {
+  record: WrappedVaultRecord;
+  vaultKey: Uint8Array;
+  passphrase: string;
+}): Promise<WrappedVaultRecord> {
+  const passphraseSalt = randomBytes(16);
+  const passphraseKey = await deriveWrappingKey(
+    options.passphrase,
+    passphraseSalt,
+    options.record.iterations,
+  );
+  return {
+    ...options.record,
+    passphraseSalt: bytesToBase64(passphraseSalt),
+    wrappedWithPassphrase: await encryptBytes(
+      passphraseKey,
+      options.vaultKey,
+      WRAP_AAD,
+    ),
+  };
+}
+
 export async function unwrapVaultKeyWithPassphrase(
   record: WrappedVaultRecord,
   passphrase: string,

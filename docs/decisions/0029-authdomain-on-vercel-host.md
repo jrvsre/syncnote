@@ -1,6 +1,6 @@
 # 0029 — Show the Vercel host during Google sign-in
 
-- **Status:** accepted
+- **Status:** replaced by 0040
 - **Date:** 2026-12-28
 
 ## Context

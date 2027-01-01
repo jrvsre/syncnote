@@ -6,11 +6,23 @@ import {
 } from "./firebase-auth-domain";
 
 describe("resolveFirebaseAuthDomain", () => {
-  it("uses the Vercel production host so Google shows that domain", () => {
+  it("uses the public production host so Google shows that domain", () => {
     expect(
       resolveFirebaseAuthDomain(
         "syncnote-c4ae5.firebaseapp.com",
         PRODUCTION_AUTH_DOMAIN,
+      ),
+    ).toBe("syncnote.click");
+    expect(
+      resolveFirebaseAuthDomain(
+        "syncnote-c4ae5.firebaseapp.com",
+        "www.syncnote.click",
+      ),
+    ).toBe("www.syncnote.click");
+    expect(
+      resolveFirebaseAuthDomain(
+        "syncnote-c4ae5.firebaseapp.com",
+        "syncnote-live.vercel.app",
       ),
     ).toBe("syncnote-live.vercel.app");
   });

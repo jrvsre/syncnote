@@ -3,7 +3,9 @@
 import {
   Check,
   Copy,
+  Download,
   FolderOpen,
+  Share2,
   Mic,
   PanelLeftOpen,
   Plus,
@@ -69,7 +71,7 @@ import {
   limitNoteContent,
   NOTE_LIMITS,
 } from "@/domain/notes";
-import type { Folder } from "@/domain/notes";
+import type { Folder, Note } from "@/domain/notes";
 import {
   clipboardPayloadForRange,
   isClipboardParagraphBreak,
@@ -78,6 +80,8 @@ import {
   serializeClipboardHtml,
 } from "@/lib/clipboard-formatting";
 import { cn } from "@/lib/cn";
+import { downloadTextFile } from "@/lib/download-file";
+import { exportFileName, exportNote } from "@/domain/export-notes";
 import { isMobilePhone } from "@/lib/device";
 import {
   playDictationCancelCue,
@@ -271,10 +275,15 @@ function renderEditorDom(
   const fragment = document.createDocumentFragment();
   const paragraphs = splitParagraphs(content);
   for (const paragraph of paragraphs) {
+    const paragraphRoot =
+      paragraph.index === 0 ? document.createElement("span") : fragment;
+    if (paragraph.index === 0) {
+      (paragraphRoot as HTMLElement).className = "note-title";
+    }
     const line = content.slice(paragraph.start, paragraph.end);
     const indent = paragraphIndentLength(line);
     if (indent > 0) {
-      fragment.appendChild(
+      paragraphRoot.appendChild(
         document.createTextNode(PARAGRAPH_INDENT.repeat(indent)),
       );
     }
@@ -284,13 +293,13 @@ function renderEditorDom(
       const prefix = line.slice(indent, indent + checklistLength);
       const box = prefix.slice(0, 1);
       const spacer = prefix.slice(1);
-      fragment.appendChild(
+      paragraphRoot.appendChild(
         createChecklistWidget(box, paragraph.start, labels),
       );
       // Keep the prefix space as text so an empty item places the caret after
       // the same gap that bullets already show after "• ".
       if (spacer) {
-        fragment.appendChild(document.createTextNode(spacer));
+        paragraphRoot.appendChild(document.createTextNode(spacer));
       }
       const bodyStart = paragraph.start + indent + checklistLength;
       const body = content.slice(bodyStart, paragraph.end);
@@ -299,19 +308,22 @@ function renderEditorDom(
         const strike = document.createElement("span");
         strike.className = "note-checked";
         appendMarkedText(strike, body, bodyMarks);
-        fragment.appendChild(strike);
+        paragraphRoot.appendChild(strike);
       } else {
-        appendMarkedText(fragment, body, bodyMarks);
+        appendMarkedText(paragraphRoot, body, bodyMarks);
       }
     } else {
       const restStart = paragraph.start + indent;
       appendMarkedText(
-        fragment,
+        paragraphRoot,
         content.slice(restStart, paragraph.end),
         sliceMarks(marks, restStart, paragraph.end),
       );
     }
 
+    if (paragraph.index === 0) {
+      fragment.appendChild(paragraphRoot);
+    }
     if (paragraph.index < paragraphs.length - 1) {
       fragment.appendChild(document.createElement("br"));
     }
@@ -855,6 +867,9 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
   const historyIndexRef = useRef(0);
   const lastHistoryKindRef = useRef<"typing" | "command" | null>(null);
   const lastHistoryTimeRef = useRef(0);
+  const shareSelectedNote = useNotesStore((state) => state.shareSelectedNote);
+  const user = useNotesStore((state) => state.user);
+  const authStatus = useNotesStore((state) => state.authStatus);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
@@ -1092,7 +1107,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
   useEffect(() => {
     function updateDeviceButtons() {
       const phone = isMobilePhone();
-      setShowHistoryButtons(phone);
+      setShowHistoryButtons(true);
       setShowDictationButton(!phone);
     }
     updateDeviceButtons();
@@ -2054,6 +2069,34 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
     setConfirmDelete(true);
   }
 
+  function handleExport(format: "text" | "markdown") {
+    const note: Note = {
+      id: noteId ?? "draft",
+      folderId,
+      content: contentRef.current,
+      marks: marksRef.current,
+      position: 0,
+      createdAt: "",
+      updatedAt: "",
+    };
+    downloadTextFile(
+      exportFileName(format, "note"),
+      exportNote(note, { format, untitled: t("untitledNote") }),
+    );
+    toast.success(t("toastExported"));
+  }
+
+  async function handleShare() {
+    const url = await shareSelectedNote();
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success(t("toastShareCopied"));
+    } catch {
+      toast.error(t("toastCopyFail"));
+    }
+  }
+
   return (
     <>
       <EditorTopBar>
@@ -2099,7 +2142,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
                 disabled={!canUndo}
                 aria-label={t("undo")}
                 title={t("undo")}
-                className="focus-ring flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-hover hover:text-ink disabled:pointer-events-none disabled:opacity-35"
+                className="focus-ring flex size-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-hover hover:text-ink disabled:pointer-events-none disabled:opacity-35 sm:size-8"
               >
                 <Undo2 className="size-4" strokeWidth={1.8} aria-hidden="true" />
               </button>
@@ -2110,7 +2153,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
                 disabled={!canRedo}
                 aria-label={t("redo")}
                 title={t("redo")}
-                className="focus-ring flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-hover hover:text-ink disabled:pointer-events-none disabled:opacity-35"
+                className="focus-ring flex size-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-hover hover:text-ink disabled:pointer-events-none disabled:opacity-35 sm:size-8"
               >
                 <Redo2 className="size-4" strokeWidth={1.8} aria-hidden="true" />
               </button>
@@ -2122,7 +2165,7 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
             onClick={() => void handleCopyAll()}
             aria-label={t("copyNote")}
             title={t("copyNote")}
-            className="focus-ring flex h-8 items-center gap-1.5 rounded-lg px-2 text-[12px] font-medium text-muted transition-colors hover:bg-hover hover:text-ink"
+            className="focus-ring flex h-9 items-center gap-1.5 rounded-lg px-2 text-[12px] font-medium text-muted transition-colors hover:bg-hover hover:text-ink sm:h-8"
           >
             <Copy className="size-4" strokeWidth={1.8} aria-hidden="true" />
             <span className="hidden md:inline">{t("copy")}</span>
@@ -2130,10 +2173,32 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
 
           <button
             type="button"
+            onClick={() => handleExport("markdown")}
+            aria-label={t("exportNoteMarkdown")}
+            title={t("exportNoteMarkdown")}
+            className="focus-ring flex size-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-hover hover:text-ink sm:size-8"
+          >
+            <Download className="size-4" strokeWidth={1.8} aria-hidden="true" />
+          </button>
+
+          {mode === "note" && user && authStatus === "authenticated" ? (
+            <button
+              type="button"
+              onClick={() => void handleShare()}
+              aria-label={t("shareNote")}
+              title={t("shareNote")}
+              className="focus-ring flex size-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-hover hover:text-ink sm:size-8"
+            >
+              <Share2 className="size-4" strokeWidth={1.8} aria-hidden="true" />
+            </button>
+          ) : null}
+
+          <button
+            type="button"
             onClick={handleDelete}
             aria-label={mode === "draft" ? t("discardDraft") : t("deleteNote")}
             title={mode === "draft" ? t("discardDraft") : t("deleteNote")}
-            className="focus-ring flex size-8 items-center justify-center rounded-lg text-danger transition-colors hover:bg-danger-soft"
+            className="focus-ring flex size-9 items-center justify-center rounded-lg text-danger transition-colors hover:bg-danger-soft sm:size-8"
           >
             <Trash2 className="size-4" strokeWidth={1.8} aria-hidden="true" />
           </button>
@@ -2205,8 +2270,8 @@ function NoteEditor({ mode, noteId, content, marks, folderId }: NoteEditorProps)
           </div>
         </div>
 
-        <footer className="shrink-0 px-5 py-3 text-[11px] text-muted sm:px-10">
-          <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-4 pr-20 sm:pr-24">
+        <footer className="shrink-0 px-5 pb-[9.5rem] pt-3 text-[11px] text-muted sm:px-10 sm:pb-3">
+          <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-4 pr-4 sm:pr-24">
             <span className="tabular-nums">
               {words} {words === 1 ? t("word") : t("words")}
               {content.length >= NOTE_LIMITS.MAX_NOTE_CONTENT_LENGTH - 500

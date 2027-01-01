@@ -48,7 +48,7 @@ Closed on **2026-12-29**.
 8. **Home from the logo and the Notes title.** Clicking the icon or
    the Notes title returns to “Your ideas, without noise.”
 9. **Remember the last note.** Settings can reopen the last note on
-   visit or reload. The option stays off by default.
+   visit or reload. The option is on by default.
 11. **Per-note content cap.** A note body is limited to 20,000
     characters (ADR 0032).
 12. **Dictation on a computer.** A microphone button in the editor

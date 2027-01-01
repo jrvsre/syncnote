@@ -1,6 +1,6 @@
 "use client";
 
-import { Inbox } from "lucide-react";
+import { MessageSquare } from "lucide-react";
 import { useId, useState } from "react";
 import type { FormEvent } from "react";
 
@@ -47,11 +47,12 @@ export function SuggestionFab() {
         aria-label={t("suggestions")}
         title={t("suggestions")}
         className={cn(
-          "focus-ring fixed bottom-5 z-30 flex size-14 items-center justify-center rounded-full bg-accent-solid text-on-accent shadow-[0_14px_32px_-10px_var(--shadow-color)] transition-all duration-150 hover:scale-105 hover:bg-accent-solid-hover active:scale-95 sm:bottom-7",
+          "focus-ring fixed z-30 flex size-14 items-center justify-center rounded-full bg-accent-solid text-on-accent shadow-[0_14px_32px_-10px_var(--shadow-color)] transition-all duration-150 hover:scale-105 hover:bg-accent-solid-hover active:scale-95",
+          "bottom-[4.75rem] sm:bottom-7",
           sidebarOpen ? "left-5 md:left-[324px]" : "left-5 sm:left-7",
         )}
       >
-        <Inbox className="size-6" strokeWidth={2.2} aria-hidden="true" />
+        <MessageSquare className="size-6" strokeWidth={2.2} aria-hidden="true" />
       </button>
 
       <Modal open={open} onClose={close} labelledBy={titleId}>

@@ -18,6 +18,12 @@ export interface VaultService {
   confirmSetup(userId: string): Promise<void>;
   unlockWithPassphrase(userId: string, passphrase: string): Promise<void>;
   unlockWithRecoveryKey(userId: string, recoveryKey: string): Promise<void>;
+  /** Replaces the vault passphrase while the vault is already open. */
+  changePassphrase(
+    userId: string,
+    currentPassphrase: string,
+    nextPassphrase: string,
+  ): Promise<void>;
   requireCipher(): NoteCipher;
   isOpen(): boolean;
   /** Drops the in-memory key. The device copy can reopen the same account. */

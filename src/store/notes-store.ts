@@ -56,6 +56,7 @@ import type {
   Theme,
   UpgradeReason,
 } from "@/domain/notes";
+import { applyDocumentTitle } from "@/lib/document-title";
 import {
   applyLanguageToDocument,
   persistLanguagePreference,
@@ -75,6 +76,7 @@ import {
   isAcceptableVaultPassphrase,
   isValidRecoveryKey,
 } from "@/domain/vault";
+import { buildShareUrl } from "@/domain/share-link";
 import { validateSuggestionDraft } from "@/domain/suggestions";
 import type { Suggestion } from "@/domain/suggestions";
 import { shouldReplayEdit } from "@/data/pending-edit-journal";
@@ -143,6 +145,8 @@ export interface NotesState {
   adminReady: boolean;
   /** First-visit privacy notice, also reopenable from Settings. */
   privacyNoticeOpen: boolean;
+  /** Approaching or expired inactivity, shown after the account library paints. */
+  inactivityStatus: "approaching" | "expired" | null;
   /** Whether the encrypted library needs first-time setup or an unlock. */
   vaultMode: Exclude<VaultPrepareStatus, "open"> | null;
   vaultBusy: boolean;
@@ -215,6 +219,20 @@ export interface NotesState {
   confirmVaultRecovery: () => Promise<void>;
   unlockVault: (passphrase: string) => Promise<void>;
   unlockVaultWithRecovery: (recoveryKey: string) => Promise<void>;
+  changeVaultPassphrase: (
+    currentPassphrase: string,
+    nextPassphrase: string,
+    confirm: string,
+  ) => Promise<boolean>;
+  shareSelectedNote: () => Promise<string | null>;
+  loadSharedNote: (
+    shareId: string,
+    key: Uint8Array,
+  ) => Promise<{ content: string; marks: TextMark[] } | null>;
+  createNoteFromShared: (content: string, marks: TextMark[]) => boolean;
+  keepInactiveAccount: () => Promise<void>;
+  deleteExpiredAccount: () => Promise<void>;
+  dismissInactivityWarning: () => void;
   keepGuestNotesLocal: () => void;
   uploadFittingGuestNotes: () => Promise<void>;
   submitSuggestion: (topic: string, body: string) => Promise<boolean>;
@@ -505,9 +523,9 @@ function persistEditorTextSizePreference(size: EditorTextSize): void {
 
 function readRememberLastNotePreference(): boolean {
   try {
-    return window.localStorage.getItem(REMEMBER_LAST_NOTE_STORAGE_KEY) === "true";
+    return window.localStorage.getItem(REMEMBER_LAST_NOTE_STORAGE_KEY) !== "false";
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -1110,19 +1128,17 @@ export const useNotesStore = create<NotesState>()((set, get) => {
   ): Promise<void> {
     if (!backend.accountActivity) return;
     try {
-      const wiped = await backend.accountActivity.enforceAndRecord(
+      const status = await backend.accountActivity.inspectAndRecord(
         authUser.uid,
         undefined,
         authUser.email,
       );
-      if (!wiped || epoch !== sessionEpoch) return;
-      toast.info(t(readLanguagePreference(), "toastAccountInactive"));
-      try {
-        await backend.auth.deleteCurrentUser?.();
-      } catch (error) {
-        console.error("Could not delete the inactive account.", error);
+      if (epoch !== sessionEpoch) return;
+      if (status === "approaching" || status === "expired") {
+        set({ inactivityStatus: status });
+      } else {
+        set({ inactivityStatus: null });
       }
-      await backend.auth.signOut();
     } catch (error) {
       console.error("Could not check account activity.", error);
     }
@@ -1248,7 +1264,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     language: "en",
     dictationLanguage: "browser",
     editorTextSize: "md",
-    rememberLastNote: false,
+    rememberLastNote: true,
     upgradeModal: null,
     renamingFolderId: null,
     user: null,
@@ -1268,6 +1284,7 @@ export const useNotesStore = create<NotesState>()((set, get) => {
     vaultError: null,
     vaultRecoveryKey: null,
     privacyNoticeOpen: false,
+    inactivityStatus: null,
 
     /* ------------------------------ lifecycle ------------------------------ */
 
@@ -1343,6 +1360,10 @@ export const useNotesStore = create<NotesState>()((set, get) => {
       const next = language === "es" ? "es" : "en";
       persistLanguagePreference(next);
       applyLanguageToDocument(next);
+      applyDocumentTitle(
+        next,
+        typeof window === "undefined" ? "/" : window.location.pathname,
+      );
       set({ language: next });
     },
 
@@ -2787,6 +2808,98 @@ export const useNotesStore = create<NotesState>()((set, get) => {
           vaultBusy: false,
           vaultError: t(get().language, "vaultUnlockFailed"),
         });
+      }
+    },
+
+    changeVaultPassphrase: async (currentPassphrase, nextPassphrase, confirm) => {
+      const user = get().user;
+      const vault = backend.vault;
+      if (!user || !vault || get().authStatus !== "authenticated") return false;
+      if (!isAcceptableVaultPassphrase(nextPassphrase)) {
+        toast.error(t(get().language, "vaultPassphraseRules"));
+        return false;
+      }
+      if (nextPassphrase !== confirm) {
+        toast.error(t(get().language, "vaultPassphraseMismatch"));
+        return false;
+      }
+      try {
+        await vault.changePassphrase(
+          user.uid,
+          currentPassphrase,
+          nextPassphrase,
+        );
+        toast.success(t(get().language, "toastVaultPassphraseChanged"));
+        return true;
+      } catch {
+        toast.error(t(get().language, "vaultUnlockFailed"));
+        return false;
+      }
+    },
+
+    shareSelectedNote: async () => {
+      const state = get();
+      const shares = backend.shares;
+      const note = state.notes.find((item) => item.id === state.selectedNoteId);
+      if (!shares || !state.user || state.authStatus !== "authenticated" || !note) {
+        toast.error(t(state.language, "toastShareUnavailable"));
+        return null;
+      }
+      try {
+        const created = await shares.createShare(state.user.uid, {
+          content: note.content,
+          marks: note.marks,
+        });
+        const origin =
+          typeof window === "undefined" ? "" : window.location.origin;
+        return buildShareUrl(origin, created.id, created.key);
+      } catch {
+        toast.error(t(state.language, "toastShareFail"));
+        return null;
+      }
+    },
+
+    loadSharedNote: async (shareId, key) => {
+      const shares = backend.shares;
+      if (!shares) return null;
+      try {
+        return await shares.readShare(shareId, key);
+      } catch {
+        return null;
+      }
+    },
+
+    createNoteFromShared: (content, marks) => {
+      get().startNewNote();
+      if (!get().draft) return false;
+      get().updateDraftContent(content, marks);
+      return Boolean(get().draft || get().selectedNoteId);
+    },
+
+    keepInactiveAccount: async () => {
+      const user = get().user;
+      if (!user || !backend.accountActivity) return;
+      await backend.accountActivity.record(user.uid, undefined, user.email);
+      set({ inactivityStatus: null });
+    },
+
+    deleteExpiredAccount: async () => {
+      const user = get().user;
+      if (!user || !backend.accountActivity) return;
+      await backend.accountActivity.deleteAccountData(user.uid);
+      try {
+        await backend.auth.deleteCurrentUser?.();
+      } catch (error) {
+        console.error("Could not delete the inactive account.", error);
+      }
+      set({ inactivityStatus: null });
+      await backend.auth.signOut();
+      toast.info(t(readLanguagePreference(), "toastAccountInactive"));
+    },
+
+    dismissInactivityWarning: () => {
+      if (get().inactivityStatus === "approaching") {
+        set({ inactivityStatus: null });
       }
     },
 

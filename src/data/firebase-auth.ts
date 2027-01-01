@@ -16,6 +16,7 @@ import {
 import type { User } from "firebase/auth";
 
 import { readLanguagePreference, t } from "@/lib/i18n";
+import { SITE_URL } from "@/lib/site-metadata";
 
 import { authErrorMessage, getAuthErrorCode } from "./auth-errors";
 import type { AuthService, AuthUser } from "./auth-service";
@@ -40,7 +41,7 @@ function toAuthUser(user: User): AuthUser {
 
 function verificationContinueUrl(): string {
   return typeof window === "undefined"
-    ? "https://syncnote-live.vercel.app"
+    ? SITE_URL
     : window.location.origin;
 }
 
@@ -190,7 +191,7 @@ export class FirebaseAuthService implements AuthService {
       await sendPasswordResetEmail(auth, email.trim(), {
         url:
           typeof window === "undefined"
-            ? "https://syncnote-live.vercel.app"
+            ? SITE_URL
             : window.location.origin,
       });
     } catch (error) {

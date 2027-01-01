@@ -196,6 +196,30 @@ service cloud.firestore {
       allow read, delete: if isVerifiedOwner(userId) || isAdmin();
     }
 
+    function isValidShare(data) {
+      return data.keys().hasOnly(['ownerId', 'enc', 'ciphertext', 'createdAt'])
+        && data.keys().hasAll(['ownerId', 'enc', 'ciphertext', 'createdAt'])
+        && data.ownerId is string
+        && data.ownerId.size() > 0
+        && data.ownerId.size() <= 128
+        && data.enc == 1
+        && isValidCiphertext(data.ciphertext, 300000)
+        && isValidTimestamp(data.createdAt);
+    }
+
+    // Read-only shared notes. Anyone with the link can fetch the ciphertext;
+    // the decryption key lives only in the URL hash. Listing is closed.
+    match /shares/{shareId} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if hasVerifiedEmail()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidShare(request.resource.data);
+      allow update: if false;
+      allow delete: if hasVerifiedEmail()
+        && resource.data.ownerId == request.auth.uid;
+    }
+
     match /users/{userId}/notes/{noteId} {
       allow read: if isVerifiedOwner(userId) || isAdmin();
       allow create: if isVerifiedOwner(userId) && isValidNote(request.resource.data);

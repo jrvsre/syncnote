@@ -1,14 +1,22 @@
-import { activityDay, isAccountInactive } from "@/domain/account-activity";
+import {
+  accountActivityStatus,
+  activityDay,
+} from "@/domain/account-activity";
+import type { AccountActivityStatus } from "@/domain/account-activity";
 
 import type { FirestoreDriver } from "./firestore-driver";
 
 export interface AccountActivityStore {
-  /** Returns true when the account was inactive and its cloud notes were removed. */
-  enforceAndRecord(
+  /**
+   * Records activity unless the account is already past the inactivity
+   * deadline. Expired accounts stay intact until the person keeps or
+   * deletes them.
+   */
+  inspectAndRecord(
     userId: string,
     now?: string,
     email?: string | null,
-  ): Promise<boolean>;
+  ): Promise<AccountActivityStatus>;
   record(userId: string, now?: string, email?: string | null): Promise<void>;
   /** Removes notes, folders and the directory profile for a user. */
   deleteAccountData(userId: string): Promise<void>;
@@ -23,18 +31,16 @@ export interface AccountActivityStore {
 export class FirestoreAccountActivity implements AccountActivityStore {
   constructor(private readonly driver: FirestoreDriver) {}
 
-  async enforceAndRecord(
+  async inspectAndRecord(
     userId: string,
     now = new Date().toISOString(),
     email: string | null = null,
-  ): Promise<boolean> {
+  ): Promise<AccountActivityStatus> {
     const profile = await this.readProfile(userId);
-    if (isAccountInactive(profile?.lastActiveAt ?? null, now)) {
-      await this.deleteAccountData(userId);
-      return true;
-    }
+    const status = accountActivityStatus(profile?.lastActiveAt ?? null, now);
+    if (status === "expired") return status;
     await this.record(userId, now, email);
-    return false;
+    return status;
   }
 
   async record(

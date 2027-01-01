@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 
 import { AppLogo } from "@/components/ui/AppLogo";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -33,6 +34,7 @@ import {
   getChildFolders,
   getNotesInFolder,
   getPinnedNotes,
+  isNotePinned,
   NOTE_LIMITS,
   folderSubtreeIds,
   searchNotes,
@@ -40,6 +42,13 @@ import {
 } from "@/domain/notes";
 import { accountAvatarInitial } from "@/lib/account-avatar";
 import { cn } from "@/lib/cn";
+import { downloadTextFile } from "@/lib/download-file";
+import { exportFileName, exportLibrary } from "@/domain/export-notes";
+import {
+  VAULT_SECRET_FIELD,
+  VAULT_SECRET_FIELD_CLASS,
+} from "@/lib/vault-secret-field";
+import { useInstallPrompt } from "@/components/pwa/InstallPrompt";
 import type { DictationLanguagePreference } from "@/lib/speech-dictation";
 import { useI18n } from "@/lib/use-i18n";
 import { useNotesStore } from "@/store/notes-store";
@@ -275,10 +284,20 @@ function SettingsMenu() {
   const isAdmin = useNotesStore((state) => state.isAdmin);
   const authBusy = useNotesStore((state) => state.authBusy);
   const signOut = useNotesStore((state) => state.signOut);
+  const folders = useNotesStore((state) => state.folders);
+  const notes = useNotesStore((state) => state.notes);
+  const changeVaultPassphrase = useNotesStore(
+    (state) => state.changeVaultPassphrase,
+  );
+  const { canInstall, install } = useInstallPrompt();
   const [open, setOpen] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
   const [dictationOpen, setDictationOpen] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [vaultOpen, setVaultOpen] = useState(false);
+  const [currentPassphrase, setCurrentPassphrase] = useState("");
+  const [nextPassphrase, setNextPassphrase] = useState("");
+  const [confirmPassphrase, setConfirmPassphrase] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
   const signOutBackRef = useRef<HTMLButtonElement>(null);
 
@@ -286,6 +305,10 @@ function SettingsMenu() {
     setOpen(false);
     setConfirmSignOut(false);
     setDictationOpen(false);
+    setVaultOpen(false);
+    setCurrentPassphrase("");
+    setNextPassphrase("");
+    setConfirmPassphrase("");
   }
 
   function dictationLanguageLabel(preference: DictationLanguagePreference) {
@@ -340,7 +363,7 @@ function SettingsMenu() {
       </button>
 
       {open && (
-        <div className="absolute bottom-[calc(100%+8px)] right-0 z-20 w-60 overflow-hidden rounded-xl border border-line bg-surface p-1.5 shadow-xl">
+        <div className="absolute bottom-[calc(100%+8px)] right-0 z-20 max-h-[min(70dvh,32rem)] w-64 overflow-y-auto rounded-xl border border-line bg-surface p-1.5 shadow-xl">
           {confirmSignOut && user ? (
             <div
               className="animate-pop-in px-1 py-0.5"
@@ -452,24 +475,27 @@ function SettingsMenu() {
             </div>
           ) : (
             <div className="animate-fade-in">
-              <div className="flex items-center justify-between gap-3 rounded-lg px-2.5 py-2">
-                <div className="flex items-center gap-2 text-xs text-ink-soft">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={theme === "dark"}
+                aria-label={t("darkTheme")}
+                title={theme === "dark" ? t("switchToLight") : t("switchToDark")}
+                onClick={toggleTheme}
+                className="focus-ring flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left"
+              >
+                <span className="flex items-center gap-2 text-xs text-ink-soft">
                   {theme === "dark" ? (
                     <Moon className="size-3.5 text-accent" strokeWidth={1.9} aria-hidden="true" />
                   ) : (
                     <Sun className="size-3.5 text-accent" strokeWidth={1.9} aria-hidden="true" />
                   )}
-                  <span>{theme === "dark" ? t("darkTheme") : t("lightTheme")}</span>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={theme === "dark"}
-                  aria-label={t("darkTheme")}
-                  title={theme === "dark" ? t("switchToLight") : t("switchToDark")}
-                  onClick={toggleTheme}
+                  <span>{t("darkTheme")}</span>
+                </span>
+                <span
+                  aria-hidden="true"
                   className={cn(
-                    "focus-ring relative h-6 w-11 shrink-0 rounded-full transition-colors",
+                    "relative h-6 w-11 shrink-0 rounded-full transition-colors",
                     theme === "dark" ? "bg-accent-solid" : "bg-active",
                   )}
                 >
@@ -479,8 +505,8 @@ function SettingsMenu() {
                       theme === "dark" ? "translate-x-[22px]" : "translate-x-0.5",
                     )}
                   />
-                </button>
-              </div>
+                </span>
+              </button>
               <div className="flex items-center justify-between gap-3 rounded-lg px-2.5 py-2">
                 <span className="flex min-w-0 items-center gap-1 text-xs leading-snug text-ink-soft">
                   <span className="min-w-0">{t("rememberLastNote")}</span>
@@ -532,6 +558,115 @@ function SettingsMenu() {
                   {dictationLanguageLabel(dictationLanguage)}
                 </span>
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  downloadTextFile(
+                    exportFileName("markdown", "library"),
+                    exportLibrary(folders, notes, {
+                      format: "markdown",
+                      untitled: t("untitledNote"),
+                    }),
+                  );
+                  toast.success(t("toastExported"));
+                }}
+                className="focus-ring flex w-full items-center rounded-lg px-2.5 py-2 text-left text-xs text-ink-soft transition-colors hover:bg-hover hover:text-ink"
+              >
+                {t("exportLibraryMarkdown")}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  downloadTextFile(
+                    exportFileName("text", "library"),
+                    exportLibrary(folders, notes, {
+                      format: "text",
+                      untitled: t("untitledNote"),
+                    }),
+                  );
+                  toast.success(t("toastExported"));
+                }}
+                className="focus-ring flex w-full items-center rounded-lg px-2.5 py-2 text-left text-xs text-ink-soft transition-colors hover:bg-hover hover:text-ink"
+              >
+                {t("exportLibraryText")}
+              </button>
+              {canInstall ? (
+                <button
+                  type="button"
+                  onClick={() => void install()}
+                  className="focus-ring flex w-full items-center rounded-lg px-2.5 py-2 text-left text-xs text-ink-soft transition-colors hover:bg-hover hover:text-ink"
+                >
+                  {t("installApp")}
+                </button>
+              ) : null}
+              {user ? (
+                <button
+                  type="button"
+                  onClick={() => setVaultOpen((open) => !open)}
+                  className="focus-ring flex w-full items-center rounded-lg px-2.5 py-2 text-left text-xs text-ink-soft transition-colors hover:bg-hover hover:text-ink"
+                >
+                  {t("vaultChangeTitle")}
+                </button>
+              ) : null}
+              {vaultOpen && user ? (
+                <form
+                  className="space-y-2 px-2.5 pb-2"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void changeVaultPassphrase(
+                      currentPassphrase,
+                      nextPassphrase,
+                      confirmPassphrase,
+                    ).then((ok) => {
+                      if (!ok) return;
+                      setCurrentPassphrase("");
+                      setNextPassphrase("");
+                      setConfirmPassphrase("");
+                      setVaultOpen(false);
+                    });
+                  }}
+                >
+                  <input
+                    {...VAULT_SECRET_FIELD}
+                    value={currentPassphrase}
+                    onChange={(event) => setCurrentPassphrase(event.target.value)}
+                    placeholder={t("vaultCurrentPassphrase")}
+                    aria-label={t("vaultCurrentPassphrase")}
+                    className={cn(
+                      "focus-ring h-8 w-full rounded-lg border border-line bg-canvas px-2 text-xs",
+                      VAULT_SECRET_FIELD_CLASS,
+                    )}
+                  />
+                  <input
+                    {...VAULT_SECRET_FIELD}
+                    value={nextPassphrase}
+                    onChange={(event) => setNextPassphrase(event.target.value)}
+                    placeholder={t("vaultNewPassphrase")}
+                    aria-label={t("vaultNewPassphrase")}
+                    className={cn(
+                      "focus-ring h-8 w-full rounded-lg border border-line bg-canvas px-2 text-xs",
+                      VAULT_SECRET_FIELD_CLASS,
+                    )}
+                  />
+                  <input
+                    {...VAULT_SECRET_FIELD}
+                    value={confirmPassphrase}
+                    onChange={(event) => setConfirmPassphrase(event.target.value)}
+                    placeholder={t("vaultPassphraseConfirm")}
+                    aria-label={t("vaultPassphraseConfirm")}
+                    className={cn(
+                      "focus-ring h-8 w-full rounded-lg border border-line bg-canvas px-2 text-xs",
+                      VAULT_SECRET_FIELD_CLASS,
+                    )}
+                  />
+                  <button
+                    type="submit"
+                    className="focus-ring w-full rounded-lg bg-accent-solid px-2 py-1.5 text-xs font-medium text-on-accent"
+                  >
+                    {t("vaultChangeTitle")}
+                  </button>
+                </form>
+              ) : null}
               <Link
                 href="/faq"
                 onClick={() => closeMenu()}
@@ -806,7 +941,10 @@ export function Sidebar() {
     () => getChildFolders(folders, null),
     [folders],
   );
-  const rootNotes = useMemo(() => getNotesInFolder(notes, null), [notes]);
+  const rootNotes = useMemo(
+    () => getNotesInFolder(notes, null).filter((note) => !isNotePinned(note)),
+    [notes],
+  );
   const pinnedNotes = useMemo(() => getPinnedNotes(notes), [notes]);
   const matchingNotes = useMemo(
     () => searchNotes(notes, query, t("untitledNote")),
